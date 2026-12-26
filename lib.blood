@@ -1,0 +1,7 @@
+namespace gregtech
+
+pub const NS: str = "gtceu"
+
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(marrow.LogLevel.Info, "GregTech CEu Modern, unofficial Marrow port")
+}

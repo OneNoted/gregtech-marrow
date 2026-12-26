@@ -1,0 +1,329 @@
+namespace gregtech
+
+pub const FLAG_NAMES: [str; 36] = [
+    "blast_furnace_calcite_double", "blast_furnace_calcite_triple", "bolt_screw", "crystallizable",
+    "decomposition_by_centrifuging", "decomposition_by_electrolyzing", "dense", "disable_decomposition",
+    "disable_material_recipes", "exclude_block_crafting_by_hand_recipes", "exclude_block_crafting_recipes",
+    "exclude_plate_compressor_recipe", "explosive", "fine_wire", "fire_resistant", "flammable", "foil", "frame",
+    "gear", "high_sifter_output", "is_magnetic", "lens", "long_rod", "mortar_grindable", "no_smashing",
+    "no_smelting", "no_working", "plate", "ring", "rod", "rotor", "round", "small_gear", "spring",
+    "spring_small", "sticky",
+]
+
+pub struct Part {
+    pub material: str
+    pub count: u32
+}
+
+pub struct Dust {
+    pub harvest_level: u8
+    pub burn_ticks: u16
+}
+
+pub struct Ingot {
+    pub smelts_into: str
+    pub arc_smelts_into: str
+    pub macerates_into: str
+    pub magnetic: str
+}
+
+pub struct Blast {
+    pub kelvin: u32
+    pub gas: str
+    pub ticks: Option<u32>
+    pub eu: Option<u32>
+    pub vacuum_ticks: Option<u32>
+    pub vacuum_eu: Option<u32>
+}
+
+pub struct Wire {
+    pub volts: u32
+    pub amps: u32
+    pub loss: u32
+    pub critical_kelvin: u32
+    pub superconductor: bool
+}
+
+pub struct FluidPipe {
+    pub throughput: u32
+    pub max_kelvin: u32
+    pub gas: bool
+    pub cryo: bool
+    pub plasma: bool
+    pub acid: bool
+}
+
+pub struct ItemPipe {
+    pub priority: u32
+    pub milli_stacks: u32
+}
+
+pub struct Rotor {
+    pub power: u32
+    pub milli_damage: u32
+    pub durability: u32
+    pub efficiency: u32
+}
+
+pub struct Tool {
+    pub milli_speed: u32
+    pub milli_damage: u32
+    pub milli_attack_speed: i32
+    pub durability: u32
+    pub harvest_level: u8
+    pub prospecting_depth: u8
+    pub enchantability: u16
+    pub no_crafting_tools: bool
+    pub unbreakable: bool
+    pub magnetic: bool
+    pub kit: str
+}
+
+pub struct Ore {
+    pub multiplier: u8
+    pub byproduct_multiplier: u8
+    pub glows: bool
+    pub byproducts: Vec<str>
+    pub smelts_into: str
+    pub washed_in: str
+    pub separates_into: Vec<str>
+}
+
+pub struct Armor {
+    pub durability_multiplier: u32
+    pub protection: Vec<u32>
+    pub enchantability: u16
+    pub milli_toughness: u32
+    pub milli_knockback_resistance: u32
+}
+
+pub struct Material {
+    pub name: str
+    pub rgb: u32
+    pub rgb2: u32
+    pub icons: str
+    pub formula: str
+    pub mass: u32
+    pub parts: Vec<Part>
+    pub flags: u64 = 0
+    pub gem: bool = false
+    pub fluid: bool = false
+    pub wood: bool = false
+    pub polymer: bool = false
+    pub alloy_blast_kelvin: u32 = 0
+    pub dust: Option<Dust> = .None
+    pub ingot: Option<Ingot> = .None
+    pub blast: Option<Blast> = .None
+    pub wire: Option<Wire> = .None
+    pub fluid_pipe: Option<FluidPipe> = .None
+    pub item_pipe: Option<ItemPipe> = .None
+    pub rotor: Option<Rotor> = .None
+    pub tool: Option<Tool> = .None
+    pub ore: Option<Ore> = .None
+    pub armor: Option<Armor> = .None
+}
+
+pub struct Materials {
+    pub all: Vec<Material>
+    pub by_name: Map<str, u32>
+}
+
+pub struct BadMaterial {
+    pub line: str
+    pub why: str
+}
+
+pub fn flag(name: str) -> u64 {
+    for i in 0..FLAG_NAMES.len() {
+        if FLAG_NAMES[i] == name { return 1u64 << i }
+    }
+    0
+}
+
+pub fn Material.has(m: Material, name: str) -> bool {
+    m.flags & flag(name) != 0
+}
+
+pub fn Materials.find(ms: Materials, name: str) -> Option<view Material> {
+    let .Some(at) = ms.by_name.lookup(name) else { return .None }
+    ms.all.get_view(at.to_u64())
+}
+
+priv fn number(s: str) -> u32 fails { BadMaterial } {
+    let n: u64 = std.num.parse_u64(s) catch { _ => fail BadMaterial { line: s.clone(), why: "is no number" } }
+    n.to_u32()
+}
+
+priv fn signed(s: str) -> i32 fails { BadMaterial } {
+    if s.starts_with("-") { return -number(s.replace("-", ""))?.to_i32() }
+    number(s)?.to_i32()
+}
+
+priv fn maybe(s: str) -> Option<u32> fails { BadMaterial } {
+    if s.is_empty() { return .None }
+    .Some(number(s)?)
+}
+
+priv fn colour(s: str) -> u32 fails { BadMaterial } {
+    let n: u32 = 0
+    if s.len() != 6 { fail BadMaterial { line: s.clone(), why: "is no colour" } }
+    for i in 0..6u64 {
+        let c: u8 = s.byte(i)
+        let digit: u8 = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else {
+            fail BadMaterial { line: s.clone(), why: "is no colour" }
+        }
+        n = n * 16 + digit.to_u32()
+    }
+    n
+}
+
+priv fn list(s: str) -> Vec<str> {
+    if s.is_empty() { return [] }
+    s.split("+")
+}
+
+priv fn or_self(s: str, name: str) -> str {
+    if s.is_empty() { name.clone() } else { s.clone() }
+}
+
+priv fn read_fact(mut m: Material, fact: str) fails { BadMaterial } {
+    let f: Vec<str> = fact.split(":")
+    let need: u64 = match f[0] {
+        "gem" | "fluid" | "wood" | "polymer" => 1,
+        "alloy_blast" => 2,
+        "dust" | "item_pipe" => 3,
+        "fluid_pipe" => 4,
+        "ingot" | "rotor" => 5,
+        "wire" | "armor" => 6,
+        "blast" => 7,
+        "ore" => 8,
+        "tool" => 10,
+        _ => fail BadMaterial { line: fact.clone(), why: "is an unknown fact" },
+    }
+    if f.len() != need { fail BadMaterial { line: fact.clone(), why: "needs $need fields" } }
+    match f[0] {
+        "gem" => m.gem = true,
+        "fluid" => m.fluid = true,
+        "wood" => m.wood = true,
+        "polymer" => m.polymer = true,
+        "alloy_blast" => m.alloy_blast_kelvin = number(f[1])?,
+        "dust" => m.dust = .Some(Dust { harvest_level: number(f[1])?.to_u8(), burn_ticks: number(f[2])?.to_u16() }),
+        "item_pipe" => m.item_pipe = .Some(ItemPipe { priority: number(f[1])?, milli_stacks: number(f[2])? }),
+        "fluid_pipe" => m.fluid_pipe = .Some(FluidPipe {
+            throughput: number(f[1])?
+            max_kelvin: number(f[2])?
+            gas: f[3].contains("g")
+            cryo: f[3].contains("c")
+            plasma: f[3].contains("p")
+            acid: f[3].contains("a")
+        }),
+        "ingot" => m.ingot = .Some(Ingot {
+            smelts_into: or_self(f[1], m.name)
+            arc_smelts_into: or_self(f[2], m.name)
+            macerates_into: or_self(f[3], m.name)
+            magnetic: f[4].clone()
+        }),
+        "rotor" => m.rotor = .Some(Rotor {
+            power: number(f[1])?
+            milli_damage: number(f[2])?
+            durability: number(f[3])?
+            efficiency: number(f[4])?
+        }),
+        "wire" => m.wire = .Some(Wire {
+            volts: number(f[1])?
+            amps: number(f[2])?
+            loss: number(f[3])?
+            critical_kelvin: number(f[4])?
+            superconductor: f[5] == "s"
+        }),
+        "blast" => m.blast = .Some(Blast {
+            kelvin: number(f[1])?
+            gas: f[2].clone()
+            ticks: maybe(f[3])?
+            eu: maybe(f[4])?
+            vacuum_ticks: maybe(f[5])?
+            vacuum_eu: maybe(f[6])?
+        }),
+        "ore" => m.ore = .Some(Ore {
+            multiplier: number(f[1])?.to_u8()
+            byproduct_multiplier: number(f[2])?.to_u8()
+            glows: f[3] == "e"
+            byproducts: list(f[4])
+            smelts_into: f[5].clone()
+            washed_in: f[6].clone()
+            separates_into: list(f[7])
+        }),
+        "armor" => {
+            let protection: Vec<u32> = []
+            for p in list(f[2]) { protection.push(number(p)?) }
+            m.armor = .Some(Armor {
+                durability_multiplier: number(f[1])?
+                protection: move protection
+                enchantability: number(f[3])?.to_u16()
+                milli_toughness: number(f[4])?
+                milli_knockback_resistance: number(f[5])?
+            })
+        },
+        _ => m.tool = .Some(Tool {
+            milli_speed: number(f[1])?
+            milli_damage: number(f[2])?
+            milli_attack_speed: signed(f[3])?
+            durability: number(f[4])?
+            harvest_level: number(f[5])?.to_u8()
+            prospecting_depth: number(f[6])?.to_u8()
+            enchantability: number(f[7])?.to_u16()
+            no_crafting_tools: f[8].contains("n")
+            unbreakable: f[8].contains("u")
+            magnetic: f[8].contains("m")
+            kit: f[9].clone()
+        }),
+    }
+}
+
+pub fn read_material(line: str) -> Material fails { BadMaterial } {
+    let c: Vec<str> = line.split("|")
+    if c.len() != 8 { fail BadMaterial { line: line.clone(), why: "needs 8 columns" } }
+    let colours: Vec<str> = c[1].split(" ")
+    if colours.len() != 2 { fail BadMaterial { line: line.clone(), why: "needs two colours" } }
+    let m: Material = Material {
+        name: c[0].clone()
+        rgb: colour(colours[0])?
+        rgb2: colour(colours[1])?
+        icons: c[2].clone()
+        formula: c[3].clone()
+        mass: number(c[4])?
+        parts: []
+    }
+    if !c[5].is_empty() {
+        for p in c[5].split(" ") {
+            let f: Vec<str> = p.split(":")
+            if f.len() != 2 { fail BadMaterial { line: line.clone(), why: "has a part without a count" } }
+            m.parts.push(Part { material: f[0].clone(), count: number(f[1])? })
+        }
+    }
+    if !c[6].is_empty() {
+        for name in c[6].split(" ") {
+            let bit: u64 = flag(name)
+            if bit == 0 { fail BadMaterial { line: line.clone(), why: "has the unknown flag $name" } }
+            m.flags |= bit
+        }
+    }
+    if !c[7].is_empty() {
+        for fact in c[7].split(" ") { read_fact(mut m, fact)? }
+    }
+    move m
+}
+
+pub fn Materials.load() -> Materials fails { BadMaterial } {
+    let all: Vec<Material> = Vec.with_capacity(MATERIAL_COUNT)
+    let by_name: Map<str, u32> = Map.new()
+    for n in 0..MATERIAL_CHUNKS {
+        for line in material_chunk(n).lines() {
+            if line.is_empty() { continue }
+            let m: Material = read_material(line)?
+            by_name.insert(m.name.clone(), all.len().to_u32())
+            all.push(move m)
+        }
+    }
+    Materials { all: move all, by_name: move by_name }
+}

@@ -1,0 +1,46 @@
+namespace gregtech
+
+test "every material line is read" {
+    let ms: Materials = Materials.load()?
+    assert ms.all.len() == MATERIAL_COUNT
+    assert ms.by_name.len() == MATERIAL_COUNT
+}
+
+test "copper keeps its facts" {
+    let ms: Materials = Materials.load()?
+    let .Some(m) = ms.find("copper") else { fail std.NotFound {} }
+    assert m.rgb == 0xe77c56
+    assert m.rgb2 == 0xe4673e
+    assert m.icons == "bright"
+    assert m.formula == "Cu"
+    assert m.has("plate") && m.has("fine_wire") && !m.has("gear")
+    let .Some(ingot) = m.ingot else { fail std.NotFound {} }
+    assert ingot.smelts_into == "copper"
+    assert ingot.arc_smelts_into == "annealed_copper"
+    let .Some(ore) = m.ore else { fail std.NotFound {} }
+    assert ore.byproducts == ["cobalt", "gold", "nickel", "gold"]
+    assert ore.washed_in == "mercury"
+}
+
+test "every name a material mentions exists" {
+    let ms: Materials = Materials.load()?
+    for m in ms.all {
+        for p in m.parts { assert ms.by_name.contains(p.material) }
+        if m.ingot is .Some(i) {
+            for name in [i.smelts_into.clone(), i.arc_smelts_into.clone(), i.macerates_into.clone()] { assert ms.by_name.contains(name) }
+            assert i.magnetic.is_empty() || ms.by_name.contains(i.magnetic)
+        }
+        if m.ore is .Some(o) {
+            for name in o.byproducts { assert ms.by_name.contains(name) }
+            for name in o.separates_into { assert ms.by_name.contains(name) }
+            assert o.smelts_into.is_empty() || ms.by_name.contains(o.smelts_into)
+            assert o.washed_in.is_empty() || ms.by_name.contains(o.washed_in)
+        }
+    }
+}
+
+test "a broken line says what is wrong" {
+    let r: Result<Material, BadMaterial> = try read_material("copper|e77c56 e4673e|bright")
+    let .Err(e) = r else { fail std.NotFound {} }
+    assert e.why == "needs 8 columns"
+}

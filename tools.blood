@@ -1,0 +1,114 @@
+namespace gregtech
+
+pub const TOOLS: str = """
+sword|weapon|a|3000|-2400|4000|1000|1|1||sword_base sword sword_overlay
+pickaxe|tool|b|1000|-2800|4000|1000|1|1|minecraft:mineable/pickaxe|handle pickaxe pickaxe_overlay
+shovel|tool|b|1500|-3000|4000|1000|1|1|minecraft:mineable/shovel|handle_shovel shovel shovel_overlay
+axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay
+hoe|tool|||-1000|4000|1000|1|1|minecraft:mineable/hoe|handle hoe hoe_overlay
+mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_hammer_handle mining_hammer_head mining_hammer_overlay
+spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay
+scythe|tool|ab|5000|-3000|4000|1000|3|1|minecraft:mineable/hoe|handle_scythe scythe
+saw|tool|c|-1000|-2600|4000|1000|1|2||handle_saw saw saw_overlay
+hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay
+mallet|tool|c||-2400|4000|1000|1|1||handle_hammer mallet mallet_overlay
+wrench|tool|bc|1000|-2800|4000|1000|1|1|c:mineable/wrench|void wrench wrench_overlay
+file|tool|c||-2400|4000|1000|1|4||handle_file file file_overlay
+crowbar|tool|bc|2000|-2400|4000|1000|1|1||handle_crowbar crowbar crowbar_overlay
+screwdriver|tool|c|-1000|3000|4000|1000|1|4||handle_screwdriver screwdriver
+mortar|tool|c||-2400|4000|1000|1|2||mortar_base mortar mortar_overlay
+wire_cutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|wire_cutter_base wire_cutter wire_cutter_overlay
+knife|weapon|ac|0|3000|4000|1000|1|1||knife_base knife knife_overlay
+butchery_knife|weapon|a|1500|-1300|4000|1000|1|1||butchery_knife_base butchery_knife butchery_knife_overlay
+plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay
+"""
+
+/// What one type of tool adds to the material it is made of. Damage and speeds are in thousandths.
+pub struct ToolType {
+    pub name: str
+    pub weapon: bool
+    pub breaks: bool
+    pub attacks: bool
+    pub crafts: bool
+    pub harmless: bool
+    pub damage: i32
+    pub attack_speed: i32
+    pub base_speed: u32
+    pub speed_factor: u32
+    pub durability_factor: u32
+    pub craft_cost: u32
+    pub mines: str
+    pub layers: Vec<str>
+}
+
+pub const LOWEST_ATTACK_SPEED: i32 = -3900
+
+pub fn read_tool_types() -> Map<str, ToolType> fails { BadMaterial } {
+    let out: Map<str, ToolType> = Map.new()
+    for line in TOOLS.lines() {
+        if line.is_empty() { continue }
+        let c: Vec<str> = line.split("|")
+        if c.len() != 11 { fail BadMaterial { line: line.clone(), why: "needs 11 columns" } }
+        out.insert(c[0].clone(), ToolType {
+            name: c[0].clone()
+            weapon: c[1] == "weapon"
+            breaks: c[2].contains("b")
+            attacks: c[2].contains("a")
+            crafts: c[2].contains("c")
+            harmless: c[3].is_empty()
+            damage: if c[3].is_empty() { 0 } else { signed(c[3])? }
+            attack_speed: signed(c[4])?
+            base_speed: number(c[5])?
+            speed_factor: number(c[6])?
+            durability_factor: number(c[7])?
+            craft_cost: number(c[8])?
+            mines: c[9].clone()
+            layers: c[10].split(" ")
+        })
+    }
+    move out
+}
+
+/// Zero means that the tool never breaks.
+pub fn ToolType.durability(t: ToolType, m: Tool) -> u32 {
+    if m.unbreakable { 0 } else { m.durability * t.durability_factor }
+}
+
+pub fn ToolType.milli_speed(t: ToolType, m: Tool) -> u32 {
+    t.base_speed + m.milli_speed * t.speed_factor / 1000
+}
+
+pub fn ToolType.milli_damage(t: ToolType, m: Tool) -> i32 {
+    if t.harmless { return 0 }
+    let sum: i32 = t.damage + m.milli_damage.to_i32()
+    if sum > 0 { sum } else { 0 }
+}
+
+pub fn ToolType.milli_attack_speed(t: ToolType, m: Tool) -> i32 {
+    let sum: i32 = t.attack_speed + m.milli_attack_speed
+    if sum > LOWEST_ATTACK_SPEED { sum } else { LOWEST_ATTACK_SPEED }
+}
+
+/// Uses that one block costs. A tool that is not made for breaking pays double.
+pub fn ToolType.cost_per_block(t: ToolType) -> u8 {
+    if t.breaks { 1 } else { 2 }
+}
+
+pub fn ToolType.cost_per_hit(t: ToolType) -> u8 {
+    if t.attacks { 1 } else { 2 }
+}
+
+pub fn ToolType.cost_per_craft(t: ToolType) -> u32 {
+    if t.crafts { t.craft_cost } else { t.craft_cost * 2 }
+}
+
+pub const ARMOR_FORMS: [str; 4] = ["helmet", "chestplate", "leggings", "boots"]
+pub const ARMOR_USES: [u32; 4] = [11, 16, 15, 13]
+pub const ARMOR_TAGS: [str; 4] = ["head_armor", "chest_armor", "leg_armor", "foot_armor"]
+
+pub fn armor_slot(form: str) -> u64 {
+    for i in 0..ARMOR_FORMS.len() {
+        if ARMOR_FORMS[i] == form { return i }
+    }
+    0
+}

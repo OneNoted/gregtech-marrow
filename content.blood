@@ -156,12 +156,54 @@ pub fn block_colours(kind: Kind, m: Material) -> Vec<u32> {
     }
 }
 
+priv fn thousandths(n: i32) -> f32 {
+    n.to_f32() / 1000.0
+}
+
+priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
+    let tier: u8 = if m.harvest_level > 4 { 4 } else { m.harvest_level }
+    content.ItemDef {
+        category: if t.weapon { content.ITEM_WEAPON } else { content.ITEM_TOOL }
+        attack_dmg: thousandths(t.milli_damage(m))
+        attack_speed: thousandths(t.milli_attack_speed(m))
+        mining_speed: if t.weapon || !t.mines.is_empty() { thousandths(t.milli_speed(m).to_i32()) } else { 0.0 }
+        harvest_tier: tier
+        enchantability: m.enchantability
+        ..item_def(1, t.durability(m), false)
+    }
+}
+
+priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
+    let ex: content.ItemExtras = content.item_extras_empty()
+    ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+    if t.crafts { ex.flags |= content.MITX_FLAG_KEEP_CRAFT_REMAINDER_COMPONENTS }
+    ex.tool_damage_per_block = t.cost_per_block()
+    ex.weapon_damage_per_attack = t.cost_per_hit()
+    ex.mineable_tag = t.mines.clone()
+    ex.repair_id = "#$NS:repairs/$material"
+    move ex
+}
+
+priv fn armor_def(form: str, a: Armor) -> content.ItemDef {
+    let slot: u64 = armor_slot(form)
+    content.ItemDef {
+        category: content.ITEM_ARMOR
+        enchantability: a.enchantability
+        armor_slot: content.ARMOR_HEAD + slot.to_u8()
+        armor_pts: a.protection[slot].to_f32()
+        toughness: thousandths(a.milli_toughness.to_i32())
+        knockback_res: thousandths(a.milli_knockback_resistance.to_i32())
+        ..item_def(1, a.durability_multiplier * ARMOR_USES[slot], false)
+    }
+}
+
 pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadMaterial } {
     tab(mut b, TAB_MATERIALS, "GregTech Materials", "copper_plate")
     tab(mut b, TAB_ORES, "GregTech Ores", "cassiterite_ore")
     tab(mut b, TAB_PIPES, "GregTech Wires and Pipes", "tin_single_cable")
     tab(mut b, TAB_TOOLS, "GregTech Tools", "iron_wrench")
     let ground: Map<str, Stone> = stones()?
+    let tools: Map<str, ToolType> = read_tool_types()?
     let count: u64 = book.materials.all.len()
     for f in 0..book.forms.len() {
         let form: view Form = book.forms[f]
@@ -177,11 +219,17 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
                     b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n])
                 }
             }
-            let durability: u32 = 0
-            if form.kind is .Tool {
-                if m.tool is .Some(t) { durability = t.durability }
+            if tools.get_view(form.name) is .Some(t) {
+                let .Some(stuff) = m.tool else { fail BadMaterial { line: path, why: "is a tool of a material without tool facts" } }
+                b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
+                b.set_item_extras(NS, path, tool_extras(t, m.name))
+            } else if form.kind is .Armor {
+                let .Some(a) = m.armor else { fail BadMaterial { line: path, why: "is armour of a material without armour facts" } }
+                b.add_item_in_tab(NS, path, armor_def(form.name, a), NS, TAB_TOOLS)
+                let _ = b.set_item_armor_material(NS, path, "$NS:${m.name}", "minecraft:item.armor.equip_iron", "#c:plates/${m.name}")
+            } else {
+                b.add_item_in_tab(NS, path, item_def(form.stack, 0, block), NS, form.kind.tab())
             }
-            b.add_item_in_tab(NS, path, item_def(form.stack, durability, block), NS, form.kind.tab())
         }
     }
 }

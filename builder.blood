@@ -52,6 +52,7 @@ priv fn half_width(form: str) -> str {
 priv struct Writer {
     done: Set<str>
     looks: Looks
+    tools: Map<str, ToolType>
     titles: Titles
     ground: Map<str, Stone>
     lang: Vec<str>
@@ -94,12 +95,22 @@ priv fn Writer.block_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form
     }
 }
 
-priv fn Writer.item_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form, m: Material) -> (str, u64) fails { BadMaterial } {
-    let .Some(look) = w.looks.find(w.looks.items, form.icon, m.icons) else { return ("minecraft:item/barrier", 0) }
+priv fn Writer.item_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form, m: Material) -> (str, str) fails { BadMaterial } {
+    if w.tools.get_view(form.name) is .Some(t) {
+        let textures: Vec<str> = []
+        for i in 0..t.layers.len() { textures.push("\"layer$i\":\"gtceu:item/tools/${t.layers[i]}\"") }
+        let handle: str = if form.name == "crowbar" { "{\"type\":\"minecraft:dye\",\"default\":-1}" } else { tint(WHITE) }
+        let model: str = w.model(mut clot, "item/tools/${form.name}", "{\"parent\":\"minecraft:item/handheld\",\"textures\":{${std.text.join(textures, ",")}}}")
+        return (model, "$handle,${tints(m, t.layers.len() - 1)}")
+    }
+    if form.kind is .Armor {
+        return (w.model(mut clot, "item/armor/${form.name}", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"gtceu:item/armor/${form.name}\"}}"), tint(m.rgb))
+    }
+    let .Some(look) = w.looks.find(w.looks.items, form.icon, m.icons) else { fail BadMaterial { line: "${form.icon} of ${m.icons}", why: "has no picture" } }
     let textures: Vec<str> = []
     for i in 0..look.layers.len() { textures.push("\"layer$i\":\"gtceu:item/material_sets/${look.layers[i]}\"") }
     let parent: str = if look.held { "handheld" } else { "generated" }
-    (w.model(mut clot, "item/material/${look.set}/${form.icon}", "{\"parent\":\"minecraft:item/$parent\",\"textures\":{${std.text.join(textures, ",")}}}"), look.layers.len())
+    (w.model(mut clot, "item/material/${look.set}/${form.icon}", "{\"parent\":\"minecraft:item/$parent\",\"textures\":{${std.text.join(textures, ",")}}}"), tints(m, look.layers.len()))
 }
 
 priv fn drop(name: str, more: str) -> str {
@@ -156,6 +167,21 @@ priv fn put_tag(mut tags: Map<str, Vec<str>>, tag: str, id: str) {
     tags.insert(tag.clone(), move list)
 }
 
+/// Lets the enchanting table treat a tool as what it is made for.
+priv fn Writer.tag_tool(mut w: Writer, name: str, id: str) {
+    let .Some(t) = w.tools.lookup(name) else { return }
+    put_tag(mut w.item_tags, "minecraft:enchantable/durability", id)
+    put_tag(mut w.item_tags, "minecraft:enchantable/vanishing", id)
+    if t.breaks {
+        put_tag(mut w.item_tags, "minecraft:enchantable/mining", id)
+        put_tag(mut w.item_tags, "minecraft:enchantable/mining_loot", id)
+    }
+    if t.attacks {
+        put_tag(mut w.item_tags, "minecraft:enchantable/weapon", id)
+        put_tag(mut w.item_tags, "minecraft:enchantable/sharp_weapon", id)
+    }
+}
+
 priv fn Writer.tag(mut w: Writer, form: Form, m: Material, id: str, own: bool) {
     let block: bool = form.kind.is_block()
     for t in form.tags {
@@ -172,6 +198,16 @@ priv fn Writer.tag(mut w: Writer, form: Form, m: Material, id: str, own: bool) {
         }
     }
     if form.name == "purified_ore" && m.gem { put_tag(mut w.item_tags, "c:siftables", id) }
+    if form.kind is .Tool { w.tag_tool(form.name, id) }
+    if form.kind is .Armor {
+        put_tag(mut w.item_tags, "minecraft:trimmable_armor", id)
+        put_tag(mut w.item_tags, "minecraft:${ARMOR_TAGS[armor_slot(form.name)]}", id)
+        put_tag(mut w.item_tags, "c:armors/${form.name}", id)
+    }
+    if m.tool is .Some(_) {
+        let first: str = if m.gem { "gem" } else { "ingot" }
+        if form.name == "plate" || form.name == first { put_tag(mut w.item_tags, "gtceu:repairs/${m.name}", id) }
+    }
     if !block || !own || form.kind is .Rock { return }
     let shovel: bool = false
     if w.ground.lookup(form.name) is .Some(s) { shovel = s.shovel }
@@ -189,7 +225,7 @@ priv fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<s
 }
 
 pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } {
-    let w: Writer = Writer { done: Set.new(), looks: Looks.load(), titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new() }
+    let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new() }
     shapes(mut clot)
     let count: u64 = book.materials.all.len()
     for f in 0..book.forms.len() {
@@ -211,8 +247,8 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
                 clot.add_asset("assets/gtceu/items/$path.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\",\"tints\":[${std.text.join(colours, ",")}]}}")
                 w.lang.push("\"block.gtceu.$path\":\"${w.titles.item(form, m)}\"")
             } else {
-                let (model, layers): (str, u64) = w.item_model(mut clot, form, m)?
-                clot.add_asset("assets/gtceu/items/$path.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\",\"tints\":[${tints(m, layers)}]}}")
+                let (model, colours): (str, str) = w.item_model(mut clot, form, m)?
+                clot.add_asset("assets/gtceu/items/$path.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\",\"tints\":[$colours]}}")
                 w.lang.push("\"item.gtceu.$path\":\"${w.titles.item(form, m)}\"")
             }
         }
@@ -223,6 +259,13 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
         let .Some(m) = book.materials.by_name.lookup(c[1]) else { continue }
         let .Some(at) = book.at(c[0], m.to_u64()) else { continue }
         for t in c[2].split(" ") { put_tag(mut w.item_tags, t, book.ids[at]) }
+    }
+    put_tag(mut w.item_tags, "gtceu:repairs/wood", "#minecraft:planks")
+    put_tag(mut w.block_tags, "gtceu:mineable/by_hammer", "#minecraft:mineable/pickaxe")
+    for m in book.materials.all {
+        if m.armor is .None { continue }
+        let layer: str = "[{\"texture\":\"gtceu:metal\",\"dyeable\":{\"color_when_undyed\":-${0x1000000 - m.rgb.to_u64()}}}]"
+        clot.add_asset("assets/gtceu/equipment/${m.name}.json", "{\"layers\":{\"humanoid\":$layer,\"humanoid_leggings\":$layer}}")
     }
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)

@@ -1,0 +1,28 @@
+namespace gregtech
+
+test "tools add up type and material" {
+    let ms: Materials = Materials.load()?
+    let types: Map<str, ToolType> = read_tool_types()?
+    let .Some(steel) = ms.find("steel") else { fail std.NotFound {} }
+    let .Some(stuff) = steel.tool else { fail std.NotFound {} }
+    let .Some(pickaxe) = types.lookup("pickaxe") else { fail std.NotFound {} }
+    let .Some(big) = types.lookup("mining_hammer") else { fail std.NotFound {} }
+    let .Some(file) = types.lookup("file") else { fail std.NotFound {} }
+    assert pickaxe.durability(stuff) == 512 && big.durability(stuff) == 1536
+    assert pickaxe.milli_speed(stuff) == 9000 && big.milli_speed(stuff) == 6000
+    assert pickaxe.milli_damage(stuff) == 4000 && file.milli_damage(stuff) == 0
+    assert pickaxe.cost_per_craft() == 2 && file.cost_per_craft() == 4
+    assert pickaxe.cost_per_block() == 1 && file.cost_per_block() == 2
+}
+
+test "every tool form has a type and neutronium never breaks" {
+    let book: Book = Book.load()?
+    let types: Map<str, ToolType> = read_tool_types()?
+    for f in book.forms {
+        if f.kind is .Tool { assert types.contains(f.name) }
+    }
+    let .Some(m) = book.materials.find("neutronium") else { fail std.NotFound {} }
+    let .Some(stuff) = m.tool else { fail std.NotFound {} }
+    let .Some(axe) = types.lookup("axe") else { fail std.NotFound {} }
+    assert axe.durability(stuff) == 0
+}

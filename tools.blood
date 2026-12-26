@@ -80,13 +80,11 @@ pub fn ToolType.milli_speed(t: ToolType, m: Tool) -> u32 {
 
 pub fn ToolType.milli_damage(t: ToolType, m: Tool) -> i32 {
     if t.harmless { return 0 }
-    let sum: i32 = t.damage + m.milli_damage.to_i32()
-    if sum > 0 { sum } else { 0 }
+    std.num.max(t.damage + m.milli_damage.to_i32(), 0)
 }
 
 pub fn ToolType.milli_attack_speed(t: ToolType, m: Tool) -> i32 {
-    let sum: i32 = t.attack_speed + m.milli_attack_speed
-    if sum > LOWEST_ATTACK_SPEED { sum } else { LOWEST_ATTACK_SPEED }
+    std.num.max(t.attack_speed + m.milli_attack_speed, LOWEST_ATTACK_SPEED)
 }
 
 /// Uses that one block costs. A tool that is not made for breaking pays double.

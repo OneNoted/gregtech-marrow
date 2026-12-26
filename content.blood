@@ -34,7 +34,7 @@ endstone|minecraft:block/end_stone|4.5|9.0|2|endstone|pickaxe
 """
 
 priv fn real(s: str) -> f32 {
-    (std.num.parse_f64(s) ?? 0.0).to_f32()
+    std.num.parse_f32(s) ?? 0.0
 }
 
 priv fn stones() -> Map<str, Stone> fails { BadMaterial } {
@@ -84,7 +84,7 @@ priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.Bloc
         hardness
         blast_res: resistance
         light_level: 0
-        min_tool_tier: if rock { 0 } else if level > content.TOOL_TIER_MAX { content.TOOL_TIER_MAX } else { level }
+        min_tool_tier: if rock { 0 } else { std.num.min(level, content.TOOL_TIER_MAX) }
         tool_kind_mask: if rock { 0 } else { mask }
         render_layer: content.RENDER_CUTOUT
         flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if rock || mask == content.TOOL_SHOVEL { 0 } else { content.BLK_REQUIRES_TOOL })
@@ -161,7 +161,7 @@ priv fn thousandths(n: i32) -> f32 {
 }
 
 priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
-    let tier: u8 = if m.harvest_level > 4 { 4 } else { m.harvest_level }
+    let tier: u8 = std.num.min(m.harvest_level, 4)
     content.ItemDef {
         category: if t.weapon { content.ITEM_WEAPON } else { content.ITEM_TOOL }
         attack_dmg: thousandths(t.milli_damage(m))

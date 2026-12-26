@@ -286,13 +286,9 @@ priv fn layered(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<
     }
 }
 
+/// Where `v` lies between `from` and `to`, moved to the range from `low` to `high`.
 priv fn stretch(v: f64, from: f64, to: f64, low: f64, high: f64) -> f64 {
-    let t: f64 = (v - from) / (to - from)
-    low + (if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }) * (high - low)
-}
-
-priv fn size_of(v: f64) -> f64 {
-    if v < 0.0 { -v } else { v }
+    std.f64.lerp(low, high, std.f64.clamp((v - from) / (to - from), 0.0, 1.0))
 }
 
 /// Winding strings, like the large copper and iron veins of the game.
@@ -301,7 +297,7 @@ priv fn Veins.veined(v: Veins, vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp
     let ox: i32 = roll(mut r, 16)
     let oy: i32 = roll(mut r, 16)
     let oz: i32 = roll(mut r, 16)
-    let room: i32 = if vein.high - h.y < h.y - vein.low { vein.high - h.y } else { h.y - vein.low }
+    let room: i32 = std.num.min(vein.high - h.y, h.y - vein.low)
     let edge: f64 = stretch(room.to_f64(), 0.0, EDGE_BLOCKS, -EDGE_LOSS, 0.0)
     for z in (h.z - radius)..(h.z + radius + 1) {
         for y in (h.y - radius)..(h.y + radius + 1) {
@@ -309,11 +305,11 @@ priv fn Veins.veined(v: Veins, vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp
                 let nx: f64 = (x + ox).to_f64()
                 let ny: f64 = (y + oy).to_f64()
                 let nz: f64 = (z + oz).to_f64()
-                let strength: f64 = size_of(v.toggle.sample3(nx * 1.5, ny * 1.5, nz * 1.5))
+                let strength: f64 = std.f64.abs(v.toggle.sample3(nx * 1.5, ny * 1.5, nz * 1.5))
                 if strength + edge < VEININESS_FROM { continue }
                 if r.next_f32() > vein.density { continue }
-                if size_of(v.ridge_a.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
-                if size_of(v.ridge_b.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
+                if std.f64.abs(v.ridge_a.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
+                if std.f64.abs(v.ridge_b.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
                 let chance: f64 = stretch(strength, VEININESS_FROM, VEININESS_FULL, RICHNESS_FROM, 1.0)
                 let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64())
                 if own.next_f32() > vein.density || own.next_f32().to_f64() >= chance { continue }
@@ -354,7 +350,7 @@ pub const CLASSIC_HEIGHT: i32 = 6
 priv fn classic(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
     let radius: i64 = (between(mut r, vein.size_from, vein.size_to) / 2).to_i64()
     let tall: i64 = radius / 2
-    let top: i64 = if radius < CLASSIC_HEIGHT.to_i64() { radius } else { CLASSIC_HEIGHT.to_i64() }
+    let top: i64 = std.num.min(radius, CLASSIC_HEIGHT.to_i64())
     let xy: i64 = radius * radius * tall * tall
     let xz: i64 = radius * radius * radius * radius
     let all: i64 = xy * radius * radius
@@ -381,10 +377,7 @@ priv fn classic(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<
 }
 
 priv fn far_weight(a: i32, b: i32, at: i32, local: i32) -> i32 {
-    let da: i32 = if a > at { a - at } else { at - a }
-    let db: i32 = if b > at { b - at } else { at - b }
-    let w: i32 = (if da > db { da } else { db }) / local
-    if w > 1 { w } else { 1 }
+    std.num.max(std.num.max(std.i32.abs(a - at), std.i32.abs(b - at)) / local, 1)
 }
 
 /// Eight flat layers, dense in the middle and thin towards the rim.

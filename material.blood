@@ -150,13 +150,11 @@ pub fn Materials.find(ms: Materials, name: str) -> Option<view Material> {
 }
 
 priv fn number(s: str) -> u32 fails { BadMaterial } {
-    let n: u64 = std.num.parse_u64(s) catch { _ => fail BadMaterial { line: s.clone(), why: "is no number" } }
-    n.to_u32()
+    std.num.parse_u32(s) catch { _ => fail BadMaterial { line: s.clone(), why: "is no number" } }
 }
 
 priv fn signed(s: str) -> i32 fails { BadMaterial } {
-    if s.starts_with("-") { return -number(s.replace("-", ""))?.to_i32() }
-    number(s)?.to_i32()
+    std.num.parse_i32(s) catch { _ => fail BadMaterial { line: s.clone(), why: "is no number" } }
 }
 
 priv fn maybe(s: str) -> Option<u32> fails { BadMaterial } {
@@ -165,16 +163,9 @@ priv fn maybe(s: str) -> Option<u32> fails { BadMaterial } {
 }
 
 priv fn colour(s: str) -> u32 fails { BadMaterial } {
-    let n: u32 = 0
     if s.len() != 6 { fail BadMaterial { line: s.clone(), why: "is no colour" } }
-    for i in 0..6u64 {
-        let c: u8 = s.byte(i)
-        let digit: u8 = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else {
-            fail BadMaterial { line: s.clone(), why: "is no colour" }
-        }
-        n = n * 16 + digit.to_u32()
-    }
-    n
+    let n: u64 = std.num.parse_u64_radix(s, 16) catch { _ => fail BadMaterial { line: s.clone(), why: "is no colour" } }
+    n.to_u32()
 }
 
 priv fn list(s: str) -> Vec<str> {

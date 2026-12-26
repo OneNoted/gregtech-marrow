@@ -6,5 +6,6 @@ Package {
         Dep { name: "marrow", caps: [] },
         Dep { name: "content", caps: [] },
         Dep { name: "pack", caps: [] },
+        Dep { name: "noise", caps: [] },
     ]
 }

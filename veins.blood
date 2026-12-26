@@ -1,0 +1,457 @@
+namespace gregtech
+
+pub const GRID_CHUNKS: i32 = 3
+pub const CENTER_SPREAD: i32 = 12
+pub const REACH_CHUNKS: i32 = 3
+pub const LAYER_NAMES: [str; 4] = ["stone", "deepslate", "netherrack", "endstone"]
+/// What Java answers for `hashCode` of the layer names. It is part of the seed of a vein.
+pub const LAYER_SALTS: [u64; 4] = [0x00000000068af865, 0xffffffff8b0d582d, 0xffffffffb8f4072f, 0x0000000067f3c06a]
+/// Stands for plain end stone inside a vein.
+pub const FILLER: u16 = 0xffff
+
+pub const VEININESS_FROM: f64 = 0.01
+pub const VEININESS_FULL: f64 = 0.175
+pub const RICHNESS_FROM: f64 = 0.7
+pub const EDGE_BLOCKS: f64 = 3.0
+pub const EDGE_LOSS: f64 = 0.1
+
+pub enum Shape {
+    Layered
+    Veined
+    Dike
+    Classic
+    Cuboid
+}
+
+pub enum RockPlace {
+    Surface
+    Above
+    Below
+}
+
+/// A material of a vein with its weight. The other two numbers depend on the shape: how many layers in a row, or from which height to which.
+@derive(Copy)
+pub struct Share {
+    pub material: u16
+    pub weight: i32
+    pub from: i32
+    pub to: i32
+}
+
+pub struct Vein {
+    pub id: str
+    pub layer: u8
+    pub weight: i32
+    pub size_from: i32
+    pub size_to: i32
+    pub density: f32
+    pub low: i32
+    pub high: i32
+    pub shape: Shape
+    pub shares: Vec<Share>
+    pub rare: Vec<Share>
+    pub rare_chance: f32
+    pub rock: u16
+    pub rock_place: RockPlace
+    pub rock_radius: i32
+    pub rock_density: f32
+}
+
+/// One block that a vein wants to change.
+@derive(Copy, Eq)
+pub struct Spot {
+    pub x: i32
+    pub y: i32
+    pub z: i32
+    pub material: u16
+}
+
+/// Where a vein sits, and the seed of its shape.
+@derive(Copy, Eq)
+pub struct Heart {
+    pub vein: u16
+    pub x: i32
+    pub y: i32
+    pub z: i32
+    pub seed: u64
+}
+
+pub struct Veins {
+    pub all: Vec<Vein>
+    pub seed: u64
+    pub toggle: noise.NormalNoise
+    pub ridge_a: noise.NormalNoise
+    pub ridge_b: noise.NormalNoise
+    pub dike: noise.NormalNoise
+}
+
+priv fn material_index(ms: Materials, name: str) -> u16 fails { BadMaterial } {
+    if name == "=" { return FILLER }
+    let .Some(at) = ms.by_name.lookup(name) else { fail BadMaterial { line: name.clone(), why: "is an unknown ore" } }
+    at.to_u16()
+}
+
+pub fn read_vein(line: str, ms: Materials) -> Vein fails { BadMaterial } {
+    let c: Vec<str> = line.split("|")
+    if c.len() != 14 { fail BadMaterial { line: line.clone(), why: "needs 14 columns" } }
+    let layer: Option<u64> = .None
+    for i in 0..LAYER_NAMES.len() {
+        if LAYER_NAMES[i] == c[1] { layer = .Some(i) }
+    }
+    let .Some(l) = layer else { fail BadMaterial { line: line.clone(), why: "is in an unknown layer" } }
+    let shape: Shape = match c[8] {
+        "layered" => .Layered,
+        "veined" => .Veined,
+        "dike" => .Dike,
+        "classic" => .Classic,
+        "cuboid" => .Cuboid,
+        _ => fail BadMaterial { line: line.clone(), why: "has an unknown shape" },
+    }
+    let shares: Vec<Share> = []
+    let rare: Vec<Share> = []
+    let rare_chance: f32 = 0.0
+    for word in c[9].split(" ") {
+        let p: Vec<str> = word.split(":")
+        if p[0] == "chance" {
+            rare_chance = number(p[1])?.to_f32() / 1000.0
+            continue
+        }
+        let share: Share = Share {
+            material: material_index(ms, p[0].replace("?", ""))?
+            weight: number(p[1])?.to_i32()
+            from: if p.len() > 2 { signed(p[2])? } else { 0 }
+            to: if p.len() > 3 { signed(p[3])? } else { 0 }
+        }
+        if p[0].starts_with("?") { rare.push(share) } else { shares.push(share) }
+    }
+    Vein {
+        id: c[0].clone()
+        layer: l.to_u8()
+        weight: number(c[2])?.to_i32()
+        size_from: number(c[3])?.to_i32()
+        size_to: number(c[4])?.to_i32()
+        density: number(c[5])?.to_f32() / 1000.0
+        low: signed(c[6])?
+        high: signed(c[7])?
+        shape
+        shares: move shares
+        rare: move rare
+        rare_chance
+        rock: material_index(ms, c[10])?
+        rock_place: match c[11] {
+            "surface" => .Surface,
+            "above" => .Above,
+            _ => .Below,
+        }
+        rock_radius: number(c[12])?.to_i32()
+        rock_density: number(c[13])?.to_f32() / 1000.0
+    }
+}
+
+pub fn Veins.load(ms: Materials, seed: u64) -> Veins fails { BadMaterial } {
+    let all: Vec<Vein> = []
+    for line in VEINS.lines() {
+        if !line.is_empty() { all.push(read_vein(line, ms)?) }
+    }
+    Veins {
+        all: move all
+        seed
+        toggle: noise.NormalNoise.from_seed(seed ^ 0x746f_6767_6c65, -8, [1.0])
+        ridge_a: noise.NormalNoise.from_seed(seed ^ 0x7269_6467_6561, -7, [1.0])
+        ridge_b: noise.NormalNoise.from_seed(seed ^ 0x7269_6467_6562, -7, [1.0])
+        dike: noise.NormalNoise.from_seed(seed, -2, [4.0])
+    }
+}
+
+/// Like the game, this draws even when there is only one answer.
+priv fn roll(mut r: noise.Xoroshiro128pp, bound: i32) -> i32 {
+    if bound <= 1 {
+        let _ = r.next_u64()
+        return 0
+    }
+    r.next_i32_bound(bound)
+}
+
+priv fn between(mut r: noise.Xoroshiro128pp, from: i32, to: i32) -> i32 {
+    from + roll(mut r, to - from + 1)
+}
+
+priv fn pick(mut r: noise.Xoroshiro128pp, shares: [Share]) -> u16 {
+    let total: i32 = 0
+    for s in shares { total += s.weight }
+    let at: i32 = roll(mut r, total)
+    for s in shares {
+        at -= s.weight
+        if at < 0 { return s.material }
+    }
+    shares[0].material
+}
+
+pub fn chunk_seed(seed: u64, cx: i32, cz: i32) -> u64 {
+    let low: u64 = (cx.to_i64() & 0xffff_ffff).to_u64()
+    let high: u64 = (cz.to_i64() & 0xffff_ffff).to_u64()
+    seed ^ (low | high << 32)
+}
+
+/// The veins that start in a chunk. Only every third chunk in both directions has any, one for each layer of the dimension.
+pub fn Veins.hearts(v: Veins, layers: [u8], cx: i32, cz: i32) -> Vec<Heart> {
+    let out: Vec<Heart> = []
+    if cx % GRID_CHUNKS != 0 || cz % GRID_CHUNKS != 0 { return move out }
+    let r: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(v.seed, cx, cz))
+    let fresh: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(v.seed, cx, cz))
+    let shape_seed: u64 = fresh.next_u64()
+    let _ = between(mut r, -CENTER_SPREAD, CENTER_SPREAD)
+    let _ = between(mut r, -CENTER_SPREAD, CENTER_SPREAD)
+    for layer in layers {
+        let total: i32 = 0
+        for vein in v.all {
+            if vein.layer == layer { total += vein.weight }
+        }
+        let at: i32 = roll(mut r, total)
+        for i in 0..v.all.len() {
+            if v.all[i].layer != layer { continue }
+            at -= v.all[i].weight
+            if at >= 0 { continue }
+            let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64() ^ LAYER_SALTS[layer.to_u64()])
+            let x: i32 = cx * 16 + 8 + between(mut own, -CENTER_SPREAD, CENTER_SPREAD)
+            let z: i32 = cz * 16 + 8 + between(mut own, -CENTER_SPREAD, CENTER_SPREAD)
+            out.push(Heart { vein: i.to_u16(), x, y: between(mut own, v.all[i].low, v.all[i].high), z, seed: shape_seed })
+            break
+        }
+    }
+    move out
+}
+
+priv fn up_half(size: i32) -> i32 {
+    (size + 1) / 2
+}
+
+/// Bands of different materials through a ball, tilted a little.
+priv fn layered(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
+    let radius: i32 = up_half(between(mut r, vein.size_from, vein.size_to))
+    let width: i32 = 2 * radius + 1
+    let main: i32 = roll(mut r, 4)
+    let side: i32 = roll(mut r, 3)
+    let slope: f32 = r.next_f32() * 0.75
+    let bands: Vec<u16> = []
+    let reach: Vec<f32> = []
+    let last: Option<u64> = .None
+    let half: f32 = width.to_f32() / 2.0
+    for dx in 0..width {
+        let fx: f32 = dx.to_f32() / half - 1.0
+        for dy in 0..width {
+            let fy: f32 = dy.to_f32() / half - 1.0
+            if fx * fx + fy * fy > 1.0 { continue }
+            for dz in 0..width {
+                let fz: f32 = dz.to_f32() / half - 1.0
+                let far: f32 = fx * fx + fy * fy + fz * fz
+                if far > 1.0 { continue }
+                let along: [i32; 4] = [dz, dx, dy, dy]
+                let band: i32 = along[main.to_u64()]
+                let tilt: bool = if main >= 2 { side != 2 } else { side != main }
+                if tilt { band = (band.to_f32() + along[side.to_u64()].to_f32() * slope).to_i32() }
+                while band.to_u64() >= bands.len() {
+                    let total: i32 = 0
+                    for i in 0..vein.shares.len() {
+                        if last != .Some(i) { total += vein.shares[i].weight }
+                    }
+                    let next: Option<u64> = .None
+                    if vein.shares.len() == 1 { next = .Some(0) } else if total > 0 {
+                        let at: i32 = roll(mut r, total)
+                        for i in 0..vein.shares.len() {
+                            if last == .Some(i) { continue }
+                            at -= vein.shares[i].weight
+                            if at < 0 {
+                                next = .Some(i)
+                                break
+                            }
+                        }
+                    }
+                    let size: f32 = r.next_f32() * 0.5 + 0.5
+                    let use: u64 = next ?? last ?? 0
+                    let share: Share = vein.shares[use]
+                    let count: i32 = if next is .None { 1 } else { between(mut r, share.from, share.to) }
+                    for _ in 0..count {
+                        bands.push(share.material)
+                        reach.push(size)
+                    }
+                    last = .Some(use)
+                }
+                if far > reach[band.to_u64()] { continue }
+                let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64())
+                if own.next_f32() > vein.density { continue }
+                out.push(Spot { x: h.x - radius + dx, y: h.y - radius + dy, z: h.z - radius + dz, material: bands[band.to_u64()] })
+            }
+        }
+    }
+}
+
+priv fn stretch(v: f64, from: f64, to: f64, low: f64, high: f64) -> f64 {
+    let t: f64 = (v - from) / (to - from)
+    low + (if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }) * (high - low)
+}
+
+priv fn size_of(v: f64) -> f64 {
+    if v < 0.0 { -v } else { v }
+}
+
+/// Winding strings, like the large copper and iron veins of the game.
+priv fn Veins.veined(v: Veins, vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
+    let radius: i32 = up_half(between(mut r, vein.size_from, vein.size_to))
+    let ox: i32 = roll(mut r, 16)
+    let oy: i32 = roll(mut r, 16)
+    let oz: i32 = roll(mut r, 16)
+    let room: i32 = if vein.high - h.y < h.y - vein.low { vein.high - h.y } else { h.y - vein.low }
+    let edge: f64 = stretch(room.to_f64(), 0.0, EDGE_BLOCKS, -EDGE_LOSS, 0.0)
+    for z in (h.z - radius)..(h.z + radius + 1) {
+        for y in (h.y - radius)..(h.y + radius + 1) {
+            for x in (h.x - radius)..(h.x + radius + 1) {
+                let nx: f64 = (x + ox).to_f64()
+                let ny: f64 = (y + oy).to_f64()
+                let nz: f64 = (z + oz).to_f64()
+                let strength: f64 = size_of(v.toggle.sample3(nx * 1.5, ny * 1.5, nz * 1.5))
+                if strength + edge < VEININESS_FROM { continue }
+                if r.next_f32() > vein.density { continue }
+                if size_of(v.ridge_a.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
+                if size_of(v.ridge_b.sample3(nx * 4.0, ny * 4.0, nz * 4.0)) >= 0.08 { continue }
+                let chance: f64 = stretch(strength, VEININESS_FROM, VEININESS_FULL, RICHNESS_FROM, 1.0)
+                let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64())
+                if own.next_f32() > vein.density || own.next_f32().to_f64() >= chance { continue }
+                let rare: bool = !vein.rare.is_empty() && own.next_f32() < vein.rare_chance
+                out.push(Spot { x, y, z, material: pick(mut own, if rare { vein.rare.view_of() } else { vein.shares.view_of() }) })
+            }
+        }
+    }
+}
+
+/// A narrow column with different materials at different heights.
+priv fn Veins.dike(v: Veins, vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
+    let radius: i32 = up_half(between(mut r, vein.size_from, vein.size_to))
+    let px: i32 = (h.x >> 4) * 16 + roll(mut r, 16)
+    let pz: i32 = (h.z >> 4) * 16 + roll(mut r, 16)
+    for y in vein.low..(vein.high + 1) {
+        for dx in -radius..(radius + 1) {
+            for dz in -radius..(radius + 1) {
+                if dx * dx + dz * dz > radius * 2 { continue }
+                if v.dike.sample3(dx.to_f64(), y.to_f64(), dz.to_f64()) < 0.5 { continue }
+                if r.next_f32() > vein.density { continue }
+                let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64())
+                let material: u16 = pick(mut own, vein.shares)
+                for s in vein.shares {
+                    if s.material == material && y >= s.from && y <= s.to {
+                        out.push(Spot { x: px + dx, y, z: pz + dz, material })
+                        break
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub const CLASSIC_HEIGHT: i32 = 6
+
+/// A flat ball: one material above, one below, a third where they meet and a fourth scattered in it.
+priv fn classic(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
+    let radius: i64 = (between(mut r, vein.size_from, vein.size_to) / 2).to_i64()
+    let tall: i64 = radius / 2
+    let top: i64 = if radius < CLASSIC_HEIGHT.to_i64() { radius } else { CLASSIC_HEIGHT.to_i64() }
+    let xy: i64 = radius * radius * tall * tall
+    let xz: i64 = radius * radius * radius * radius
+    let all: i64 = xy * radius * radius
+    let upper: Share = vein.shares[0]
+    let lower: Share = vein.shares[1]
+    let middle: Share = vein.shares[2]
+    let scattered: u16 = vein.shares[3].material
+    let middle_from: i64 = (lower.weight - middle.weight / 2).to_i64()
+    let thin: f32 = (upper.weight + lower.weight - 1).to_f32()
+    for x in -radius..(radius + 1) {
+        for y in -top..(top + 1) {
+            for z in -radius..(radius + 1) {
+                if xy * x * x + xz * y * y + xy + xy * z * z > all { continue }
+                let own: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(r.next_u64())
+                let level: i64 = y + top
+                let found: Option<u16> = .None
+                if level >= middle_from && level - middle_from + 1 <= middle.weight.to_i64() && own.next_f32() <= vein.density / 2.0 { found = .Some(middle.material) }
+                if found is .None && own.next_f32() <= vein.density { found = .Some(if level >= lower.weight.to_i64() { upper.material } else { lower.material }) }
+                if found is .None && own.next_f32() <= vein.density / thin { found = .Some(scattered) }
+                if found is .Some(material) { out.push(Spot { x: h.x + x.to_i32(), y: h.y + y.to_i32(), z: h.z + z.to_i32(), material }) }
+            }
+        }
+    }
+}
+
+priv fn far_weight(a: i32, b: i32, at: i32, local: i32) -> i32 {
+    let da: i32 = if a > at { a - at } else { at - a }
+    let db: i32 = if b > at { b - at } else { at - b }
+    let w: i32 = (if da > db { da } else { db }) / local
+    if w > 1 { w } else { 1 }
+}
+
+/// Eight flat layers, dense in the middle and thin towards the rim.
+priv fn cuboid(vein: Vein, h: Heart, mut r: noise.Xoroshiro128pp, mut out: Vec<Spot>) {
+    let size: i32 = between(mut r, vein.size_from, vein.size_to) / 2
+    let west: i32 = h.x - roll(mut r, size)
+    let east: i32 = h.x + 16 + roll(mut r, size)
+    let north: i32 = h.z - roll(mut r, size)
+    let south: i32 = h.z + 16 + roll(mut r, size)
+    let start: i32 = vein.low + roll(mut r, vein.high - vein.low - 5) - 1
+    let top: Share = vein.shares[0]
+    let middle: Share = vein.shares[1]
+    let bottom: Share = vein.shares[2]
+    let all: i32 = top.weight + middle.weight + bottom.weight
+    let spread: f32 = ((top.weight + middle.weight - 1) / 2).to_f32()
+    for level in 0..(all + 1) {
+        for x in west..east {
+            for z in north..south {
+                let _ = r.next_u64()
+                let dx: f64 = (x - h.x).to_f64()
+                let dz: f64 = (z - h.z).to_f64()
+                let thick: f64 = 8.0 * vein.density.to_f64() / std.f64.sqrt(2.0 + dx * dx + dz * dz)
+                let local: i32 = if thick > 1.0 { thick.to_i32() } else { 1 }
+                let wx: i32 = far_weight(west, east, x, local)
+                let wz: i32 = far_weight(south, north, z, local)
+                let found: Option<u16> = .None
+                if level > all * 2 / 7 && level <= all * 6 / 7 && roll(mut r, 2) == 0 && here(mut r, wx, wz) { found = .Some(middle.material) }
+                if found is .None && level <= all * 3 / 7 && here(mut r, wx, wz) { found = .Some(bottom.material) }
+                if found is .None && level > all * 4 / 7 && here(mut r, wx, wz) { found = .Some(top.material) }
+                if found is .None && r.next_f32() <= vein.density * spread && here(mut r, wx, wz) { found = .Some(vein.shares[3].material) }
+                if found is .Some(material) { out.push(Spot { x, y: start + level, z, material }) }
+            }
+        }
+    }
+}
+
+priv fn here(mut r: noise.Xoroshiro128pp, wx: i32, wz: i32) -> bool {
+    roll(mut r, wx) == 0 || roll(mut r, wz) == 0
+}
+
+/// Every block a vein wants, no matter what stone is there.
+pub fn Veins.spots(v: Veins, h: Heart) -> Vec<Spot> {
+    let vein: view Vein = v.all[h.vein.to_u64()]
+    let r: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(h.seed)
+    let out: Vec<Spot> = []
+    match vein.shape {
+        .Layered => layered(vein, h, mut r, mut out),
+        .Veined => v.veined(vein, h, mut r, mut out),
+        .Dike => v.dike(vein, h, mut r, mut out),
+        .Classic => classic(vein, h, mut r, mut out),
+        .Cuboid => cuboid(vein, h, mut r, mut out),
+    }
+    move out
+}
+
+/// Columns around the heart that get a small rock as a hint, the heart itself always.
+pub fn Veins.rocks(v: Veins, h: Heart) -> Vec<(i32, i32)> {
+    let vein: view Vein = v.all[h.vein.to_u64()]
+    let r: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(h.seed)
+    let out: Vec<(i32, i32)> = []
+    let n: i32 = vein.rock_radius
+    for dz in -n..(n + 1) {
+        for dx in -n..(n + 1) {
+            let center: bool = dx == 0 && dz == 0
+            if !center && r.next_f32() > vein.rock_density { continue }
+            if dx * dx + dz * dz <= n * n { out.push((h.x + dx, h.z + dz)) }
+        }
+    }
+    move out
+}

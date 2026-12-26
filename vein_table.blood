@@ -1,0 +1,44 @@
+namespace gregtech
+
+pub const VEINS: str = """
+apatite_vein|stone|40|32|40|250|10|80|layered|apatite:3:2:4 tricalcium_phosphate:2:1:1 pyrochlore:1:1:1|apatite|above|5|200
+banded_iron_vein|netherrack|30|40|52|1000|20|40|veined|chance:75 goethite:3 yellow_limonite:2 hematite:2 ?gold:1|goethite|above|5|200
+bauxite_vein_end|endstone|40|32|40|300|10|80|layered|=:2:1:6 bauxite:2:1:4 ilmenite:1:1:2 aluminium:1:1:1|bauxite|above|5|200
+beryllium_vein|netherrack|30|50|64|750|5|30|dike|beryllium:3:5:30 emerald:2:5:19 thorium:1:16:30|beryllium|above|5|200
+cassiterite_vein|stone|80|40|52|1000|10|80|veined|chance:330 tin:4 ?cassiterite:2|cassiterite|surface|5|200
+certus_quartz|netherrack|40|25|29|250|80|120|layered|quartzite:3:2:4 certus_quartz:2:1:1 barite:1:1:1|certus_quartz|below|5|200
+coal_vein|stone|80|38|44|250|10|140|layered|coal:3:2:4|coal|surface|5|200
+copper_tin_vein|stone|50|40|52|1000|-10|160|veined|chance:100 chalcopyrite:5 zeolite:2 cassiterite:2 ?realgar:1|chalcopyrite|surface|5|200
+copper_vein|deepslate|80|40|52|1000|-40|10|veined|chance:20 chalcopyrite:5 iron:2 pyrite:2 copper:2|copper|surface|5|200
+diamond_vein|deepslate|40|32|40|250|-55|-30|classic|graphite:4 graphite:3 diamond:3 coal:0|diamond|above|2|100
+galena_vein|stone|40|32|40|250|-15|45|layered|galena:3:2:4 silver:2:1:1 lead:1:1:1|galena|surface|5|200
+garnet_tin_vein|stone|80|32|40|400|30|60|layered|cassiterite_sand:3:2:4 garnet_sand:2:1:1 asbestos:2:1:1 diatomite:1:1:1|garnet_sand|surface|5|200
+garnet_vein|stone|40|50|64|750|-10|50|dike|red_garnet:3:-10:50 yellow_garnet:2:-10:50 amethyst:2:-10:22 opal:1:18:50|red_garnet|above|5|200
+iron_vein|stone|120|40|52|1000|-10|60|veined|chance:20 goethite:5 yellow_limonite:2 hematite:2 malachite:1|goethite|surface|5|200
+lapis_vein|deepslate|40|40|52|750|-60|10|dike|lazurite:3:-60:10 sodalite:2:-50:0 lapis:2:-50:0 calcite:1:-40:10|lapis|above|3|150
+lubricant_vein|stone|40|25|29|250|0|50|layered|soapstone:3:2:4 talc:2:1:1 glauconite_sand:2:1:1 pentlandite:1:1:1|talc|surface|5|200
+magnetite_vein_end|endstone|30|38|44|150|20|80|layered|magnetite:3:1:4 vanadium_magnetite:2:1:2 chromite:2:1:1 gold:1:1:1|magnetite|above|5|200
+magnetite_vein_ow|stone|80|38|44|150|10|60|layered|magnetite:3:2:4 vanadium_magnetite:2:1:1 gold:1:1:1|magnetite|surface|5|200
+manganese_vein_ow|deepslate|20|50|64|750|-30|0|dike|grossular:3:-50:-5 spessartine:2:-40:-15 pyrolusite:2:-40:-15 tantalite:1:-30:-5|grossular|surface|3|150
+manganese_vein|netherrack|20|50|64|750|20|30|dike|grossular:3:20:30 pyrolusite:2:20:26 tantalite:1:24:30|grossular|above|5|200
+mica_vein|deepslate|20|32|40|250|-40|-10|layered|kyanite:3:2:4 mica:2:1:1 bauxite:2:1:1 pollucite:1:1:1|mica|surface|3|200
+mineral_sand_vein|stone|80|32|40|200|15|60|layered|basaltic_mineral_sand:3:2:4 granitic_mineral_sand:2:1:1 fullers_earth:2:1:1 gypsum:1:1:1|basaltic_mineral_sand|surface|5|200
+molybdenum_vein|netherrack|5|25|29|250|20|50|layered|wulfenite:3:2:4 molybdenite:2:1:1 molybdenum:1:1:1 powellite:1:1:1|molybdenum|above|5|200
+monazite_vein|netherrack|30|25|29|250|20|40|layered|bastnasite:3:2:4 monazite:1:1:1 neodymium:1:1:1|bastnasite|above|5|200
+naquadah_vein|endstone|30|48|80|250|10|90|cuboid|naquadah:2 naquadah:3 naquadah:2 plutonium:0|naquadah|above|5|200
+nether_quartz_vein|netherrack|80|32|40|200|40|80|layered|nether_quartz:3:2:4 quartzite:1:1:1|nether_quartz|above|5|200
+nickel_vein|stone|40|32|40|250|-10|60|layered|garnierite:3:2:4 nickel:2:1:1 cobaltite:2:1:1 pentlandite:1:1:1|nickel|surface|5|200
+oilsands_vein|stone|40|25|29|300|30|80|layered|oilsands:3:2:4 oilsands:2:1:1 oilsands:1:1:1 oilsands:1:1:1|oilsands|surface|5|200
+olivine_vein|deepslate|20|32|40|250|-20|10|layered|bentonite:3:2:4 magnesite:2:1:1 olivine:2:1:1 glauconite_sand:1:1:1|olivine|surface|3|150
+pitchblende_vein_end|endstone|30|32|64|250|30|60|cuboid|pitchblende:2 pitchblende:3 pitchblende:2 uraninite:0|pitchblende|above|5|200
+redstone_vein_ow|deepslate|60|32|40|200|-65|-10|layered|redstone:3:2:4 ruby:2:1:1 cinnabar:1:1:1|redstone|surface|5|200
+redstone_vein|netherrack|60|32|40|200|5|40|layered|redstone:3:2:4 ruby:2:1:1 cinnabar:1:1:1|redstone|above|5|200
+saltpeter_vein|netherrack|40|32|40|250|5|45|layered|saltpeter:3:2:4 diatomite:2:1:1 electrotine:2:1:1 alunite:1:1:1|saltpeter|above|5|200
+salts_vein|stone|50|32|40|200|30|70|layered|rock_salt:3:2:4 salt:2:1:1 lepidolite:1:1:1 spodumene:1:1:1|salt|surface|5|200
+sapphire_vein|deepslate|60|25|29|250|-40|0|layered|almandine:3:2:4 pyrope:2:1:1 sapphire:1:1:1 green_sapphire:1:1:1|sapphire|above|3|150
+scheelite_vein|endstone|20|50|64|700|20|60|dike|scheelite:3:20:60 tungstate:2:35:55 lithium:1:20:40|scheelite|above|5|200
+sheldonite_vein|endstone|10|25|29|200|5|50|layered|bornite:3:2:4 cooperite:2:1:1 platinum:2:1:1 palladium:1:1:1|platinum|above|5|200
+sulfur_vein|netherrack|100|32|40|200|10|30|layered|sulfur:3:2:4 pyrite:2:1:1 sphalerite:1:1:1|sulfur|above|5|200
+tetrahedrite_vein|netherrack|70|40|52|1000|80|120|veined|chance:150 tetrahedrite:4 copper:2 ?stibnite:1|tetrahedrite|below|5|200
+topaz_vein|netherrack|70|25|29|250|80|120|layered|blue_topaz:3:2:4 topaz:2:1:1 chalcocite:2:1:1 bornite:1:1:1|topaz|below|5|200
+"""

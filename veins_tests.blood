@@ -1,0 +1,61 @@
+namespace gregtech
+
+priv fn world(seed: u64) -> Veins fails { BadMaterial } {
+    Veins.load(Materials.load()?, seed)?
+}
+
+test "all veins are read" {
+    let v: Veins = world(1)?
+    assert v.all.len() == 40
+    let sums: [i32; 4] = [0, 0, 0, 0]
+    for vein in v.all { sums[vein.layer.to_u64()] += vein.weight }
+    assert sums == [860, 340, 575, 160]
+}
+
+test "every ninth chunk starts one vein for each layer" {
+    let v: Veins = world(42)?
+    let found: u64 = 0
+    let counts: [u32; 40] = [0; 40]
+    for cx in -90..90i32 {
+        for cz in -90..90i32 {
+            for h in v.hearts([0, 1], cx, cz) {
+                found += 1
+                counts[h.vein.to_u64()] += 1
+                let vein: view Vein = v.all[h.vein.to_u64()]
+                assert vein.layer < 2 && h.y >= vein.low && h.y <= vein.high
+            }
+        }
+    }
+    assert found == 60 * 60 * 2
+    for i in 0..v.all.len() {
+        if v.all[i].layer != 0 { continue }
+        let expected: i32 = 3600 * v.all[i].weight / 860
+        let off: i32 = counts[i].to_i32() - expected
+        assert off * off <= expected * 16
+    }
+}
+
+test "each vein has its materials, stays in reach and comes out the same twice" {
+    let v: Veins = world(7)?
+    for i in 0..v.all.len() {
+        let vein: view Vein = v.all[i]
+        let blocks: u64 = 0
+        for n in 0..6u64 {
+            let h: Heart = Heart { vein: i.to_u16(), x: 1000 + n.to_i32() * 300, y: (vein.low + vein.high) / 2, z: -5000, seed: 99 + n }
+            let spots: Vec<Spot> = v.spots(h)
+            blocks += spots.len()
+            assert spots == v.spots(h)
+            for s in spots {
+                let known: bool = false
+                for share in vein.shares { known = known || share.material == s.material }
+                for share in vein.rare { known = known || share.material == s.material }
+                assert known
+                let dx: i32 = s.x - h.x
+                let dz: i32 = s.z - h.z
+                assert dx > -64 && dx < 72 && dz > -64 && dz < 72
+            }
+            assert v.rocks(h).contains((h.x, h.z))
+        }
+        assert blocks > 0
+    }
+}

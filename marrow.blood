@@ -9,7 +9,7 @@ Mod {
     license: "LGPL-3.0-only"
     namespaces: ["gtceu"]
     include_c_tags: true
-    caps: []
-    hooks: [.Init]
+    caps: [.WorldRead, .WorldWrite, .Gen]
+    hooks: [.Init, .ChunkDecorate]
     deps: []
 }

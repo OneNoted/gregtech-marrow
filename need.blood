@@ -1,0 +1,83 @@
+namespace gregtech
+
+pub const TRAIT_NAMES: [str; 25] = [
+    "dust", "ingot", "gem", "fluid", "wood", "polymer", "blast", "alloy_blast", "wire", "superconductor",
+    "low_voltage", "fluid_pipe", "item_pipe", "rotor", "tool", "ore", "armor", "smelts",
+    "hot", "power_tool", "kit_metal", "kit_mortar", "kit_stone", "kit_mallet", "kit_plunger",
+]
+
+pub const LOW_VOLTAGE: u32 = 32
+pub const HOT_KELVIN: u32 = 1750
+
+/// What a material must have, and what it must not have.
+pub struct Need {
+    pub all: u64 = 0
+    pub none: u64 = 0
+    pub any: Vec<u64> = []
+}
+
+pub fn trait_bit(name: str) -> u64 {
+    for i in 0..TRAIT_NAMES.len() {
+        if TRAIT_NAMES[i] == name { return 1u64 << (FLAG_NAMES.len() + i) }
+    }
+    flag(name)
+}
+
+pub fn Material.traits(m: Material) -> u64 {
+    let bits: u64 = m.flags
+    if m.dust is .Some(_) { bits |= trait_bit("dust") }
+    if m.ingot is .Some(_) { bits |= trait_bit("ingot") }
+    if m.gem { bits |= trait_bit("gem") }
+    if m.fluid { bits |= trait_bit("fluid") }
+    if m.wood { bits |= trait_bit("wood") }
+    if m.polymer { bits |= trait_bit("polymer") }
+    if m.blast is .Some(b) {
+        bits |= trait_bit("blast")
+        if b.kelvin > HOT_KELVIN { bits |= trait_bit("hot") }
+    }
+    if m.alloy_blast_kelvin > 0 { bits |= trait_bit("alloy_blast") }
+    if m.wire is .Some(w) {
+        bits |= trait_bit("wire")
+        if w.superconductor { bits |= trait_bit("superconductor") }
+        if w.volts <= LOW_VOLTAGE { bits |= trait_bit("low_voltage") }
+    }
+    if m.fluid_pipe is .Some(_) { bits |= trait_bit("fluid_pipe") }
+    if m.item_pipe is .Some(_) { bits |= trait_bit("item_pipe") }
+    if m.rotor is .Some(_) { bits |= trait_bit("rotor") }
+    if m.tool is .Some(t) {
+        bits |= trait_bit("tool")
+        for kit in t.kit.split("+") { bits |= trait_bit("kit_$kit") }
+        if t.kit.starts_with("metal") && !t.no_crafting_tools { bits |= trait_bit("power_tool") }
+    }
+    if m.ore is .Some(o) {
+        bits |= trait_bit("ore")
+        if !o.smelts_into.is_empty() { bits |= trait_bit("smelts") }
+    }
+    if m.armor is .Some(_) { bits |= trait_bit("armor") }
+    bits
+}
+
+/// Reads words like `ingot !flammable gem/ingot`. A slash means one of them is enough.
+pub fn read_need(words: str) -> Need fails { BadMaterial } {
+    let need: Need = Need {}
+    if words.is_empty() { return move need }
+    for word in words.split(" ") {
+        let name: str = word.replace("!", "")
+        let bits: u64 = 0
+        for one in name.split("/") {
+            let bit: u64 = trait_bit(one)
+            if bit == 0 { fail BadMaterial { line: words.clone(), why: "$one is no flag and no trait" } }
+            bits |= bit
+        }
+        if word.starts_with("!") { need.none |= bits } else if name.contains("/") { need.any.push(bits) } else { need.all |= bits }
+    }
+    move need
+}
+
+pub fn Need.met(need: Need, traits: u64) -> bool {
+    if traits & need.all != need.all || traits & need.none != 0 { return false }
+    for any in need.any {
+        if traits & any == 0 { return false }
+    }
+    true
+}

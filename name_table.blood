@@ -1,0 +1,116 @@
+namespace gregtech
+
+pub const MATERIAL_TITLES: str = """
+cooperite|Sheldonite
+fullers_earth|Fuller's Earth
+hastelloy_c_276|Hastelloy C-276
+hsla_steel|HSLA Steel
+hsse|HSS-E
+hssg|HSS-G
+hsss|HSS-S
+incoloy_ma_956|Incoloy MA-956
+iron_ii_chloride|Iron II Chloride
+iron_iii_chloride|Iron III Chloride
+lpg|LPG
+oil_heavy|Heavy Oil
+oil_light|Light Oil
+oil_medium|Raw Oil
+pcb_coolant|PCB Coolant
+rtm_alloy|RTM Alloy
+stellite_100|Stellite-100
+tungsten_steel|Tungstensteel
+uu_matter|UU-Matter
+yellow_limonite|Limonite
+zeron_100|Zeron-100
+"""
+
+pub const DUST_WORDS: str = """
+ash|Ashes
+basaltic_mineral_sand|Basaltic Mineral Sand
+bentonite|Bentonite
+cassiterite_sand|Cassiterite Sand
+dark_ash|Dark Ashes
+fullers_earth|Fullers Earth
+garnet_sand|Garnet Sand
+glauconite_sand|Glauconite Sand
+granitic_mineral_sand|Granitic Mineral Sand
+ice|Crushed Ice
+inert_metal_mixture|Inert Metal Mixture
+iridium_metal_residue|Iridium Metal Residue
+meat|Mince Meat
+palladium_raw|Raw Palladium Powder
+paper|Chad
+pitchblende|Pitchblende
+platinum_group_sludge|Platinum Group Sludge
+platinum_raw|Raw Platinum Powder
+platinum_sludge_residue|Platinum Sludge Residue
+quartz_sand|Quartz Sand
+rare_earth|Rare Earth
+rarest_metal_mixture|Rarest Metal Mixture
+rock_salt|Rock Salt
+salt|Salt
+talc|Talc
+treated_wood|Treated Wood Pulp
+wheat|Flour
+wood|Wood Pulp
+"""
+
+pub const POLYMER_TITLES: str = """
+plate|% Sheet
+foil|Thin % Sheet
+nugget|% Chip
+dense_plate|Dense % Sheet
+double_plate|Double % Sheet
+tiny_dust|Tiny Pile of % Pulp
+small_dust|Small Pile of % Pulp
+dust|% Pulp
+ingot|% Ingot
+"""
+
+pub const OWN_TITLES: str = """
+small_dust|platinum_group_sludge|Small Clump of Platinum Group Sludge
+tiny_dust|platinum_group_sludge|Tiny Clump of Platinum Group Sludge
+small_dust|blaze|Small Pile of Blaze Powder
+tiny_dust|blaze|Tiny Pile of Blaze Powder
+small_dust|gunpowder|Small Pile of Gunpowder
+tiny_dust|gunpowder|Tiny Pile of Gunpowder
+small_dust|sugar|Small Pile of Sugar
+tiny_dust|sugar|Tiny Pile of Sugar
+small_dust|bone|Small Pile of Bone Meal
+tiny_dust|bone|Tiny Pile of Bone Meal
+gem|glass|Glass Crystal
+flawless_gem|glass|Flawless Glass Crystal
+exquisite_gem|glass|Exquisite Glass Crystal
+plate|glass|Glass Pane
+gem|sugar|Sugar Cube
+bolt|wood|Short Wood Stick
+long_rod|wood|Long Wood Stick
+plate|wood|Wood Plank
+plate|treated_wood|Treated Wood Plank
+rod|treated_wood|Treated Wood Stick
+ingot|borosilicate_glass|Borosilicate Glass Bar
+fine_wire|borosilicate_glass|Borosilicate Glass Fibers
+impure_dust|pitchblende|Impure Pile of Pitchblende
+pure_dust|pitchblende|Purified Pile of Pitchblende
+impure_dust|salt|Impure Pile of Salt
+pure_dust|salt|Purified Pile of Salt
+impure_dust|talc|Impure Pile of Talc
+pure_dust|talc|Purified Pile of Talc
+impure_dust|cassiterite_sand|Impure Pile of Cassiterite Sand
+pure_dust|cassiterite_sand|Purified Pile of Cassiterite Sand
+impure_dust|rock_salt|Impure Pile of Rock Salt
+pure_dust|rock_salt|Purified Pile of Rock Salt
+impure_dust|bentonite|Impure Pile of Bentonite
+pure_dust|bentonite|Purified Pile of Bentonite
+crushed_ore|pitchblende|Ground Pitchblende
+refined_ore|pitchblende|Refined Pitchblende
+purified_ore|pitchblende|Purified Pitchblende
+crushed_ore|cassiterite_sand|Ground Cassiterite Sand
+refined_ore|cassiterite_sand|Refined Cassiterite Sand
+purified_ore|cassiterite_sand|Purified Cassiterite Sand
+crushed_ore|bentonite|Ground Bentonite
+refined_ore|bentonite|Refined Bentonite
+purified_ore|bentonite|Purified Bentonite
+refined_ore|talc|Refined Talc
+purified_ore|talc|Purified Talc
+"""

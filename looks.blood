@@ -1,0 +1,60 @@
+namespace gregtech
+
+/// Which model file of the original stands for an icon type in an icon set, and the pictures it stacks.
+pub struct Look {
+    pub set: str
+    pub held: bool
+    pub layers: Vec<str>
+}
+
+pub struct Looks {
+    pub parents: Map<str, str>
+    pub items: Map<str, Look>
+    pub blocks: Map<str, Look>
+}
+
+pub fn Looks.load() -> Looks {
+    let items: Map<str, Look> = Map.new()
+    let blocks: Map<str, Look> = Map.new()
+    for line in ITEM_LOOKS.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() == 4 { items.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: c[2] == "held", layers: c[3].split(" ") }) }
+    }
+    for line in BLOCK_LOOKS.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() == 3 { blocks.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: false, layers: c[2].split(" ") }) }
+    }
+    Looks { parents: pairs(ICON_PARENTS), items: move items, blocks: move blocks }
+}
+
+/// Walks from the set of a material to its parents until one has the icon.
+pub fn Looks.find(l: Looks, of: Map<str, Look>, icon: str, set: str) -> Option<Look> {
+    let at: str = set.clone()
+    while true {
+        if of.lookup("$icon|$at") is .Some(found) { return .Some(found) }
+        let .Some(parent) = l.parents.lookup(at) else { return .None }
+        at = parent
+    }
+    .None
+}
+
+pub const WHITE: u32 = 0xffffff
+
+/// The second colour of a material counts as not set when it is white.
+pub fn Material.colour(m: Material, layer: u64) -> u32 {
+    match layer {
+        0 => m.rgb,
+        1 => if m.rgb2 == WHITE { m.rgb } else { m.rgb2 },
+        _ => WHITE,
+    }
+}
+
+pub fn tint(rgb: u32) -> str {
+    "{\"type\":\"minecraft:constant\",\"value\":-${0x1000000 - rgb.to_u64()}}"
+}
+
+pub fn tints(m: Material, layers: u64) -> str {
+    let out: Vec<str> = []
+    for i in 0..layers { out.push(tint(m.colour(i))) }
+    std.text.join(out, ",")
+}

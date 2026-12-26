@@ -1,0 +1,144 @@
+namespace gregtech
+
+pub const RECIPE_RULES: str = """
+shaped/mortar_grind_%|shaped|ingot mortar_grindable|X/m|X=#ingot|dust
+shaped/stick_%|shaped|ingot rod|f./.X|X=#ingot|rod~
+shaped/plate_%|shaped|ingot plate !no_working !no_smashing|h/I/I|I=#ingot|plate~
+shaped/frame_%|shaped|dust frame !wood|SSS/SwS/SSS|S=#rod|frame*2
+shaped/frame_%|shaped|dust frame wood|SSS/SsS/SSS|S=#rod|frame*2
+smelting/dust_%_ingot|smelt|dust gem smelts|X|X=#dust|ingot>
+smelting/smelt_dust_%_to_ingot|smelt|dust ingot !flammable !no_smelting !blast !is_magnetic|X|X=#dust|ingot
+smelting/smelt_dust_%_to_ingot|smelt|dust !gem !ingot smelts|X|X=#dust|ingot>
+shaped/small_dust_disassembling_%|corner|dust|.X/..|X=#dust|small_dust*4
+shaped/small_dust_disassembling_3x3_%|corner|dust|.X./.../...|X=#dust|small_dust*4
+shaped/small_dust_assembling_%|shaped|dust|XX/XX|X=#small_dust|dust
+shaped/tiny_dust_disassembling_%|corner|dust|X./..|X=#dust|tiny_dust*9
+shaped/tiny_dust_disassembling_3x3_%|corner|dust|X../.../...|X=#dust|tiny_dust*9
+shaped/tiny_dust_assembling_%|shaped|dust|XXX/XXX/XXX|X=#tiny_dust|dust
+shaped/gem_to_dust_%_gem|shaped|gem mortar_grindable|X/m|X=#gem|dust
+shaped/gem_to_dust_%_flawless_gem|shaped|gem mortar_grindable|X/m|X=#flawless_gem|dust*2
+shaped/gem_to_dust_%_exquisite_gem|shaped|gem mortar_grindable|X/m|X=#exquisite_gem|dust*4
+shapeless/gem_to_gem_gem_%|shapeless|gem|hX|X=#flawless_gem|gem*2
+shapeless/gem_to_gem_flawless_gem_%|shapeless|gem|hX|X=#exquisite_gem|flawless_gem*2
+shaped/%_surface_indicator|shaped|ore|DDD/DGD/DDD|D=small_dust G=minecraft:gravel|surface_rock*2
+smelt_%_ore_to_ingot|cook 700|ore >!blast|X|X=stone|best>*ore
+smelt_granite_%_ore_to_ingot|cook 700|ore >!blast|X|X=granite|best>*ore
+smelt_diorite_%_ore_to_ingot|cook 700|ore >!blast|X|X=diorite|best>*ore
+smelt_andesite_%_ore_to_ingot|cook 700|ore >!blast|X|X=andesite|best>*ore
+smelt_red_granite_%_ore_to_ingot|cook 700|ore >!blast|X|X=red_granite|best>*ore
+smelt_marble_%_ore_to_ingot|cook 700|ore >!blast|X|X=marble|best>*ore
+smelt_deepslate_%_ore_to_ingot|cook 700|ore >!blast|X|X=deepslate|best>*ore
+smelt_tuff_%_ore_to_ingot|cook 700|ore >!blast|X|X=tuff|best>*ore
+smelt_sand_%_ore_to_ingot|cook 700|ore >!blast|X|X=sand|best>*ore
+smelt_red_sand_%_ore_to_ingot|cook 700|ore >!blast|X|X=red_sand|best>*ore
+smelt_gravel_%_ore_to_ingot|cook 700|ore >!blast|X|X=gravel|best>*ore
+smelt_basalt_%_ore_to_ingot|cook 1000|ore >!blast|X|X=basalt|best>*2ore
+smelt_netherrack_%_ore_to_ingot|cook 1000|ore >!blast|X|X=netherrack|best>*2ore
+smelt_blackstone_%_ore_to_ingot|cook 1000|ore >!blast|X|X=blackstone|best>*2ore
+smelt_endstone_%_ore_to_ingot|cook 1000|ore >!blast|X|X=endstone|best>*2ore
+smelt_raw_%_ore_to_ingot|cook 700|ore >!blast =raw|X|X=#raw|best>*ore
+shapeless/crushed_ore_to_dust_%|shapeless|ore|hX|X=#crushed_ore|impure_dust
+smelt_crushed_ore_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#crushed_ore|ingot>
+shapeless/purified_ore_to_dust_%|shapeless|ore|hX|X=#purified_ore|pure_dust
+smelt_purified_ore_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#purified_ore|ingot>
+shapeless/centrifuged_ore_to_dust_%|shapeless|ore|hX|X=#refined_ore|dust
+smelt_refined_ore_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#refined_ore|ingot>
+smelt_impure_dust_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#impure_dust|ingot>
+smelt_pure_dust_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#pure_dust|ingot>
+shaped/bolt_saw_%|shaped|dust bolt_screw|s./.X|X=#rod|bolt~*2
+shaped/stick_long_%|shaped|dust|s/X|X=#long_rod|rod~*2
+shaped/stick_long_gem_flawless_%|shaped|dust gem +long_rod|sf/G.|G=#flawless_gem|rod~
+shaped/stick_long_gem_exquisite_%|shaped|dust gem +long_rod|sf/G.|G=#exquisite_gem|rod~*2
+shaped/stick_long_stick_%|shaped|dust|ShS|S=#rod|long_rod~
+shaped/screw_%|shaped|dust|fX/X.|X=#bolt|screw~
+shaped/foil_%|shaped|ingot !no_smashing|hP.|P=#plate~|foil*2
+shapeless/fine_wire_%|shapeless|ingot|xX|X=#foil|fine_wire~
+shaped/gear_%|shaped|dust plate rod|RPR/PwP/RPR|P=#plate R=#rod|gear~
+shaped/small_gear_%|shaped|dust plate rod|.R./hPx/.R.|P=#plate R=#rod|small_gear~
+shaped/plate_double_%|shaped|ingot plate !no_smashing|h/P/P|P=#plate|double_plate~
+shaped/ring_%|shaped|ingot !no_smashing|h./fX|X=#rod|ring
+shaped/spring_%|shaped|ingot|.s./fRx/.R.|R=#long_rod|spring
+shaped/spring_small_%|shaped|ingot|.s./fRx|R=#rod|small_spring
+shaped/rotor_%|shaped|ingot|ChC/SRf/CdC|C=#plate S=#screw R=#ring|rotor
+shaped/turbine_blade_%|shaped|ingot|PPP/SPS/fPd|P=#double_plate S=#screw|turbine_blade
+shaped/round_%|shaped|ingot !no_smashing|fN/Nh|N=#nugget|round~
+shaped/round_from_ingot_%|shaped|ingot !no_smashing|fIh|I=#ingot|round~*4
+shaped/tiny_%_pipe|shaped|fluid_pipe !wood !no_smashing|.s./hXw|X=#plate|tiny_fluid_pipe*2
+shaped/small_%_pipe|shaped|fluid_pipe !wood !no_smashing|wXh|X=#plate|small_fluid_pipe
+shaped/medium_%_pipe|shaped|fluid_pipe !wood !no_smashing|XXX/w.h|X=#plate|normal_fluid_pipe
+shaped/large_%_pipe|shaped|fluid_pipe !wood !no_smashing|XXX/w.h/XXX|X=#plate|large_fluid_pipe
+shaped/huge_%_pipe|shaped|fluid_pipe !wood !no_smashing|XXX/w.h/XXX|X=#double_plate|huge_fluid_pipe
+shaped/small_%_pipe|shaped|item_pipe !wood !no_smashing|wXh|X=#plate|small_item_pipe
+shaped/medium_%_pipe|shaped|item_pipe !wood !no_smashing|XXX/w.h|X=#plate|normal_item_pipe
+shaped/large_%_pipe|shaped|item_pipe !wood !no_smashing|XXX/w.h/XXX|X=#plate|large_item_pipe
+shaped/huge_%_pipe|shaped|item_pipe !wood !no_smashing|XXX/w.h/XXX|X=#double_plate|huge_item_pipe
+shaped/quadruple_%_pipe|shaped|fluid_pipe !wood|XX/XX|X=small_fluid_pipe|quadruple_fluid_pipe
+shaped/nonuple_%_pipe|shaped|fluid_pipe !wood|XXX/XXX/XXX|X=small_fluid_pipe|nonuple_fluid_pipe
+shaped/pipe_small_restrictive_%|shaped|item_pipe|PR/Rh|P=small_item_pipe R=ring@iron|small_restrictive_pipe
+shaped/pipe_normal_restrictive_%|shaped|item_pipe|PR/Rh|P=normal_item_pipe R=ring@iron|normal_restrictive_pipe
+shaped/pipe_large_restrictive_%|shaped|item_pipe|PR/Rh|P=large_item_pipe R=ring@iron|large_restrictive_pipe
+shaped/pipe_huge_restrictive_%|shaped|item_pipe|PR/Rh|P=huge_item_pipe R=ring@iron|huge_restrictive_pipe
+smelting/demagnetize_^_rod|smelt|ingot|X|X=#rod^|rod
+smelting/demagnetize_^_long_rod|smelt|ingot|X|X=#long_rod^|long_rod
+smelting/demagnetize_^_plate|smelt|ingot|X|X=#plate^|plate
+smelting/demagnetize_^_ingot|smelt|ingot|X|X=#ingot^|ingot
+smelting/demagnetize_^_dense_plate|smelt|ingot|X|X=#dense_plate^|dense_plate
+smelting/demagnetize_^_double_plate|smelt|ingot|X|X=#double_plate^|double_plate
+smelting/demagnetize_^_rotor|smelt|ingot|X|X=#rotor^|rotor
+smelting/demagnetize_^_bolt|smelt|ingot|X|X=#bolt^|bolt
+smelting/demagnetize_^_screw|smelt|ingot|X|X=#screw^|screw
+smelting/demagnetize_^_fine_wire|smelt|ingot|X|X=#fine_wire^|fine_wire
+smelting/demagnetize_^_foil|smelt|ingot|X|X=#foil^|foil
+smelting/demagnetize_^_ring|smelt|ingot|X|X=#ring^|ring
+smelting/demagnetize_^_dust|smelt|ingot|X|X=#dust^|dust
+smelting/demagnetize_^_nugget|smelt|ingot|X|X=#nugget^|nugget
+smelting/demagnetize_^_block|smelt|ingot|X|X=#block^|block
+smelting/demagnetize_^_tiny_dust|smelt|ingot|X|X=#tiny_dust^|tiny_dust
+smelting/demagnetize_^_small_dust|smelt|ingot|X|X=#small_dust^|small_dust
+shaped/mortar_%|shaped|gem|.I./SIS/SSS|I=#gem S=minecraft:stone|mortar
+shaped/mortar_%|shaped|!gem|.I./SIS/SSS|I=#ingot S=minecraft:stone|mortar
+shaped/mining_hammer_%|shaped|plate|PPf/PPS/PPh|P=#plate S=minecraft:stick|mining_hammer
+shaped/spade_%|shaped|plate|fPh/PSP/.S.|P=#plate S=minecraft:stick|spade
+shaped/saw_%|shaped|plate|PPS/fhS|P=#plate S=minecraft:stick|saw
+shaped/axe_%|shaped|plate|PIh/PS./fS.|P=#plate I=#base S=minecraft:stick|axe
+shaped/hoe_%|shaped|plate|PIh/fS./.S.|P=#plate I=#base S=minecraft:stick|hoe
+shaped/pickaxe_%|shaped|plate|PII/fSh/.S.|P=#plate I=#base S=minecraft:stick|pickaxe
+shaped/scythe_%|shaped|plate|PPI/fSh/.S.|P=#plate I=#base S=minecraft:stick|scythe
+shaped/shovel_%|shaped|plate|fPh/.S./.S.|P=#plate S=minecraft:stick|shovel
+shaped/sword_%|shaped|plate|.P./fPh/.S.|P=#plate S=minecraft:stick|sword
+shaped/hammer_%|shaped|plate +plate|II./IIS/II.|I=#base S=minecraft:stick|hammer
+shaped/file_%|shaped|plate|.P./.P./.S.|P=#plate S=minecraft:stick|file
+shaped/knife_%|shaped|plate|fPh/.S.|P=#plate S=minecraft:stick|knife
+shaped/wrench_%|shaped|plate|PhP/.P./.P.|P=#plate|wrench
+shaped/helmet_%|shaped|plate|PPP/PhP|P=#plate|helmet
+shaped/chestplate_%|shaped|plate|PhP/PPP/PPP|P=#plate|chestplate
+shaped/leggings_%|shaped|plate|PPP/PhP/P.P|P=#plate|leggings
+shaped/boots_%|shaped|plate|P.P/PhP|P=#plate|boots
+shaped/butchery_knife_%|shaped|rod plate|PPf/PP./Sh.|P=#plate S=#rod|butchery_knife
+shaped/wire_cutter_%|shaped|rod plate bolt_screw|PfP/hPd/STS|P=#plate T=#screw S=#rod|wire_cutter
+shaped/screwdriver_%|shaped|rod +plate|.fS/.Sh/W..|S=#rod W=minecraft:stick|screwdriver
+shaped/crowbar_%_$|shaped|rod +plate|hDS/DSD/SDf|S=#rod D=#c:dyes/$|crowbar$
+shaped/drill_head_%|shaped|plate power_tool|XSX/XSX/ShS|X=#plate S=#plate@steel|drill_head
+shaped/chainsaw_head_%|shaped|plate power_tool|SRS/XhX/SRS|X=#plate S=#plate@steel R=#ring@steel|chainsaw_head
+shaped/wrench_head_%|shaped|plate power_tool|hXW/XRX/WXd|X=#plate R=#ring@steel W=#screw@steel|wrench_tip
+shaped/wirecutter_head_%|shaped|plate power_tool|XfX/X.X/SRS|X=#plate R=#ring@steel S=#screw@steel|wire_cutter_head
+shaped/buzzsaw_blade_%|shaped|plate power_tool|sXh/X.X/fXx|X=#plate|buzz_saw_blade
+shaped/screwdriver_tip_%|shaped|long_rod +plate power_tool|fR/.h|R=#long_rod|screwdriver_tip
+shapeless/%_wire_wire_gt_single_doubling|shapeless|wire|WW|W=single_wire|double_wire
+shapeless/%_wire_wire_gt_double_doubling|shapeless|wire|WW|W=double_wire|quadruple_wire
+shapeless/%_wire_wire_gt_quadruple_doubling|shapeless|wire|WW|W=quadruple_wire|octal_wire
+shapeless/%_wire_wire_gt_octal_doubling|shapeless|wire|WW|W=octal_wire|hex_wire
+shapeless/%_wire_wire_gt_double_splitting|shapeless|wire|W|W=double_wire|single_wire*2
+shapeless/%_wire_wire_gt_quadruple_splitting|shapeless|wire|W|W=quadruple_wire|double_wire*2
+shapeless/%_wire_wire_gt_octal_splitting|shapeless|wire|W|W=octal_wire|quadruple_wire*2
+shapeless/%_wire_wire_gt_hex_splitting|shapeless|wire|W|W=hex_wire|octal_wire*2
+shapeless/%_wire_wire_gt_single_quadrupling|shapeless|wire|WWWW|W=single_wire|quadruple_wire
+shapeless/%_wire_wire_gt_double_quadrupling|shapeless|wire|WWWW|W=double_wire|octal_wire
+shapeless/%_wire_wire_gt_quadruple_quadrupling|shapeless|wire|WWWW|W=quadruple_wire|hex_wire
+shaped/%_wire_single|shaped|wire plate !no_working|Xx|X=#plate|single_wire
+shapeless/%_cable_1|shapeless|wire !superconductor low_voltage|WR|W=single_wire R=plate@rubber|single_cable
+shapeless/%_cable_2|shapeless|wire !superconductor low_voltage|WR|W=double_wire R=plate@rubber|double_cable
+shapeless/%_cable_4|shapeless|wire !superconductor low_voltage|WRR|W=quadruple_wire R=plate@rubber|quadruple_cable
+shapeless/%_cable_8|shapeless|wire !superconductor low_voltage|WRRR|W=octal_wire R=plate@rubber|octal_cable
+shapeless/%_cable_16|shapeless|wire !superconductor low_voltage|WRRRRR|W=hex_wire R=plate@rubber|hex_cable
+"""

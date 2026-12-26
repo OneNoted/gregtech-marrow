@@ -18,7 +18,7 @@ agar|bdd168 403218|rough||98|||dust:1:0
 air|a9d0f5 ffffff|fluid|N₇₈O₂₁Ar₉|16|nitrogen:78 oxygen:21 argon:9|disable_decomposition|fluid
 allyl_chloride|87deaa ffffff|fluid|C₃H₅Cl|11|carbon:2 methane:1 hydrochloric_acid:1|decomposition_by_electrolyzing|fluid
 almandine|a21717 4b1e0c|gem_vertical|Al₂Fe₃Si₃O₁₂|24|aluminium:2 iron:3 silicon:3 oxygen:12|decomposition_by_electrolyzing|dust:1:0 gem ore:3:1::red_garnet+aluminium:::
-aluminium|7db9d8 56ac9c|dull|Al|26||bolt_screw fine_wire foil frame gear long_rod plate ring rod small_gear spring spring_small|blast:1700:low:::: dust:2:0 fluid fluid_pipe:100:1166:g ingot:::: ore:1:1::bauxite+bauxite+ilmenite+rutile::sodium_persulfate: rotor:100:2000:128:140 tool:6000:7500:0:768:2:5:14::all wire:2048:1:1:0:
+aluminium|7db9d8 56ac9c|dull|Al|26||bolt_screw fine_wire foil frame gear long_rod plate ring rod small_gear spring spring_small|blast:1700:low:::: dust:2:0 fluid fluid_pipe:100:1166:g ingot:::: ore:1:1::bauxite+bauxite+ilmenite+rutile::sodium_persulfate: rotor:100:2000:128:140 tool:6000:7500:0:768:2:5:14::metal wire:2048:1:1:0:
 aluminium_sulfite|d4ecf9 a6b9b6|dull|Al₂(SO₃)₃|20|aluminium:2 sulfur:3 oxygen:9|decomposition_by_electrolyzing|dust:2:0
 alunite|fbd677 e11e0a|metallic|KAl₂Si₂H₆O₁₄|15|potassium:1 aluminium:2 silicon:2 hydrogen:6 oxygen:14|decomposition_by_electrolyzing|dust:2:0 ore:3:1:::::
 americium|287869 ffffff|radioactive|Am|245||fine_wire foil plate rod|dust:3:0 fluid ingot:::: item_pipe:64:64000
@@ -72,7 +72,7 @@ blackstone|3c3947 160f10|rough|C₂((MgFe(SiO₂)₂)(CaCO₃)₃(SiO₂)₈C₄
 blaze|fff94d ff330c|fine|CS|22|dark_ash:1 sulfur:1|decomposition_by_centrifuging mortar_grindable no_smelting|dust:1:0 fluid
 blue_alloy|64b4ff 3c7dba|metallic|((Si(FeS₂)₅(CrAl₂O₃)Hg₃)(AgAu))₄Ag|115|electrotine:4 silver:1|disable_decomposition bolt_screw plate rod|dust:2:0 fluid ingot:::: wire:512:2:1:0:
 blue_dye|0020ff ffffff|fluid||98|||fluid
-blue_steel|779ac6 191948|metallic|(CuAg₄)(BiZnCu₃)Fe₂(Ni(AuAgCu₃)Fe₃)₄|69|sterling_silver:1 bismuth_bronze:1 steel:2 black_steel:4|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod|alloy_blast:1813 blast:1813:low:1000:480:: dust:3:0 fluid ingot:::: tool:15000:6000:100:1024:3:7:33::all
+blue_steel|779ac6 191948|metallic|(CuAg₄)(BiZnCu₃)Fe₂(Ni(AuAgCu₃)Fe₃)₄|69|sterling_silver:1 bismuth_bronze:1 steel:2 black_steel:4|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod|alloy_blast:1813 blast:1813:low:1000:480:: dust:3:0 fluid ingot:::: tool:15000:6000:100:1024:3:7:33::metal
 blue_topaz|dbfeff a0c4d7|gem_horizontal|Al₂SiO₄F₂|20|aluminium:2 silicon:1 oxygen:4 fluorine:2|decomposition_by_electrolyzing plate rod high_sifter_output no_smashing no_smelting|dust:3:0 gem ore:2:1::topaz:::
 bohrium|de67ff dc57ff|radioactive|Bh|270|||
 bone|fcfbed a0a38b|dull|Ca₃|40|calcium:3|disable_decomposition exclude_block_crafting_by_hand_recipes mortar_grindable|dust:1:0
@@ -83,7 +83,7 @@ borosilicate_glass|fafafa faf5c0|shiny|B(SiO₂)₇|18|boron:1 silicon_dioxide:7
 brass|ffe36e 935828|shiny|ZnCu₃|63|zinc:1 copper:3|decomposition_by_centrifuging bolt_screw long_rod plate rod mortar_grindable|dust:1:0 fluid ingot:::: item_pipe:2048:1000 rotor:130:3000:152:120
 brick|c76245 2d1610|rough|(Na₂LiAl₂Si₂(H₂O)₆)|15|clay:1|decomposition_by_centrifuging exclude_block_crafting_recipes no_smelting|dust:2:0
 bromine|912200 080101|shiny|Br|80|||fluid
-bronze|ffc370 806752|metallic|SnCu₃|76|tin:1 copper:3|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor small_gear mortar_grindable|armor:17:3+7+6+2:8:0:0 dust:2:0 fluid fluid_pipe:20:1696:g ingot:::: rotor:115:2500:192:105 tool:3000:2000:0:192:2:5:18::all+mortar
+bronze|ffc370 806752|metallic|SnCu₃|76|tin:1 copper:3|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor_shape small_gear mortar_grindable|armor:17:3+7+6+2:8:0:0 dust:2:0 fluid fluid_pipe:20:1696:g ingot:::: rotor:115:2500:192:105 tool:3000:2000:0:192:2:5:18::metal+mortar
 brown_dye|604000 ffffff|fluid||98|||fluid
 butadiene|b55a10 ffffff|fluid|C₄H₆|5|carbon:4 hydrogen:6|disable_decomposition|fluid
 butane|b6371e ffffff|fluid|C₄H₁₀|4|carbon:4 hydrogen:10|disable_decomposition|fluid
@@ -119,7 +119,7 @@ chloromethane|c82ca0 ffffff|fluid|CH₃Cl|10|carbon:1 hydrogen:3 chlorine:1|disa
 """,
         1 => """
 chromite|c5c1a8 4c1a69|metallic|FeCr₂O₄|32|iron:1 chromium:2 oxygen:4|decomposition_by_electrolyzing|dust:1:0 ore:1:1::iron+magnesium+chromium:::iron
-chromium|f3e0ea 441f2e|shiny|Cr|52||bolt_screw plate ring rod rotor|blast:1700:low:::: dust:3:0 fluid fluid_pipe:35:2180:ga ingot:::: rotor:130:3000:512:155
+chromium|f3e0ea 441f2e|shiny|Cr|52||bolt_screw plate ring rod rotor_shape|blast:1700:low:::: dust:3:0 fluid fluid_pipe:35:2180:ga ingot:::: rotor:130:3000:512:155
 chromium_trioxide|ffe4e1 ffffff|dull|CrO₃|25|chromium:1 oxygen:3|decomposition_by_electrolyzing|dust:1:0
 cinnabar|ff335f 3f0110|emerald|HgS|116|mercury:1 sulfur:1|crystallizable decomposition_by_centrifuging|dust:1:0 gem ore:1:1::redstone+sulfur+glowstone:::
 clay|bec9e8 373944|rough|Na₂LiAl₂Si₂(H₂O)₆|15|sodium:2 lithium:1 aluminium:2 silicon:2 water:6|decomposition_by_electrolyzing exclude_block_crafting_by_hand_recipes mortar_grindable|dust:1:0
@@ -127,7 +127,7 @@ coal|393e41 101015|lignite|C|12|carbon:1|disable_decomposition exclude_block_cra
 coal_gas|333333 ffffff|fluid||98|||fluid
 coal_tar|1a1a1a ffffff|fluid||98||flammable sticky|fluid
 cobalt|5050fa 2d2d7a|metallic|Co|59||fine_wire foil plate rod|dust:2:0 fluid ingot:::: item_pipe:2560:2000 ore:1:1::cobalt_oxide+cobaltite::sodium_persulfate: wire:32:2:2:0:
-cobalt_brass|baa365 596338|metallic|(ZnCu₃)₇AlCo|58|brass:7 aluminium:1 cobalt:1|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|dust:2:0 fluid ingot:::: item_pipe:2048:1000 rotor:100:2000:256:120 tool:2500:2000:-200:1024:2:5:5::all+mortar
+cobalt_brass|baa365 596338|metallic|(ZnCu₃)₇AlCo|58|brass:7 aluminium:1 cobalt:1|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|dust:2:0 fluid ingot:::: item_pipe:2048:1000 rotor:100:2000:256:120 tool:2500:2000:-200:1024:2:5:5::metal+mortar
 cobalt_oxide|3cb099 3b5c66|dull|CoO|37|cobalt:1 oxygen:1|decomposition_by_electrolyzing|dust:1:0
 cobaltite|1975ff 56071f|metallic|CoAsS|55|cobalt:1 arsenic:1 sulfur:1|decomposition_by_electrolyzing|dust:1:0 ore:1:1::sulfur+cobalt:cobalt:sodium_persulfate:
 cocoa|976746 301a0a|fine||98|||dust:0:0
@@ -137,7 +137,7 @@ concrete|faf3e8 bbbaba|rough|?|98|stone:1|decomposition_by_electrolyzing exclude
 construction_foam|808080 ffffff|fluid||98|||fluid
 cooperite|e9ffa7 665f2f|metallic|Pt₃NiSPd|130|platinum:3 nickel:1 sulfur:1 palladium:1|decomposition_by_electrolyzing|dust:1:0 ore:1:1::nickel+nickel+cobalt+palladium::mercury:
 copernicium|565c5d ffd34b|radioactive|Cn|285|||
-copper|e77c56 e4673e|bright|Cu|63||bolt_screw fine_wire foil long_rod plate ring rod rotor spring spring_small mortar_grindable|dust:1:0 fluid fluid_pipe:6:1696:g ingot::annealed_copper:: ore:1:1::cobalt+gold+nickel+gold::mercury: wire:128:1:2:0:
+copper|e77c56 e4673e|bright|Cu|63||bolt_screw fine_wire foil long_rod plate ring rod rotor_shape spring spring_small mortar_grindable|dust:1:0 fluid fluid_pipe:6:1696:g ingot::annealed_copper:: ore:1:1::cobalt+gold+nickel+gold::mercury: wire:128:1:2:0:
 cracked_bauxite_slurry|052c50 ffffff|fluid||98|||fluid
 creosote|804000 ffffff|fluid||98||sticky|fluid
 cumene|552200 ffffff|fluid|C₉H₁₂|5|carbon:9 hydrogen:12|disable_decomposition|fluid
@@ -147,15 +147,15 @@ curium|7b544e ffffff|radioactive|Cm|249|||
 cyan_dye|00ffff ffffff|fluid||98|||fluid
 cyclohexane|e8b113 602a10|fluid|C₆H₁₂|4|carbon:6 hydrogen:12|decomposition_by_electrolyzing|fluid
 cyclohexanone_oxime|ebebf0 ffffff|rough|C₆H₁₁NO|5|carbon:6 hydrogen:11 nitrogen:1 oxygen:1|disable_decomposition flammable|dust:2:0
-damascus_steel|6e6e6e 302222|metallic|Fe|56|steel:1|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|blast:1500:low:::: dust:3:0 fluid ingot:::: tool:6000:4000:300:1024:3:7:33::all+mortar
+damascus_steel|6e6e6e 302222|metallic|Fe|56|steel:1|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|blast:1500:low:::: dust:3:0 fluid ingot:::: tool:6000:4000:300:1024:3:7:33::metal+mortar
 dark_ash|8b8989 555353|dull|C|12|carbon:1|disable_decomposition|dust:1:0
-darmstadtium|578062 ffffff|radioactive|Ds|281||bolt_screw dense long_rod plate ring rod rotor small_gear|dust:2:0 fluid ingot::::
+darmstadtium|578062 ffffff|radioactive|Ds|281||bolt_screw dense long_rod plate ring rod rotor_shape small_gear|dust:2:0 fluid ingot::::
 decalcified_bauxite_sludge|6f2da8 ffffff|fluid||98|||fluid
 deepslate|797979 2f2f37|rough|(SiO₂)₄(KMg₃Al₃F₂Si₃O₁₀)|20|silicon_dioxide:4 biotite:1|decomposition_by_centrifuging no_smashing|dust:2:0
 depleted_uranium_hexafluoride|74ba66 ffffff|fluid|U²³⁸F₆|49|uranium:1 fluorine:6|disable_decomposition|fluid
 deuterium|ffffff ffffff|fluid|D|2|||fluid
 diaminobenzidine|337d59 ffffff|fluid|(C₆H₃(NH₂)₂)₂|7|carbon:12 hydrogen:14 nitrogen:4|disable_decomposition|fluid
-diamond|c8ffff ffffff|diamond|C|12|carbon:1|disable_decomposition exclude_block_crafting_by_hand_recipes bolt_screw gear lens long_rod plate rod high_sifter_output no_smashing no_smelting|dust:3:0 gem ore:1:1::graphite::: tool:6000:7000:100:768:3:7:18::all
+diamond|c8ffff ffffff|diamond|C|12|carbon:1|disable_decomposition exclude_block_crafting_by_hand_recipes bolt_screw gear lens long_rod plate rod high_sifter_output no_smashing no_smelting|dust:3:0 gem ore:1:1::graphite::: tool:6000:7000:100:768:3:7:18::metal
 diatomite|fffafa ffffff|dull|(SiO₂)₈(Fe₂O₃)(Al₂O₃)|21|flint:8 hematite:1 sapphire:1|decomposition_by_electrolyzing|dust:1:0 ore:1:1::hematite+sapphire:::
 dichlorobenzene|004455 ffffff|fluid|C₆H₄Cl₂|12|carbon:6 hydrogen:4 chlorine:2|disable_decomposition|fluid
 dichlorobenzidine|a1dea6 ffffff|fluid|(C₆H₃Cl(NH₂))₂|9|carbon:12 hydrogen:10 chlorine:2 nitrogen:2|disable_decomposition|fluid
@@ -177,7 +177,7 @@ dissolved_calcium_acetate|dcc8b4 ffffff|fluid|CaC₄O₄H₆(H₂O)|10|calcium:1
 distilled_water|4a94ff ffffff|fluid|H₂O|6|hydrogen:2 oxygen:1|disable_decomposition|fluid
 drilling_fluid|ffffaa ffffff|fluid||98|||fluid
 dubnium|c7ddde 00f3ff|radioactive|Db|268|||
-duranium|f3e7a9 9c9487|bright|Dr|300||bolt_screw foil gear long_rod plate rod|dust:5:0 fluid fluid_pipe:500:9625:gcpa ingot:::: tool:14000:12000:300:8192:5:11:33:m:all
+duranium|f3e7a9 9c9487|bright|Dr|300||bolt_screw foil gear long_rod plate rod|dust:5:0 fluid fluid_pipe:500:9625:gcpa ingot:::: tool:14000:12000:300:8192:5:11:33:m:metal
 dysprosium|6a664b 423307|metallic|Dy|162|||
 echo_shard|002b2d ffffff|ruby|(SiO₂)₃?₂|51|silicon_dioxide:3 sculk:2|decomposition_by_electrolyzing plate rod no_smashing no_smelting|dust:3:0 gem
 einsteinium|ce9f00 ffffff|radioactive|Es|252|||
@@ -265,9 +265,9 @@ hematite|ff7161 330817|dull|Fe₂O₃|32|iron:2 oxygen:3|decomposition_by_electr
 high_octane_gasoline|ffa500 ffffff|fluid||98||explosive flammable|fluid
 holmium|f6fc9c a3a3a3|metallic|Ho|164|||
 hsla_steel|686868 ffffff|metallic|(Fe₂Ni)₂VTiMo|61|invar:2 vanadium:1 titanium:1 molybdenum:1|decomposition_by_centrifuging frame long_rod plate rod spring|alloy_blast:1711 blast:1711:low:1000:480:: dust:3:0 fluid ingot::::
-hsse|9d9cbe 2b0350|metallic|((FeW)₅CrMo₂V)₆CoMnSi|81|hssg:6 cobalt:1 manganese:1 silicon:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate ring rod|alloy_blast:5000 blast:5000:high:1400:1920::480 dust:4:0 fluid ingot:::: rotor:280:8000:5120:140 tool:5000:10000:300:3072:4:9:33::all
+hsse|9d9cbe 2b0350|metallic|((FeW)₅CrMo₂V)₆CoMnSi|81|hssg:6 cobalt:1 manganese:1 silicon:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate ring rod|alloy_blast:5000 blast:5000:high:1400:1920::480 dust:4:0 fluid ingot:::: rotor:280:8000:5120:140 tool:5000:10000:300:3072:4:9:33::metal
 hssg|9cbabe 032550|metallic|(FeW)₅CrMo₂V|98|tungsten_steel:5 chromium:1 molybdenum:2 vanadium:1|decomposition_by_centrifuging bolt_screw fine_wire foil frame gear long_rod plate rod small_gear spring|alloy_blast:4200 blast:4200:mid:1300:1920::480 dust:3:0 fluid ingot:::: rotor:205:5500:4000:140 wire:32768:4:2:0:
-hsss|a482bf 66000e|metallic|((FeW)₅CrMo₂V)₆Ir₂Os|129|hssg:6 iridium:2 osmium:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor round small_gear|alloy_blast:5000 blast:5000:high:1500:1920:200:1920 dust:4:0 fluid ingot:::: rotor:250:7000:3000:180
+hsss|a482bf 66000e|metallic|((FeW)₅CrMo₂V)₆Ir₂Os|129|hssg:6 iridium:2 osmium:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor_shape round small_gear|alloy_blast:5000 blast:5000:high:1500:1920:200:1920 dust:4:0 fluid ingot:::: rotor:250:7000:3000:180
 hydro_cracked_butadiene|ad5203 ffffff|fluid||98||flammable|fluid
 hydro_cracked_butane|852c18 ffffff|fluid||98||flammable|fluid
 hydro_cracked_butene|993e05 ffffff|fluid||98||flammable|fluid
@@ -294,12 +294,12 @@ indium_gallium_phosphide|a77bd7 4e546b|dull|InGaP|71|indium:1 gallium:1 phosphor
 indium_phosphide|734d77 2c272d|shiny|InP|72|indium:1 phosphorus:1|disable_decomposition|dust:2:0
 indium_tin_barium_titanium_cuprate|686760 673300|metallic|In₄Sn₂Ba₂TiCu₇O₁₄|55|indium:4 tin:2 barium:2 titanium:1 copper:7 oxygen:14|decomposition_by_electrolyzing fine_wire foil plate|alloy_blast:6000 blast:6000:high:1000:7680::30720 dust:2:0 fluid ingot:::: wire:32768:8:0:5:s
 inert_metal_mixture|2b0645 6a1600|metallic|RhRuO₄|44|rhodium:1 ruthenium:1 oxygen:4|disable_decomposition|dust:2:0
-invar|e2e8e1 495d57|metallic|Fe₂Ni|56|iron:2 nickel:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod mortar_grindable|dust:2:0 fluid ingot:::: rotor:130:3000:512:115 tool:4000:3000:0:384:2:5:18::all+mortar
+invar|e2e8e1 495d57|metallic|Fe₂Ni|56|iron:2 nickel:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod mortar_grindable|dust:2:0 fluid ingot:::: rotor:130:3000:512:115 tool:4000:3000:0:384:2:5:18::metal+mortar
 iodine|3e4467 021e40|shiny|I|127|||dust:2:0
 iridium|99fede 6cd1cf|metallic|Ir|192||bolt_screw fine_wire foil frame gear long_rod plate rod|blast:4500:high:1100:7680:250:1920 dust:3:0 fluid fluid_pipe:250:3398:gc ingot:::: rotor:130:3000:2560:115
 iridium_chloride|41460c 00542e|fine|IrCl₃|74|iridium:1 chlorine:3|disable_decomposition|dust:2:0
 iridium_metal_residue|484a5e 3e1c38|metallic|IrCl₃((SiO₂)₂Au₃)|84|iridium:1 chlorine:3 platinum_sludge_residue:1|disable_decomposition|dust:2:0
-iron|eeeeee 979797|metallic|Fe|56||blast_furnace_calcite_triple exclude_block_crafting_by_hand_recipes bolt_screw gear long_rod plate ring rod rotor round small_gear spring spring_small mortar_grindable|dust:2:0 fluid ingot:wrought_iron:wrought_iron::magnetic_iron ore:1:1::nickel+tin+tin+gold::sodium_persulfate: rotor:115:2500:256:115 tool:2000:2000:0:256:2:5:14::all+mortar wire:128:2:3:0:
+iron|eeeeee 979797|metallic|Fe|56||blast_furnace_calcite_triple exclude_block_crafting_by_hand_recipes bolt_screw gear long_rod plate ring rod rotor_shape round small_gear spring spring_small mortar_grindable|dust:2:0 fluid ingot:wrought_iron:wrought_iron::magnetic_iron ore:1:1::nickel+tin+tin+gold::sodium_persulfate: rotor:115:2500:256:115 tool:2000:2000:0:256:2:5:14::metal+mortar wire:128:2:3:0:
 iron_ii_chloride|e8e0be ffffff|fluid|FeCl₂|42|iron:1 chlorine:2|decomposition_by_electrolyzing|fluid
 iron_iii_chloride|060b0b ffffff|fluid|FeCl₃|40|iron:1 chlorine:3|decomposition_by_electrolyzing|fluid
 isoprene|141414 ffffff|fluid|C₅H₈|5|carbon:5 hydrogen:8|decomposition_by_electrolyzing|fluid
@@ -312,7 +312,7 @@ lapotron|7497ea 1c0b39|diamond||98||disable_material_recipes|dust:2:0 gem
 lava|ff4000 ffffff|fluid||98|||fluid
 lawrencium|5d7575 ffffff|radioactive|Lr|262|||
 lazurite|2836f1 183ca3|lapis|Al₆Si₆Ca₈Na₈|29|aluminium:6 silicon:6 calcium:8 sodium:8|crystallizable decomposition_by_electrolyzing plate rod no_smashing no_smelting|dust:1:0 gem ore:6:4::sodalite+lapis:::
-lead|7e6f82 290633|dull|Pb|207||bolt_screw fine_wire foil long_rod plate ring rod rotor spring spring_small mortar_grindable|dust:1:0 fluid fluid_pipe:32:1200:g ingot:::: ore:1:1::silver+sulfur::: wire:8:2:2:0:
+lead|7e6f82 290633|dull|Pb|207||bolt_screw fine_wire foil long_rod plate ring rod rotor_shape spring spring_small mortar_grindable|dust:1:0 fluid fluid_pipe:32:1200:g ingot:::: ore:1:1::silver+sulfur::: wire:8:2:2:0:
 lead_zinc_solution|ffffff ffffff|fluid|PbAgZnS₃(H₂O)|68|lead:1 silver:1 zinc:1 sulfur:3 water:1|decomposition_by_centrifuging|fluid
 lepidolite|ffdae4 75376f|fine|KLi₃Al₄F₂O₁₀|18|potassium:1 lithium:3 aluminium:4 fluorine:2 oxygen:10|decomposition_by_electrolyzing|dust:2:0 ore:2:1::lithium+caesium+boron:::
 light_blue_dye|6080ff ffffff|fluid||98|||fluid
@@ -379,7 +379,7 @@ mutagen|00ff7f ffffff|fluid||98|||fluid
 naphtha|ffffff ffffff|fluid||98||flammable|fluid
 naphthalene|f4f4d7 ffffff|fluid|C₁₀H₈|7|carbon:10 hydrogen:8|disable_decomposition|fluid
 naquadah|323232 1e251b|metallic|Nq|526||bolt_screw fine_wire foil long_rod plate rod spring|blast:5000:high:600:7680:150:1920 dust:4:0 fluid fluid_pipe:200:3776:gcp ingot:::: ore:1:1::sulfur+barite+enriched_naquadah:::enriched_naquadah rotor:160:4000:1280:105 wire:131072:2:2:0:
-naquadah_alloy|323232 301131|metallic|Nq₂(Ir₃Os)Ke|391|naquadah:2 osmiridium:1 trinium:1|decomposition_by_centrifuging bolt_screw dense foil frame gear long_rod plate ring rod rotor small_gear spring|alloy_blast:7200 blast:7200:high:1000:30720:300:7680 dust:5:0 fluid ingot:::: rotor:190:5000:5120:120 tool:40000:12000:300:3072:5:11:33:m:all wire:524288:2:4:0:
+naquadah_alloy|323232 301131|metallic|Nq₂(Ir₃Os)Ke|391|naquadah:2 osmiridium:1 trinium:1|decomposition_by_centrifuging bolt_screw dense foil frame gear long_rod plate ring rod rotor_shape small_gear spring|alloy_blast:7200 blast:7200:high:1000:30720:300:7680 dust:5:0 fluid ingot:::: rotor:190:5000:5120:120 tool:40000:12000:300:3072:5:11:33:m:metal wire:524288:2:4:0:
 naquadria|1e1e1e 59b3ff|radioactive|*Nq*|522||bolt_screw fine_wire foil gear plate rod|blast:9000:high:1200:122880:200:30720 dust:3:0 fluid ingot::::
 naquadria_solution|61ad61 ffffff|fluid||98|||fluid
 naquadria_sulfate|85ff5a 006633|shiny|*Nq*SO₄|103|naquadria:1 sulfur:1 oxygen:4|disable_decomposition|dust:2:0
@@ -391,9 +391,9 @@ neptunium|284d7b ffffff|radioactive|Np|237|||
 nether_air|4c3434 ffffff|fluid|(CO)₇₈(H₂S)₂₁Ne₉|13|carbon_monoxide:78 hydrogen_sulfide:21 neon:9|disable_decomposition|fluid
 nether_quartz|f8efe3 e6c1bb|quartz|SiO₂|20|silicon:1 oxygen:2|crystallizable disable_decomposition exclude_block_crafting_by_hand_recipes plate no_smelting|dust:1:0 gem ore:2:1::quartzite:::
 nether_star|feffc6 7fd7e2|netherstar||98||lens plate no_smashing no_smelting|dust:4:0 gem
-netherite|4b4042 474447|dull||98||fire_resistant|dust:2:0 ingot:::: tool:10000:4000:0:2032:4:9:21::all
+netherite|4b4042 474447|dull||98||fire_resistant|dust:2:0 ingot:::: tool:10000:4000:0:2032:4:9:21::metal
 netherrack|7c4249 400b0b|rough||98||flammable no_smashing|dust:1:0
-neutronium|ffffff 000000|dull|Nt|1000||bolt_screw frame gear long_rod plate rod|dust:6:0 fluid fluid_pipe:5000:100000:gcpa ingot:::: rotor:400:12000:655360:250 tool:180000:100000:500:65535:6:13:33:um:all
+neutronium|ffffff 000000|dull|Nt|1000||bolt_screw frame gear long_rod plate rod|dust:6:0 fluid fluid_pipe:5000:100000:gcpa ingot:::: rotor:400:12000:655360:250 tool:180000:100000:500:65535:6:13:33:um:metal
 nichrome|af94b2 5b4c6a|metallic|Ni₄Cr|56|nickel:4 chromium:1|decomposition_by_centrifuging long_rod plate rod spring|alloy_blast:2700 blast:2700:low:1300:1920::480 dust:2:0 fluid ingot:::: wire:2048:4:4:0:
 nickel|ccdff5 59563a|metallic|Ni|58||plate mortar_grindable|dust:2:0 fluid ingot:::: item_pipe:2048:1000 ore:1:1::cobalt+iron+platinum::mercury:iron wire:32:3:3:0:
 nickel_zinc_ferrite|3f2821 2c2725|dull|NiZnFe₄O₈|33|nickel:1 zinc:1 iron:4 oxygen:8|decomposition_by_electrolyzing ring rod|dust:0:0 fluid ingot::::
@@ -422,7 +422,7 @@ oilsands|e3c78a 161e22|sand||98||flammable|dust:1:0 ore:1:1:::::
 olivine|a7e404 166439|ruby|MgFe(SiO₂)₂|30|magnesium:1 iron:1 silicon_dioxide:2|decomposition_by_electrolyzing plate rod high_sifter_output no_smashing no_smelting|dust:2:0 gem ore:2:1::pyrope+magnesium+manganese:::
 opal|f9e3ea 16bbe0|opal|(SiO₂)|20|silicon_dioxide:1|decomposition_by_centrifuging plate rod high_sifter_output no_smashing no_smelting|dust:2:0 gem ore:1:1::opal:::
 orange_dye|ff8000 ffffff|fluid||98|||fluid
-osmiridium|47adb6 241a44|metallic|Ir₃Os|191|iridium:3 osmium:1|decomposition_by_centrifuging bolt_screw fine_wire foil gear long_rod plate ring rod rotor round small_gear|alloy_blast:4500 blast:4500:high:900:30720:200:1920 dust:3:0 fluid ingot:::: item_pipe:64:32000 rotor:130:3000:3152:130
+osmiridium|47adb6 241a44|metallic|Ir₃Os|191|iridium:3 osmium:1|decomposition_by_centrifuging bolt_screw fine_wire foil gear long_rod plate ring rod rotor_shape round small_gear|alloy_blast:4500 blast:4500:high:900:30720:200:1920 dust:3:0 fluid ingot:::: item_pipe:64:32000 rotor:130:3000:3152:130
 osmium|54afff 6e6eff|metallic|Os|190||bolt_screw foil long_rod plate rod|blast:4500:high:1000:30720:300:1920 dust:4:0 fluid ingot:::: item_pipe:256:8000 rotor:160:4000:1280:185 wire:32768:4:2:0:
 osmium_tetroxide|578d9f 394117|metallic|OsO₄|50|osmium:1 oxygen:4|disable_decomposition|dust:2:0
 oxygen|4cc3ff ffffff|fluid|O|16|||fluid
@@ -500,19 +500,19 @@ realgar|ff3d33 3f0110|emerald|As₄S₄|53|arsenic:4 sulfur:4|decomposition_by_c
 red_alloy|c55252 c80000|metallic|Cu(Si(FeS₂)₅(CrAl₂O₃)Hg₃)₄|80|copper:1 redstone:4|disable_decomposition bolt_screw fine_wire foil plate rod spring_small|dust:0:0 fluid ingot:::: wire:8:1:0:0:
 red_dye|ff0000 ffffff|fluid||98|||fluid
 red_garnet|950c15 510b04|ruby|(Al₂Mg₃Si₃O₁₂)₃(Al₂Fe₃Si₃O₁₂)₅(Al₂Mn₃Si₃O₁₂)₈|23|pyrope:3 almandine:5 spessartine:8|decomposition_by_centrifuging plate rod high_sifter_output no_smashing no_smelting|dust:2:0 gem ore:4:1::spessartine+pyrope+almandine:::
-red_steel|a09191 500404|metallic|(CuAu₄)(ZnCu₃)Fe₂(Ni(AuAgCu₃)Fe₃)₄|75|rose_gold:1 brass:1 steel:2 black_steel:4|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|alloy_blast:1813 blast:1813:low:1000:480:: dust:3:0 fluid ingot:::: tool:7000:6000:100:2560:3:7:21::all
+red_steel|a09191 500404|metallic|(CuAu₄)(ZnCu₃)Fe₂(Ni(AuAgCu₃)Fe₃)₄|75|rose_gold:1 brass:1 steel:2 black_steel:4|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|alloy_blast:1813 blast:1813:low:1000:480:: dust:3:0 fluid ingot:::: tool:7000:6000:100:2560:3:7:21::metal
 redrock|ffa49e 52362a|rough|(CaCO₃)₂(SiO₂)|20|calcite:2 flint:1|decomposition_by_centrifuging no_smashing|dust:1:0
 redstone|ff0000 340605|rough|Si(FeS₂)₅(CrAl₂O₃)Hg₃|85|silicon:1 pyrite:5 ruby:1 mercury:3|decomposition_by_centrifuging exclude_block_crafting_by_hand_recipes exclude_plate_compressor_recipe plate no_smashing no_smelting|dust:2:0 fluid ore:5:1:e:cinnabar+rare_earth+glowstone:::
 refinery_gas|b4b4b4 ffffff|fluid||98||flammable|fluid
 reinforced_epoxy_resin|9ecaad b1b2a1|rough|C₆H₄O|8|carbon:6 hydrogen:4 oxygen:1|disable_decomposition flammable plate no_smashing|dust:2:0 fluid ingot:::: polymer
 rhenium|cbcfd7 37393d|shiny|Re|186|||
 rhodium|fd46b1 dc0c58|bright|Rh|103||bolt_screw fine_wire foil gear long_rod plate rod|blast:2237:mid:1200:1920::480 dust:2:0 fluid ingot::::
-rhodium_plated_palladium|d1d1d1 000000|shiny|Pd₃Rh|105|palladium:3 rhodium:1|decomposition_by_centrifuging bolt_screw dense long_rod plate ring rod rotor small_gear|alloy_blast:4500 blast:4500:high:1200:7680:300:1920 dust:2:0 fluid ingot:::: rotor:130:3000:1024:155
+rhodium_plated_palladium|d1d1d1 000000|shiny|Pd₃Rh|105|palladium:3 rhodium:1|decomposition_by_centrifuging bolt_screw dense long_rod plate ring rod rotor_shape small_gear|alloy_blast:4500 blast:4500:high:1200:7680:300:1920 dust:2:0 fluid ingot:::: rotor:130:3000:1024:155
 rhodium_sulfate|eeaa55 ffffff|fluid|Rh₂(SO₄)₃|29|rhodium:2 sulfur:3 oxygen:12|disable_decomposition|fluid
 rock_salt|ffeae1 f0c8c8|fine|KCl|37|potassium:1 chlorine:1|decomposition_by_electrolyzing no_smashing|dust:1:0 gem ore:2:1::salt+borax:::
 rocket_fuel|bdb78c ffffff|fluid||98||explosive flammable|fluid
 roentgenium|388c48 198a92|radioactive|Rg|280|||
-rose_gold|ecd5b8 d85f2d|shiny|CuAu₄|169|copper:1 gold:4|decomposition_by_centrifuging bolt_screw gear long_rod plate ring rod|alloy_blast:1600 blast:1600:low:1000:120:: dust:2:0 fluid ingot:::: item_pipe:1024:2000 rotor:100:2000:152:170 tool:12000:2000:0:768:2:5:33::all
+rose_gold|ecd5b8 d85f2d|shiny|CuAu₄|169|copper:1 gold:4|decomposition_by_centrifuging bolt_screw gear long_rod plate ring rod|alloy_blast:1600 blast:1600:low:1000:120:: dust:2:0 fluid ingot:::: item_pipe:1024:2000 rotor:100:2000:152:170 tool:12000:2000:0:768:2:5:33::metal
 rtm_alloy|30306b ffffff|shiny|Ru₄W₂Mo|123|ruthenium:4 tungsten:2 molybdenum:1|decomposition_by_centrifuging long_rod rod spring|alloy_blast:3000 blast:3000:mid:1400:1920:250:480 dust:2:0 fluid ingot:::: wire:2048:6:2:0:
 rubber|353529 080808|dull|C₅H₈|5|carbon:5 hydrogen:8|disable_decomposition flammable foil plate ring rod no_smashing|dust:0:0 fluid ingot:::: polymer tool:1000:1000:0:256:1:3:10::mallet+plunger
 rubidium|de0f0f 3a1f1f|shiny|Rb|85|||
@@ -566,7 +566,7 @@ sphalerite|ffdc88 0f1605|dull|ZnS|48|zinc:1 sulfur:1|disable_decomposition|dust:
 spodumene|ffbcbc c490ff|dull|LiAlSi₂O₆|18|lithium:1 aluminium:1 silicon:2 oxygen:6|decomposition_by_electrolyzing|dust:2:0 ore:1:1::aluminium+lithium:::
 """,
         5 => """
-stainless_steel|ededfd 19191d|shiny|Fe₆CrMnNi|55|iron:6 chromium:1 manganese:1 nickel:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor small_gear|alloy_blast:1700 blast:1700:low:1100:480:: dust:3:0 fluid fluid_pipe:75:2428:gca ingot:::: rotor:160:4000:480:115 tool:7000:5000:0:1024:3:7:14::all
+stainless_steel|ededfd 19191d|shiny|Fe₆CrMnNi|55|iron:6 chromium:1 manganese:1 nickel:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate ring rod rotor_shape small_gear|alloy_blast:1700 blast:1700:low:1100:480:: dust:3:0 fluid fluid_pipe:75:2428:gca ingot:::: rotor:160:4000:480:115 tool:7000:5000:0:1024:3:7:14::metal
 steam|ffffff ffffff|fluid|H₂O|6|hydrogen:2 oxygen:1|disable_decomposition|fluid
 steam_cracked_butadiene|ad5203 ffffff|fluid||98||flammable|fluid
 steam_cracked_butane|852c18 ffffff|fluid||98||flammable|fluid
@@ -575,10 +575,10 @@ steam_cracked_ethane|9696bc ffffff|fluid||98||flammable|fluid
 steam_cracked_ethylene|a3a3a0 ffffff|fluid||98||flammable|fluid
 steam_cracked_propane|bea540 ffffff|fluid||98||flammable|fluid
 steam_cracked_propene|bea540 ffffff|fluid||98||flammable|fluid
-steel|a7a7a7 121c37|metallic|Fe|56|iron:1|disable_decomposition bolt_screw dense fine_wire foil frame gear long_rod plate ring rod rotor small_gear spring spring_small mortar_grindable|armor:19:3+7+5+2:14:0:0 blast:1000::800:120:: dust:3:0 fluid fluid_pipe:50:1855:g ingot::::magnetic_steel rotor:130:3000:512:105 tool:5000:3000:0:512:3:7:14::all+mortar wire:2048:2:2:0:
+steel|a7a7a7 121c37|metallic|Fe|56|iron:1|disable_decomposition bolt_screw dense fine_wire foil frame gear long_rod plate ring rod rotor_shape small_gear spring spring_small mortar_grindable|armor:19:3+7+5+2:14:0:0 blast:1000::800:120:: dust:3:0 fluid fluid_pipe:50:1855:g ingot::::magnetic_steel rotor:130:3000:512:105 tool:5000:3000:0:512:3:7:14::metal+mortar wire:2048:2:2:0:
 stellite_100|cfcfee ffffff|metallic|Fe₄Cr₃W₂Mo|84|iron:4 chromium:3 tungsten:2 molybdenum:1|decomposition_by_centrifuging plate|alloy_blast:3790 blast:3790:high:1000:1920:: dust:4:0 fluid ingot::::
 sterilized_growth_medium|ac876e ffffff|fluid||98|||fluid
-sterling_silver|faf4dc 484434|shiny|CuAg₄|98|copper:1 silver:4|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|alloy_blast:1700 blast:1700:low:1000:120:: dust:2:0 fluid ingot:::: item_pipe:1024:2000 rotor:100:2000:196:160 tool:3000:8000:300:768:2:5:33::all
+sterling_silver|faf4dc 484434|shiny|CuAg₄|98|copper:1 silver:4|decomposition_by_centrifuging bolt_screw gear long_rod plate rod|alloy_blast:1700 blast:1700:low:1000:120:: dust:2:0 fluid ingot:::: item_pipe:1024:2000 rotor:100:2000:196:160 tool:3000:8000:300:768:2:5:33::metal
 stibnite|656565 0a1432|metallic|Sb₂S₃|67|antimony:2 sulfur:3|decomposition_by_centrifuging|dust:2:0 ore:1:1::antimony_trioxide+antimony+cinnabar:antimony:sodium_persulfate:
 stone|8f8f8f 898989|rough||98||gear plate rod mortar_grindable no_smashing no_smelting|dust:2:0
 strontium|7a7953 4c0b06|metallic|Sr|87|||
@@ -609,9 +609,9 @@ tetranitromethane|0f2828 ffffff|fluid|CN₄O₈|15|carbon:1 nitrogen:4 oxygen:8|
 thallium|5d6b8e 815b63|shiny|Tl|204|||
 thorium|25411b 051e05|shiny|Th|230||plate rod|dust:2:0 fluid ingot:::: ore:1:1::uraninite+lead:::
 thulium|467681 682c2c|metallic|Tm|168|||
-tin|fafeff 4e676c|dull|Sn|118||bolt_screw fine_wire foil long_rod plate ring rod rotor spring spring_small mortar_grindable|dust:1:0 fluid ingot:::: item_pipe:4096:500 ore:1:1::iron+zinc::sodium_persulfate:iron wire:32:1:1:0:
+tin|fafeff 4e676c|dull|Sn|118||bolt_screw fine_wire foil long_rod plate ring rod rotor_shape spring spring_small mortar_grindable|dust:1:0 fluid ingot:::: item_pipe:4096:500 ore:1:1::iron+zinc::sodium_persulfate:iron wire:32:1:1:0:
 tin_alloy|c8c8c8 8b8b8b|metallic|SnFe|87|tin:1 iron:1|decomposition_by_centrifuging bolt_screw long_rod plate rod|dust:2:0 fluid fluid_pipe:20:1572:g ingot::::
-titanium|ed8eea ff64bc|metallic|Ti|48||bolt_screw frame gear long_rod plate ring rod rotor small_gear|armor:48:4+9+7+4:18:5000:400 blast:1941:mid:1500:480::480 dust:3:0 fluid fluid_pipe:150:2426:g ingot:::: rotor:130:3000:1600:115 tool:8000:6000:0:1536:3:7:14::all
+titanium|ed8eea ff64bc|metallic|Ti|48||bolt_screw frame gear long_rod plate ring rod rotor_shape small_gear|armor:48:4+9+7+4:18:5000:400 blast:1941:mid:1500:480::480 dust:3:0 fluid fluid_pipe:150:2426:g ingot:::: rotor:130:3000:1600:115 tool:8000:6000:0:1536:3:7:14::metal
 titanium_carbide|90092f ffffff|metallic|TiC|30|titanium:1 carbon:1|decomposition_by_electrolyzing plate|alloy_blast:3430 blast:3430:mid:1000:1920:: dust:3:0 fluid ingot::::
 titanium_tetrachloride|d40d5c ffffff|fluid|TiCl₄|37|titanium:1 chlorine:4|disable_decomposition|fluid
 titanium_trifluoride|8f00ff 341465|shiny|TiF₃|25|titanium:1 fluorine:3|disable_decomposition|dust:2:0
@@ -628,10 +628,10 @@ trona|e6e6a5 87875f|metallic|Na₃C₂H(H₂O)₂O₆|14|sodium:3 carbon:2 hydro
 tuff|75756a 8a8a80|rough|C₂(KAlSi₃O₈)|15|ash:2 potassium_feldspar:1|decomposition_by_electrolyzing no_smashing|dust:2:0
 tungstate|e0ffc4 ab4400|dull|Li₂(WO₃)O|37|tungsten:1 lithium:2 oxygen:4|disable_decomposition|dust:3:0 ore:1:1::manganese+silver+lithium::mercury:
 tungsten|3b3a32 2a2800|metallic|W|183||bolt_screw foil frame gear long_rod plate rod spring spring_small|blast:3600:mid:1800:1920:300:480 dust:3:0 fluid fluid_pipe:50:4618:gpa ingot:::: rotor:130:3000:2560:115 wire:8192:2:2:0:
-tungsten_carbide|635480 392e44|metallic|WC|97|tungsten:1 carbon:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate rod small_gear|alloy_blast:3058 blast:3058:mid:1500:1920::480 dust:4:0 fluid fluid_pipe:200:3837:g ingot:::: rotor:160:4000:1280:155 tool:60000:2000:0:1024:4:9:21::all
-tungsten_steel|687ece 03192f|metallic|FeW|119|steel:1 tungsten:1|decomposition_by_centrifuging bolt_screw dense fine_wire foil frame gear long_rod plate ring rod rotor small_gear spring|alloy_blast:3000 blast:3000:mid:1000:1920::480 dust:4:0 fluid fluid_pipe:225:3587:g ingot:::: rotor:160:4000:2560:120 tool:9000:7000:0:2048:4:9:14::all wire:8192:3:2:0:
+tungsten_carbide|635480 392e44|metallic|WC|97|tungsten:1 carbon:1|decomposition_by_centrifuging bolt_screw foil frame gear long_rod plate rod small_gear|alloy_blast:3058 blast:3058:mid:1500:1920::480 dust:4:0 fluid fluid_pipe:200:3837:g ingot:::: rotor:160:4000:1280:155 tool:60000:2000:0:1024:4:9:21::metal
+tungsten_steel|687ece 03192f|metallic|FeW|119|steel:1 tungsten:1|decomposition_by_centrifuging bolt_screw dense fine_wire foil frame gear long_rod plate ring rod rotor_shape small_gear spring|alloy_blast:3000 blast:3000:mid:1000:1920::480 dust:4:0 fluid fluid_pipe:225:3587:g ingot:::: rotor:160:4000:2560:120 tool:9000:7000:0:2048:4:9:14::metal wire:8192:3:2:0:
 tungstic_acid|fffc03 886217|shiny|H₂WO₄|35|hydrogen:2 tungsten:1 oxygen:4|disable_decomposition|dust:2:0
-ultimet|9f9fb1 385086|shiny|Co₅Cr₂NiMo|61|cobalt:5 chromium:2 nickel:1 molybdenum:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod|alloy_blast:2700 blast:2700:mid:1300:480:: dust:4:0 fluid ingot:::: item_pipe:128:16000 rotor:160:4000:2048:130 tool:10000:7000:100:2048:4:9:21::all
+ultimet|9f9fb1 385086|shiny|Co₅Cr₂NiMo|61|cobalt:5 chromium:2 nickel:1 molybdenum:1|decomposition_by_centrifuging bolt_screw frame gear long_rod plate rod|alloy_blast:2700 blast:2700:mid:1300:480:: dust:4:0 fluid ingot:::: item_pipe:128:16000 rotor:160:4000:2048:130 tool:10000:7000:100:2048:4:9:21::metal
 uraninite|ffd52e 17212b|metallic|UO₂|90|uranium:1 oxygen:2|disable_decomposition|dust:3:0 ore:1:1:e:uraninite+thorium+silver:::
 uranium|1d891d 33342c|radioactive|U²³⁸|238||plate rod|dust:3:0 fluid ingot::::
 uranium_235|46fa46 33342c|radioactive|U²³⁵|235||plate rod|dust:3:0 fluid ingot::::
@@ -643,7 +643,7 @@ uvarovite|2ded4c 00697c|ruby|Ca₃Cr₂Si₃O₁₂|25|calcium:3 chromium:2 sili
 vanadium|696d76 240808|metallic|V|51|||blast:2183:mid:::: dust:2:0 fluid ingot::::
 vanadium_gallium|89aeec 00379d|shiny|V₃Ga|55|vanadium:3 gallium:1|decomposition_by_centrifuging foil long_rod plate rod spring spring_small|alloy_blast:4500 blast:4500:high:1200:1920::480 dust:2:0 fluid ingot:::: wire:131072:4:2:0:
 vanadium_magnetite|505d70 170322|metallic|(Fe₃O₄)V|42|magnetite:1 vanadium:1|decomposition_by_centrifuging|dust:2:0 ore:1:1::magnetite+magnetite+vanadium:::gold
-vanadium_steel|b59fcc 19140d|shiny|VCrFe₇|55|vanadium:1 chromium:1 steel:7|decomposition_by_centrifuging bolt_screw foil gear long_rod plate rod|alloy_blast:1453 blast:1453:low:::: dust:3:0 fluid fluid_pipe:50:2073:ga ingot:::: rotor:130:3000:1920:115 tool:3000:3000:-200:1536:3:7:5::all
+vanadium_steel|b59fcc 19140d|shiny|VCrFe₇|55|vanadium:1 chromium:1 steel:7|decomposition_by_centrifuging bolt_screw foil gear long_rod plate rod|alloy_blast:1453 blast:1453:low:::: dust:3:0 fluid fluid_pipe:50:2073:ga ingot:::: rotor:130:3000:1920:115 tool:3000:3000:-200:1536:3:7:5::metal
 vinyl_acetate|e1b380 ffffff|fluid|C₄H₆O₂|7|carbon:4 hydrogen:6 oxygen:2|disable_decomposition|fluid
 vinyl_chloride|e1f0f0 ffffff|fluid|C₂H₃Cl|10|carbon:2 hydrogen:3 chlorine:1|disable_decomposition|fluid
 water|0000ff ffffff|fluid|H₂O|6|hydrogen:2 oxygen:1|disable_decomposition|fluid
@@ -655,7 +655,7 @@ wood|c29f6d 643200|wood||98||flammable bolt_screw frame gear long_rod plate rod|
 wood_gas|decd87 deb287|fluid||98|||fluid
 wood_tar|3a271a 28170b|fluid||98||flammable sticky|fluid
 wood_vinegar|d45500 905800|fluid||98|||fluid
-wrought_iron|bcbcbc 521c0b|metallic|Fe|56|iron:1|blast_furnace_calcite_triple disable_decomposition bolt_screw foil gear long_rod plate ring rod mortar_grindable|dust:2:0 fluid ingot:::: rotor:145:3500:384:105 tool:2000:2000:-200:384:2:5:5::all+mortar
+wrought_iron|bcbcbc 521c0b|metallic|Fe|56|iron:1|blast_furnace_calcite_triple disable_decomposition bolt_screw foil gear long_rod plate ring rod mortar_grindable|dust:2:0 fluid ingot:::: rotor:145:3500:384:105 tool:2000:2000:-200:384:2:5:5::metal+mortar
 wulfenite|ff9000 ff0000|dull|PbMoO₄|61|lead:1 molybdenum:1 oxygen:4|decomposition_by_electrolyzing|dust:3:0 ore:1:1::iron+manganese+manganese+lead:::
 xenon|00ffff ffffff|fluid|Xe|131|||fluid
 yellow_dye|ffff00 ffffff|fluid||98|||fluid

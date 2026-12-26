@@ -1,0 +1,187 @@
+namespace gregtech
+
+pub const TAB_MATERIALS: str = "materials"
+pub const TAB_ORES: str = "ores"
+pub const TAB_PIPES: str = "pipes"
+pub const TAB_TOOLS: str = "tools"
+
+priv struct Stone {
+    form: str
+    base: str
+    hardness: f32
+    resistance: f32
+    drops: u32
+    dust: str
+    shovel: bool
+}
+
+pub const STONES: str = """
+stone|minecraft:block/stone|3.0|3.0|1|stone|pickaxe
+granite|minecraft:block/granite|3.0|3.0|1|granite|pickaxe
+diorite|minecraft:block/diorite|3.0|3.0|1|diorite|pickaxe
+andesite|minecraft:block/andesite|3.0|3.0|1|andesite|pickaxe
+red_granite|gtceu:block/stones/red_granite/stone|3.0|3.0|1|granite_red|pickaxe
+marble|gtceu:block/stones/marble/stone|3.0|3.0|1|marble|pickaxe
+deepslate|minecraft:block/deepslate|4.5|3.0|1|deepslate|pickaxe
+tuff|minecraft:block/tuff|3.0|3.0|1|tuff|pickaxe
+sand|minecraft:block/sand|0.5|0.5|1|silicon_dioxide|shovel
+red_sand|minecraft:block/red_sand|0.5|0.5|1|silicon_dioxide|shovel
+gravel|minecraft:block/gravel|0.6|0.6|1|flint|shovel
+basalt|minecraft:block/basalt_side|2.5|4.2|2|basalt|pickaxe
+netherrack|minecraft:block/netherrack|3.0|3.0|2|netherrack|pickaxe
+blackstone|minecraft:block/blackstone|3.0|3.0|2|blackstone|pickaxe
+endstone|minecraft:block/end_stone|4.5|9.0|2|endstone|pickaxe
+"""
+
+priv fn real(s: str) -> f32 {
+    (std.num.parse_f64(s) ?? 0.0).to_f32()
+}
+
+priv fn stones() -> Map<str, Stone> fails { BadMaterial } {
+    let out: Map<str, Stone> = Map.new()
+    for line in STONES.lines() {
+        if line.is_empty() { continue }
+        let c: Vec<str> = line.split("|")
+        out.insert(c[0].clone(), Stone {
+            form: c[0].clone()
+            base: c[1].clone()
+            hardness: real(c[2])
+            resistance: real(c[3])
+            drops: number(c[4])?
+            dust: c[5].clone()
+            shovel: c[6] == "shovel"
+        })
+    }
+    move out
+}
+
+/// Level 0 is wood, 4 is netherite. GregTech knows two more above it.
+pub fn Material.tool_level(m: Material) -> u8 {
+    let .Some(d) = m.dust else { return 0 }
+    if d.harvest_level == 0 { 0 } else { d.harvest_level - 1 }
+}
+
+priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.BlockDef {
+    let hardness: f32 = 5.0
+    let resistance: f32 = 6.0
+    let mask: u16 = content.TOOL_PICKAXE
+    if stone is .Some(s) {
+        hardness = s.hardness
+        resistance = s.resistance
+        if s.shovel { mask = content.TOOL_SHOVEL }
+    }
+    let rock: bool = kind is .Rock
+    if rock {
+        hardness = 0.25
+        resistance = 0.25
+    }
+    let full: bool = kind is .Block | .Ore
+    let level: u8 = m.tool_level() + content.TOOL_TIER_WOOD
+    content.BlockDef {
+        id_hash: 0
+        name_off: 0
+        name_len: 0
+        hardness
+        blast_res: resistance
+        light_level: 0
+        min_tool_tier: if rock { 0 } else if level > content.TOOL_TIER_MAX { content.TOOL_TIER_MAX } else { level }
+        tool_kind_mask: if rock { 0 } else { mask }
+        render_layer: content.RENDER_CUTOUT
+        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if rock || mask == content.TOOL_SHOVEL { 0 } else { content.BLK_REQUIRES_TOOL })
+        state_bits: 0
+        model_id: 0
+        loot_table_id: 0
+        map_color: m.rgb << 8 | 0xff
+    }
+}
+
+priv fn item_def(stack: u16, durability: u32, is_block: bool) -> content.ItemDef {
+    content.ItemDef {
+        id_hash: 0
+        name_off: 0
+        name_len: 0
+        max_stack: stack
+        durability
+        rarity: content.RARITY_COMMON
+        category: if is_block { content.ITEM_BLOCK_ITEM } else { content.ITEM_PLAIN }
+        attack_dmg: 0.0
+        attack_speed: 0.0
+        mining_speed: 0.0
+        harvest_tier: 0
+        enchantability: 0
+        armor_slot: content.ARMOR_NONE
+        armor_pts: 0.0
+        toughness: 0.0
+        knockback_res: 0.0
+        energy_cap: 0
+        nutrition: 0
+        saturation: 0.0
+        flags: 0
+        block_id: 0
+        model_id: 0
+        tab_id: content.CREATIVE_TAB_UNASSIGNED
+    }
+}
+
+priv fn tab(mut b: content.ContentPackBuilder, path: str, title: str, icon: str) {
+    b.add_creative_tab_with_icon(
+        NS, path, title,
+        content.CreativeTabDef {
+            id_hash: 0, name_off: 0, name_len: 0, title_off: 0, title_len: 0,
+            icon_item_id: content.CREATIVE_TAB_ICON_NONE, sort_order: 0, flags: 0,
+        },
+        NS, icon,
+    )
+}
+
+priv fn Kind.tab(k: Kind) -> str {
+    match k {
+        .Item | .Block => TAB_MATERIALS,
+        .Ore | .Rock => TAB_ORES,
+        .Cable | .Pipe => TAB_PIPES,
+        .Tool | .Armor => TAB_TOOLS,
+    }
+}
+
+pub fn Kind.is_block(k: Kind) -> bool {
+    k is .Block | .Ore | .Rock | .Cable | .Pipe
+}
+
+/// The colours a placed block shows: index 0, index 1 and so on.
+pub fn block_colours(kind: Kind, m: Material) -> Vec<u32> {
+    match kind {
+        .Block | .Ore => [m.colour(0), m.colour(1)],
+        .Rock => [m.rgb, m.rgb],
+        _ => [m.rgb],
+    }
+}
+
+pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadMaterial } {
+    tab(mut b, TAB_MATERIALS, "GregTech Materials", "copper_plate")
+    tab(mut b, TAB_ORES, "GregTech Ores", "cassiterite_ore")
+    tab(mut b, TAB_PIPES, "GregTech Wires and Pipes", "tin_single_cable")
+    tab(mut b, TAB_TOOLS, "GregTech Tools", "iron_wrench")
+    let ground: Map<str, Stone> = stones()?
+    let count: u64 = book.materials.all.len()
+    for f in 0..book.forms.len() {
+        let form: view Form = book.forms[f]
+        for i in 0..count {
+            if !book.own[f * count + i] { continue }
+            let m: view Material = book.materials.all[i]
+            let path: str = book.ids[f * count + i].replace("$NS:", "")
+            let block: bool = form.kind.is_block()
+            if block {
+                b.add_block(NS, path, block_def(form.kind, m, ground.lookup(form.name)))
+                let colours: Vec<u32> = block_colours(form.kind, m)
+                for n in 0..colours.len() {
+                    b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n])
+                }
+            }
+            let durability: u32 = 0
+            if form.kind is .Tool {
+                if m.tool is .Some(t) { durability = t.durability }
+            }
+            b.add_item_in_tab(NS, path, item_def(form.stack, durability, block), NS, form.kind.tab())
+        }
+    }
+}

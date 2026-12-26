@@ -6,7 +6,7 @@ pub const FLAG_NAMES: [str; 36] = [
     "disable_material_recipes", "exclude_block_crafting_by_hand_recipes", "exclude_block_crafting_recipes",
     "exclude_plate_compressor_recipe", "explosive", "fine_wire", "fire_resistant", "flammable", "foil", "frame",
     "gear", "high_sifter_output", "is_magnetic", "lens", "long_rod", "mortar_grindable", "no_smashing",
-    "no_smelting", "no_working", "plate", "ring", "rod", "rotor", "round", "small_gear", "spring",
+    "no_smelting", "no_working", "plate", "ring", "rod", "rotor_shape", "round", "small_gear", "spring",
     "spring_small", "sticky",
 ]
 

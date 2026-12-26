@@ -1,0 +1,29 @@
+namespace gregtech
+
+priv fn recipe(all: Vec<Recipe>, id: str) -> str {
+    for r in all {
+        if r.id == id { return r.json.clone() }
+    }
+    ""
+}
+
+test "the copper plate is hammered out of two ingots" {
+    let book: Book = Book.load()?
+    let all: Vec<Recipe> = book.recipes()?
+    assert recipe(all, "shaped/plate_copper") == "{\"type\":\"minecraft:crafting_shaped\",\"category\":\"misc\",\"pattern\":[\"h\",\"I\",\"I\"],\"key\":{\"h\":\"#gtceu:tools/crafting_hammers\",\"I\":\"#c:ingots/copper\"},\"result\":{\"id\":\"gtceu:copper_plate\"}}"
+}
+
+test "a magnetic rod gives the plain metal back" {
+    let book: Book = Book.load()?
+    let all: Vec<Recipe> = book.recipes()?
+    assert recipe(all, "smelting/demagnetize_magnetic_iron_rod").contains("\"ingredient\":\"#c:rods/magnetic_iron\"")
+    assert recipe(all, "shaped/stick_magnetic_iron").contains("gtceu:iron_rod")
+}
+
+test "a condition reads as it is written" {
+    let need: Need = read_need("ingot !flammable plate/foil")?
+    let ingot: u64 = trait_bit("ingot")
+    assert need.met(ingot | flag("foil"))
+    assert !need.met(ingot)
+    assert !need.met(ingot | flag("plate") | flag("flammable"))
+}

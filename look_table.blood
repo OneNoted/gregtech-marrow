@@ -1,0 +1,307 @@
+namespace gregtech
+
+pub const ICON_PARENTS: str = """
+metallic|dull
+magnetic|metallic
+shiny|metallic
+bright|shiny
+diamond|shiny
+emerald|diamond
+gem_horizontal|emerald
+gem_vertical|emerald
+ruby|emerald
+opal|ruby
+glass|ruby
+netherstar|glass
+fine|dull
+sand|fine
+wood|fine
+rough|fine
+flint|rough
+lignite|rough
+quartz|rough
+certus|quartz
+lapis|quartz
+fluid|dull
+radioactive|metallic
+"""
+
+pub const ITEM_LOOKS: str = """
+raw_ore|dull|flat|dull/raw_ore dull/raw_ore_secondary
+raw_ore|metallic|flat|metallic/raw_ore metallic/raw_ore_secondary
+raw_ore|shiny|flat|shiny/raw_ore shiny/raw_ore_secondary shiny/raw_ore_overlay
+raw_ore|diamond|flat|diamond/raw_ore diamond/raw_ore_secondary
+raw_ore|fine|flat|fine/raw_ore fine/raw_ore_secondary
+raw_ore|radioactive|flat|metallic/raw_ore radioactive/raw_ore_secondary
+crushed_refined|dull|flat|dull/crushed_refined dull/crushed_refined_secondary dull/crushed_refined_overlay
+crushed_refined|magnetic|flat|dull/crushed_refined dull/crushed_refined_secondary magnetic/magnetic_overlay
+crushed_refined|shiny|flat|dull/crushed_refined dull/crushed_refined_secondary shiny/crushed_refined_overlay dull/crushed_refined_overlay
+crushed_refined|radioactive|flat|dull/crushed_refined radioactive/crushed_refined_secondary dull/crushed_refined_overlay
+crushed_purified|dull|flat|dull/crushed dull/crushed_secondary
+crushed_purified|magnetic|flat|dull/crushed dull/crushed_secondary magnetic/magnetic_overlay
+crushed_purified|sand|flat|dull/crushed_purified dull/crushed_purified_secondary
+crushed_purified|radioactive|flat|dull/crushed radioactive/crushed_secondary
+crushed|dull|flat|dull/crushed dull/crushed_secondary dull/crushed_overlay
+crushed|magnetic|flat|dull/crushed dull/crushed_secondary magnetic/crushed_overlay
+crushed|sand|flat|dull/crushed dull/crushed_secondary sand/crushed_overlay
+crushed|radioactive|flat|dull/crushed radioactive/crushed_secondary dull/crushed_overlay
+ingot_hot|dull|flat|dull/ingot dull/ingot_secondary dull/ingot_overlay dull/ingot_hot_overlay
+ingot_hot|metallic|flat|metallic/ingot metallic/ingot_secondary metallic/ingot_overlay metallic/ingot_hot_overlay
+ingot_hot|shiny|flat|shiny/ingot shiny/ingot_secondary shiny/ingot_overlay shiny/ingot_hot_overlay
+ingot_hot|bright|flat|bright/ingot bright/ingot_secondary bright/ingot_overlay bright/ingot_hot_overlay
+ingot_hot|radioactive|flat|dull/ingot radioactive/ingot_hot_secondary dull/ingot_overlay dull/ingot_hot_overlay
+ingot|dull|flat|dull/ingot dull/ingot_secondary dull/ingot_overlay
+ingot|metallic|flat|metallic/ingot metallic/ingot_secondary metallic/ingot_overlay
+ingot|magnetic|flat|metallic/ingot metallic/ingot_secondary metallic/ingot_overlay magnetic/magnetic_overlay
+ingot|shiny|flat|shiny/ingot shiny/ingot_secondary shiny/ingot_overlay
+ingot|bright|flat|bright/ingot bright/ingot_secondary bright/ingot_overlay
+ingot|rough|flat|rough/ingot rough/ingot_secondary
+ingot|radioactive|flat|metallic/ingot radioactive/ingot_secondary metallic/ingot_overlay
+gem|dull|flat|dull/gem dull/gem_secondary dull/gem_overlay
+gem|magnetic|flat|dull/gem dull/gem_secondary magnetic/magnetic_overlay
+gem|diamond|flat|diamond/gem diamond/gem_secondary diamond/gem_overlay
+gem|emerald|flat|emerald/gem emerald/gem_secondary emerald/gem_overlay
+gem|gem_horizontal|flat|gem_horizontal/gem gem_horizontal/gem_secondary gem_horizontal/gem_overlay
+gem|gem_vertical|flat|gem_vertical/gem gem_vertical/gem_secondary gem_vertical/gem_overlay
+gem|ruby|flat|ruby/gem ruby/gem_secondary ruby/gem_overlay
+gem|opal|flat|ruby/gem ruby/gem_secondary ruby/gem_overlay
+gem|netherstar|flat|netherstar/gem netherstar/gem_secondary
+gem|flint|flat|flint/gem flint/gem_secondary
+gem|lignite|flat|lignite/gem lignite/gem_secondary
+gem|quartz|flat|quartz/gem quartz/gem_secondary
+gem|certus|flat|certus/gem certus/gem_secondary certus/gem_overlay
+gem|lapis|flat|lapis/gem lapis/gem_secondary
+gem|radioactive|flat|dull/gem radioactive/gem_secondary dull/gem_overlay
+gem_chipped|dull|flat|dull/gem_chipped dull/gem_chipped_secondary dull/gem_chipped_overlay
+gem_chipped|magnetic|flat|dull/gem_chipped dull/gem_chipped_secondary dull/gem_chipped_overlay magnetic/magnetic_overlay
+gem_chipped|radioactive|flat|dull/gem_chipped radioactive/gem_chipped_secondary dull/gem_chipped_overlay
+gem_flawed|dull|flat|dull/gem_flawed dull/gem_flawed_secondary dull/gem_flawed_overlay
+gem_flawed|magnetic|flat|dull/gem_flawed dull/gem_flawed_secondary dull/gem_flawed_overlay magnetic/magnetic_overlay
+gem_flawed|radioactive|flat|dull/gem_flawed radioactive/gem_flawed_secondary dull/gem_flawed_overlay
+gem_flawless|dull|flat|dull/gem_flawless dull/gem_flawless_secondary dull/gem_flawless_overlay
+gem_flawless|magnetic|flat|dull/gem_flawless dull/gem_flawless_secondary dull/gem_flawless_overlay magnetic/magnetic_overlay
+gem_flawless|radioactive|flat|dull/gem_flawless radioactive/gem_flawless_secondary dull/gem_flawless_overlay
+gem_exquisite|dull|flat|dull/gem_exquisite dull/gem_exquisite_secondary dull/gem_exquisite_overlay
+gem_exquisite|magnetic|flat|dull/gem_exquisite dull/gem_exquisite_secondary dull/gem_exquisite_overlay magnetic/magnetic_overlay
+gem_exquisite|radioactive|flat|dull/gem_exquisite radioactive/gem_exquisite_secondary dull/gem_exquisite_overlay
+dust_small|dull|flat|dull/dust_small dull/dust_small_secondary
+dust_small|metallic|flat|metallic/dust_small metallic/dust_small_secondary
+dust_small|magnetic|flat|metallic/dust_small metallic/dust_small_secondary magnetic/magnetic_overlay
+dust_small|shiny|flat|shiny/dust_small shiny/dust_small_secondary shiny/dust_small_overlay
+dust_small|fine|flat|fine/dust_small fine/dust_small_secondary
+dust_small|sand|flat|sand/dust_small sand/dust_small_secondary sand/dust_small_overlay
+dust_small|rough|flat|rough/dust_small rough/dust_small_secondary
+dust_small|quartz|flat|quartz/dust_small quartz/dust_small_secondary
+dust_small|radioactive|flat|metallic/dust_small radioactive/dust_small_secondary
+dust_tiny|dull|flat|dull/dust_tiny dull/dust_tiny_secondary
+dust_tiny|metallic|flat|metallic/dust_tiny metallic/dust_tiny_secondary
+dust_tiny|magnetic|flat|metallic/dust_tiny metallic/dust_tiny_secondary magnetic/magnetic_overlay
+dust_tiny|shiny|flat|shiny/dust_tiny shiny/dust_tiny_secondary shiny/dust_tiny_overlay
+dust_tiny|fine|flat|fine/dust_tiny fine/dust_tiny_secondary
+dust_tiny|sand|flat|sand/dust_tiny sand/dust_tiny_secondary sand/dust_tiny_overlay
+dust_tiny|rough|flat|rough/dust_tiny rough/dust_tiny_secondary
+dust_tiny|quartz|flat|quartz/dust_tiny quartz/dust_tiny_secondary
+dust_tiny|radioactive|flat|metallic/dust_tiny radioactive/dust_tiny_secondary
+dust_impure|dull|flat|dull/dust_impure dull/dust_impure_secondary dull/dust_impure_overlay
+dust_impure|metallic|flat|metallic/dust metallic/dust_secondary dull/dust_impure_overlay
+dust_impure|magnetic|flat|metallic/dust metallic/dust_secondary magnetic/dust_impure_overlay
+dust_impure|shiny|flat|shiny/dust shiny/dust_secondary dull/dust_impure_overlay
+dust_impure|fine|flat|fine/dust fine/dust_secondary dull/dust_impure_overlay
+dust_impure|sand|flat|sand/dust_impure sand/dust_impure_secondary sand/dust_impure_overlay
+dust_impure|rough|flat|rough/dust rough/dust_secondary dull/dust_impure_overlay
+dust_impure|quartz|flat|quartz/dust quartz/dust_secondary dull/dust_impure_overlay
+dust_impure|radioactive|flat|metallic/dust radioactive/dust_impure_secondary dull/dust_impure_overlay
+dust_pure|dull|flat|dull/dust_pure dull/dust_pure_secondary dull/dust_pure_overlay
+dust_pure|metallic|flat|metallic/dust metallic/dust_secondary dull/dust_pure_overlay
+dust_pure|magnetic|flat|metallic/dust metallic/dust_secondary magnetic/dust_pure_overlay
+dust_pure|shiny|flat|shiny/dust shiny/dust_secondary shiny/dust_overlay dull/dust_pure_overlay
+dust_pure|fine|flat|fine/dust fine/dust_secondary dull/dust_pure_overlay
+dust_pure|sand|flat|sand/dust_pure sand/dust_pure_secondary sand/dust_pure_overlay
+dust_pure|rough|flat|rough/dust rough/dust_secondary dull/dust_pure_overlay
+dust_pure|quartz|flat|quartz/dust quartz/dust_secondary dull/dust_pure_overlay
+dust_pure|radioactive|flat|metallic/dust radioactive/dust_pure_secondary dull/dust_pure_overlay
+dust|dull|flat|dull/dust dull/dust_secondary
+dust|metallic|flat|metallic/dust metallic/dust_secondary
+dust|magnetic|flat|metallic/dust metallic/dust_secondary magnetic/magnetic_overlay
+dust|shiny|flat|shiny/dust shiny/dust_secondary shiny/dust_overlay
+dust|fine|flat|fine/dust fine/dust_secondary
+dust|sand|flat|sand/dust sand/dust_secondary sand/dust_overlay
+dust|rough|flat|rough/dust rough/dust_secondary
+dust|quartz|flat|quartz/dust quartz/dust_secondary
+dust|radioactive|flat|metallic/dust radioactive/dust_secondary
+nugget|dull|flat|dull/nugget dull/nugget_secondary
+nugget|metallic|flat|metallic/nugget metallic/nugget_secondary
+nugget|magnetic|flat|metallic/nugget metallic/nugget_secondary magnetic/magnetic_overlay
+nugget|shiny|flat|shiny/nugget shiny/nugget_secondary shiny/nugget_overlay
+nugget|bright|flat|shiny/nugget shiny/nugget_secondary bright/nugget_overlay
+nugget|radioactive|flat|metallic/nugget radioactive/nugget_secondary
+plate_dense|dull|flat|dull/plate_dense dull/plate_dense_secondary dull/plate_dense_overlay
+plate_dense|metallic|flat|metallic/plate_dense metallic/plate_dense_secondary
+plate_dense|magnetic|flat|metallic/plate_dense metallic/plate_dense_secondary magnetic/magnetic_overlay
+plate_dense|shiny|flat|shiny/plate_dense shiny/plate_dense_secondary shiny/plate_dense_overlay
+plate_dense|bright|flat|shiny/plate_dense shiny/plate_dense_secondary bright/plate_dense_overlay
+plate_dense|rough|flat|rough/plate_dense rough/plate_dense_secondary
+plate_dense|radioactive|flat|metallic/plate_dense radioactive/plate_dense_secondary
+plate_double|dull|flat|dull/plate_double dull/plate_double_secondary dull/plate_double_overlay
+plate_double|metallic|flat|metallic/plate_double metallic/plate_double_secondary metallic/plate_double_overlay
+plate_double|magnetic|flat|metallic/plate_double metallic/plate_double_secondary metallic/plate_double_overlay magnetic/magnetic_overlay
+plate_double|shiny|flat|shiny/plate_double shiny/plate_double_secondary shiny/plate_double_overlay
+plate_double|bright|flat|bright/plate_double bright/plate_double_secondary bright/plate_double_overlay
+plate_double|wood|flat|wood/plate_double wood/plate_double_secondary
+plate_double|rough|flat|rough/plate_double rough/plate_double_secondary rough/plate_overlay rough/plate_double_overlay
+plate_double|radioactive|flat|metallic/plate_double radioactive/plate_double_secondary metallic/plate_double_overlay
+plate|dull|flat|dull/plate dull/plate_secondary dull/plate_overlay
+plate|metallic|flat|metallic/plate metallic/plate_secondary metallic/plate_overlay
+plate|magnetic|flat|metallic/plate metallic/plate_secondary metallic/plate_overlay magnetic/magnetic_overlay
+plate|shiny|flat|shiny/plate shiny/plate_secondary shiny/plate_overlay
+plate|bright|flat|bright/plate bright/plate_secondary bright/plate_overlay
+plate|wood|flat|wood/plate wood/plate_secondary
+plate|rough|flat|rough/plate rough/plate_secondary rough/plate_overlay
+plate|radioactive|flat|metallic/plate radioactive/plate_secondary metallic/plate_overlay
+round|dull|flat|dull/round dull/round_secondary
+round|metallic|flat|metallic/round metallic/round_secondary
+round|magnetic|flat|metallic/round metallic/round_secondary magnetic/magnetic_overlay
+round|shiny|flat|shiny/round shiny/round_secondary shiny/round_overlay
+round|bright|flat|shiny/round shiny/round_secondary bright/round_overlay
+round|radioactive|flat|metallic/round radioactive/round_secondary
+foil|dull|flat|dull/foil dull/foil_secondary dull/foil_overlay
+foil|magnetic|flat|dull/foil dull/foil_secondary dull/foil_overlay magnetic/magnetic_overlay
+foil|shiny|flat|shiny/foil shiny/foil_secondary shiny/foil_overlay
+foil|bright|flat|shiny/foil shiny/foil_secondary bright/foil_overlay
+foil|radioactive|flat|dull/foil radioactive/foil_secondary dull/foil_overlay
+rod_long|dull|held|dull/rod_long dull/rod_long_secondary
+rod_long|metallic|held|metallic/rod_long metallic/rod_long_secondary
+rod_long|magnetic|held|metallic/rod_long metallic/rod_long_secondary magnetic/magnetic_overlay
+rod_long|shiny|held|shiny/rod_long shiny/rod_long_secondary shiny/rod_long_overlay
+rod_long|bright|held|shiny/rod_long shiny/rod_long_secondary bright/rod_long_overlay
+rod_long|wood|held|wood/rod_long wood/rod_long_secondary
+rod_long|radioactive|held|metallic/rod_long radioactive/rod_long_secondary
+rod|dull|held|dull/rod dull/rod_secondary
+rod|metallic|held|metallic/rod metallic/rod_secondary
+rod|magnetic|held|metallic/rod metallic/rod_secondary magnetic/magnetic_overlay
+rod|shiny|held|shiny/rod shiny/rod_secondary shiny/rod_overlay
+rod|bright|held|shiny/rod shiny/rod_secondary bright/rod_overlay
+rod|wood|held|wood/rod wood/rod_secondary
+rod|radioactive|held|metallic/rod radioactive/rod_secondary
+bolt|dull|flat|dull/bolt dull/bolt_secondary dull/bolt_overlay
+bolt|metallic|flat|metallic/bolt metallic/bolt_secondary
+bolt|magnetic|flat|metallic/bolt metallic/bolt_secondary magnetic/magnetic_overlay
+bolt|shiny|flat|shiny/bolt shiny/bolt_secondary shiny/bolt_overlay
+bolt|bright|flat|shiny/bolt shiny/bolt_secondary bright/bolt_overlay
+bolt|radioactive|flat|metallic/bolt radioactive/bolt_secondary
+screw|dull|flat|dull/screw dull/screw_secondary dull/screw_overlay
+screw|metallic|flat|metallic/screw metallic/screw_secondary shiny/screw_overlay
+screw|magnetic|flat|metallic/screw metallic/screw_secondary shiny/screw_overlay magnetic/magnetic_overlay
+screw|shiny|flat|shiny/screw shiny/screw_secondary shiny/screw_overlay
+screw|bright|flat|shiny/screw shiny/screw_secondary bright/screw_overlay
+screw|wood|flat|wood/screw wood/screw_secondary
+screw|radioactive|flat|metallic/screw radioactive/screw_secondary shiny/screw_overlay
+ring|dull|flat|dull/ring dull/ring_secondary dull/ring_overlay
+ring|metallic|flat|dull/ring dull/ring_secondary shiny/ring_overlay
+ring|magnetic|flat|dull/ring dull/ring_secondary dull/ring_overlay magnetic/magnetic_overlay
+ring|shiny|flat|shiny/ring shiny/ring_secondary dull/ring_overlay
+ring|radioactive|flat|dull/ring radioactive/ring_secondary shiny/ring_overlay
+spring_small|dull|flat|dull/spring_small dull/spring_small_secondary dull/spring_small_overlay
+spring_small|magnetic|flat|dull/spring_small dull/spring_small_secondary magnetic/magnetic_overlay
+spring_small|shiny|flat|shiny/spring_small shiny/spring_small_secondary shiny/spring_small_overlay
+spring_small|bright|flat|shiny/spring_small shiny/spring_small_secondary bright/spring_small_overlay
+spring_small|radioactive|flat|dull/spring_small radioactive/spring_small_secondary dull/spring_small_overlay
+spring|dull|flat|dull/spring dull/spring_secondary dull/spring_overlay
+spring|magnetic|flat|dull/spring dull/spring_secondary magnetic/magnetic_overlay
+spring|shiny|flat|shiny/spring shiny/spring_secondary shiny/spring_overlay
+spring|bright|flat|shiny/spring shiny/spring_secondary bright/spring_overlay
+spring|radioactive|flat|dull/spring radioactive/spring_secondary dull/spring_overlay
+wire_fine|dull|flat|dull/wire_fine dull/wire_fine_secondary dull/wire_fine_overlay
+wire_fine|magnetic|flat|dull/wire_fine dull/wire_fine_secondary magnetic/wire_fine_overlay
+wire_fine|shiny|flat|shiny/wire_fine shiny/wire_fine_secondary shiny/wire_fine_overlay
+wire_fine|bright|flat|shiny/wire_fine shiny/wire_fine_secondary bright/wire_fine_overlay
+wire_fine|radioactive|flat|dull/wire_fine radioactive/wire_fine_secondary dull/wire_fine_overlay
+rotor|dull|flat|dull/rotor dull/rotor_secondary dull/rotor_overlay
+rotor|magnetic|flat|dull/rotor dull/rotor_secondary magnetic/magnetic_overlay
+rotor|shiny|flat|shiny/rotor shiny/rotor_secondary shiny/rotor_overlay
+rotor|bright|flat|shiny/rotor shiny/rotor_secondary bright/rotor_overlay
+rotor|radioactive|flat|dull/rotor radioactive/rotor_secondary dull/rotor_overlay
+gear_small|dull|flat|dull/gear_small dull/gear_small_secondary dull/gear_small_overlay
+gear_small|magnetic|flat|dull/gear_small dull/gear_small_secondary magnetic/magnetic_overlay
+gear_small|shiny|flat|shiny/gear_small shiny/gear_small_secondary shiny/gear_small_overlay
+gear_small|bright|flat|shiny/gear_small shiny/gear_small_secondary bright/gear_small_overlay
+gear_small|rough|flat|rough/gear_small rough/gear_small_secondary
+gear_small|radioactive|flat|dull/gear_small radioactive/gear_small_secondary dull/gear_small_overlay
+gear|dull|flat|dull/gear dull/gear_secondary dull/gear_overlay
+gear|magnetic|flat|dull/gear dull/gear_secondary dull/gear_overlay magnetic/magnetic_overlay
+gear|shiny|flat|shiny/gear shiny/gear_secondary shiny/gear_overlay
+gear|bright|flat|bright/gear bright/gear_secondary bright/gear_overlay
+gear|wood|flat|wood/gear wood/gear_secondary
+gear|rough|flat|rough/gear rough/gear_secondary
+gear|radioactive|flat|dull/gear radioactive/gear_secondary dull/gear_overlay
+lens|dull|flat|dull/lens dull/lens_secondary dull/lens_overlay
+lens|magnetic|flat|dull/lens dull/lens_secondary dull/lens_overlay magnetic/magnetic_overlay
+lens|radioactive|flat|dull/lens radioactive/lens_secondary dull/lens_overlay
+tool_head_buzz_saw|dull|flat|dull/tool_head_buzz_saw dull/tool_head_buzz_saw_secondary dull/tool_head_buzz_saw_overlay
+tool_head_buzz_saw|magnetic|flat|dull/tool_head_buzz_saw dull/tool_head_buzz_saw_secondary magnetic/magnetic_overlay
+tool_head_buzz_saw|shiny|flat|shiny/tool_head_buzz_saw shiny/tool_head_buzz_saw_secondary dull/tool_head_buzz_saw_overlay
+tool_head_buzz_saw|radioactive|flat|dull/tool_head_buzz_saw radioactive/tool_head_buzz_saw_secondary dull/tool_head_buzz_saw_overlay
+tool_head_screwdriver|dull|flat|dull/tool_head_screwdriver dull/tool_head_screwdriver_secondary dull/tool_head_screwdriver_overlay
+tool_head_screwdriver|magnetic|flat|dull/tool_head_screwdriver dull/tool_head_screwdriver_secondary magnetic/magnetic_overlay
+tool_head_screwdriver|shiny|flat|shiny/tool_head_screwdriver shiny/tool_head_screwdriver_secondary dull/tool_head_screwdriver_overlay
+tool_head_screwdriver|radioactive|flat|dull/tool_head_screwdriver radioactive/tool_head_screwdriver_secondary dull/tool_head_screwdriver_overlay
+tool_head_drill|dull|flat|dull/tool_head_drill dull/tool_head_drill_secondary
+tool_head_drill|magnetic|flat|dull/tool_head_drill dull/tool_head_drill_secondary magnetic/magnetic_overlay
+tool_head_drill|shiny|flat|shiny/tool_head_drill shiny/tool_head_drill_secondary
+tool_head_drill|radioactive|flat|dull/tool_head_drill radioactive/tool_head_drill_secondary
+tool_head_chainsaw|dull|flat|dull/tool_head_chainsaw dull/tool_head_chainsaw_secondary
+tool_head_chainsaw|magnetic|flat|dull/tool_head_chainsaw dull/tool_head_chainsaw_secondary magnetic/magnetic_overlay
+tool_head_chainsaw|shiny|flat|shiny/tool_head_chainsaw shiny/tool_head_chainsaw_secondary
+tool_head_chainsaw|radioactive|flat|dull/tool_head_chainsaw radioactive/tool_head_chainsaw_secondary
+tool_head_wrench|dull|flat|dull/tool_head_wrench dull/tool_head_wrench_secondary dull/tool_head_wrench_overlay
+tool_head_wrench|magnetic|flat|dull/tool_head_wrench dull/tool_head_wrench_secondary magnetic/magnetic_overlay
+tool_head_wrench|shiny|flat|shiny/tool_head_wrench shiny/tool_head_wrench_secondary dull/tool_head_wrench_overlay
+tool_head_wrench|radioactive|flat|dull/tool_head_wrench radioactive/tool_head_wrench_secondary dull/tool_head_wrench_overlay
+tool_head_wire_cutter|dull|flat|dull/tool_head_wirecutter
+turbine_blade|dull|flat|dull/turbine_blade dull/turbine_blade_secondary dull/turbine_blade_overlay
+turbine_blade|magnetic|flat|dull/turbine_blade dull/turbine_blade_secondary magnetic/magnetic_overlay
+turbine_blade|shiny|flat|shiny/turbine_blade shiny/turbine_blade_secondary shiny/turbine_blade_overlay
+turbine_blade|bright|flat|shiny/turbine_blade shiny/turbine_blade_secondary bright/turbine_blade_overlay
+turbine_blade|radioactive|flat|dull/turbine_blade radioactive/turbine_blade_secondary dull/turbine_blade_overlay
+"""
+
+pub const BLOCK_LOOKS: str = """
+block|dull|dull/block dull/block_secondary
+block|shiny|shiny/block shiny/block_secondary
+block|emerald|emerald/block emerald/block_secondary
+block|opal|opal/block opal/block_secondary
+block|glass|glass/block
+block|netherstar|netherstar/block netherstar/block_secondary
+block|fine|fine/block fine/block_secondary
+block|sand|sand/block sand/block_secondary
+block|wood|wood/block wood/block_secondary
+block|rough|rough/block rough/block_secondary
+block|lignite|lignite/block lignite/block_secondary
+block|quartz|quartz/block quartz/block_secondary
+block|lapis|lapis/block lapis/block_secondary
+block|radioactive|dull/block radioactive/block_secondary
+frame_gt|dull|dull/frame_gt dull/frame_gt_secondary
+frame_gt|radioactive|dull/frame_gt radioactive/frame_gt_secondary
+raw_ore_block|dull|dull/raw_ore_block dull/raw_ore_block_secondary
+raw_ore_block|metallic|metallic/raw_ore_block metallic/raw_ore_block_secondary
+raw_ore_block|shiny|shiny/raw_ore_block shiny/raw_ore_block_secondary
+raw_ore_block|rough|rough/raw_ore_block rough/raw_ore_block_secondary
+raw_ore_block|lignite|lignite/raw_ore_block lignite/raw_ore_block_secondary
+raw_ore_block|radioactive|metallic/raw_ore_block radioactive/raw_ore_block_secondary
+ore|dull|dull/ore dull/ore_layer2
+ore|diamond|diamond/ore diamond/ore_layer2
+ore|fine|fine/ore fine/ore_layer2
+ore|rough|rough/ore rough/ore_layer2
+ore|flint|flint/ore flint/ore_layer2
+ore|lignite|lignite/ore lignite/ore_layer2
+ore|quartz|quartz/ore quartz/ore_layer2
+ore|lapis|lapis/ore lapis/ore_layer2
+ore_emissive|dull|dull/ore_emissive dull/ore_emissive_layer2
+ore_emissive|diamond|diamond/ore_emissive diamond/ore_emissive_layer2
+ore_emissive|fine|fine/ore_emissive fine/ore_emissive_layer2
+ore_emissive|rough|rough/ore_emissive rough/ore_emissive_layer2
+ore_emissive|flint|flint/ore_emissive flint/ore_emissive_layer2
+ore_emissive|lignite|lignite/ore_emissive lignite/ore_emissive_layer2
+ore_emissive|quartz|quartz/ore_emissive quartz/ore_emissive_layer2
+ore_emissive|lapis|lapis/ore_emissive lapis/ore_emissive_layer2
+"""

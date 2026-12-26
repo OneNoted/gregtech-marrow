@@ -47,7 +47,7 @@ const facts: Record<string, (p: Record<string, any>, m: Material) => string> = {
 
 function kit(types: string[]): string {
   const has = new Set(types)
-  if (has.has("lv_drill")) return has.has("mortar") ? "all+mortar" : "all"
+  if (has.has("lv_drill")) return has.has("mortar") ? "metal+mortar" : "metal"
   if (has.has("mortar")) return "stone"
   if (has.has("plunger")) return "mallet+plunger"
   if (types.length === 1 && has.has("mallet")) return "mallet"
@@ -62,7 +62,7 @@ const rows = materials.map((m) => {
   for (const key of Object.keys(m.props)) if (!facts[key]) throw new Error(`${m.name} has the unknown property ${key}`)
   for (const [part] of m.parts) if (!names.has(part)) throw new Error(`${m.name} is made of the unknown ${part}`)
   const props = Object.keys(m.props).sort().map((k) => facts[k](m.props[k], m)).filter(Boolean)
-  const flags = m.flags.map((f) => f.toLowerCase().replace(/^generate_/, ""))
+  const flags = m.flags.map((f) => f.toLowerCase().replace(/^generate_rotor$/, "rotor_shape").replace(/^generate_/, ""))
   return [
     m.name,
     `${m.rgb} ${m.rgb2}`,

@@ -1,0 +1,57 @@
+namespace gregtech
+
+pub struct Titles {
+    pub materials: Map<str, str>
+    pub dust_words: Map<str, str>
+    pub polymer: Map<str, str>
+    pub own: Map<str, str>
+}
+
+priv fn pairs(table: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for line in table.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() == 2 { out.insert(c[0].clone(), c[1].clone()) }
+        if c.len() == 3 { out.insert("${c[0]}|${c[1]}", c[2].clone()) }
+    }
+    move out
+}
+
+pub fn Titles.load() -> Titles {
+    Titles { materials: pairs(MATERIAL_TITLES), dust_words: pairs(DUST_WORDS), polymer: pairs(POLYMER_TITLES), own: pairs(OWN_TITLES) }
+}
+
+/// `annealed_copper` becomes `Annealed Copper`.
+pub fn title_of(id: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(id.len())
+    let start: bool = true
+    for i in 0..id.len() {
+        let c: u8 = id.byte(i)
+        if c == '_' {
+            out.push_byte(' ')
+            start = true
+        } else {
+            out.push_byte(if start && c >= 'a' && c <= 'z' { c - 32 } else { c })
+            start = false
+        }
+    }
+    out.to_str() ?? id.clone()
+}
+
+pub fn Titles.material(t: Titles, id: str) -> str {
+    if t.materials.lookup(id) is .Some(own) { return own }
+    title_of(id).replace("Hydro Cracked", "Hydro-Cracked").replace("Steam Cracked", "Steam-Cracked")
+}
+
+pub fn Titles.item(t: Titles, form: Form, m: Material) -> str {
+    if t.own.lookup("${form.name}|${m.name}") is .Some(own) { return own }
+    if t.dust_words.lookup(m.name) is .Some(word) {
+        if form.name == "dust" { return word }
+        if form.name == "small_dust" || form.name == "tiny_dust" { return form.title.replace("% Dust", word) }
+    }
+    let pattern: str = form.title.clone()
+    if m.polymer {
+        if t.polymer.lookup(form.name) is .Some(p) { pattern = p }
+    }
+    pattern.replace("%", t.material(m.name))
+}

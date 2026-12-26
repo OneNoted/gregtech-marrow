@@ -1,0 +1,152 @@
+namespace gregtech
+
+pub const FORMS: str = """
+stone|%_ore|% Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/stone c:ores
+granite|granite_%_ore|Granite % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/granite c:ores
+diorite|diorite_%_ore|Diorite % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/diorite c:ores
+andesite|andesite_%_ore|Andesite % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/andesite c:ores
+red_granite|red_granite_%_ore|Red Granite % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/red_granite c:ores
+marble|marble_%_ore|Marble % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/marble c:ores
+deepslate|deepslate_%_ore|Deepslate % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/deepslate c:ores
+tuff|tuff_%_ore|Tuff % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/tuff c:ores
+sand|sand_%_ore|Sand % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/sand c:ores
+red_sand|red_sand_%_ore|Red Sand % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/red_sand c:ores
+gravel|gravel_%_ore|Gravel % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/gravel c:ores
+basalt|basalt_%_ore|Basalt % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/basalt c:ores
+netherrack|netherrack_%_ore|Nether % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/netherrack c:ores
+blackstone|blackstone_%_ore|Blackstone % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/blackstone c:ores
+endstone|endstone_%_ore|End % Ore|ore|64|0|ore|ore|c:ores/% c:ores_in_ground/endstone c:ores
+raw|raw_%|Raw %|item|64|0|raw_ore|ore|c:raw_materials/% c:raw_materials
+raw_block|raw_%_block|Block of Raw %|block|64|0|raw_ore_block|ore|c:storage_blocks/raw_% c:storage_blocks
+refined_ore|refined_%_ore|Refined % Ore|item|64|0|crushed_refined|ore|c:refined_ores/% c:refined_ores
+purified_ore|purified_%_ore|Purified % Ore|item|64|0|crushed_purified|ore|c:purified_ores/% c:purified_ores
+crushed_ore|crushed_%_ore|Crushed % Ore|item|64|0|crushed|ore|c:crushed_ores/% c:crushed_ores
+hot_ingot|hot_%_ingot|Hot % Ingot|item|64|1|ingot_hot|blast hot|c:hot_ingots/% c:hot_ingots
+ingot|%_ingot|% Ingot|item|64|1|ingot|ingot|c:ingots/% c:ingots
+gem|%_gem|%|item|64|1|gem|gem|c:gems/% c:gems
+flawless_gem|flawless_%_gem|Flawless %|item|32|2|gem_flawless|gem|c:flawless_gems/% c:flawless_gems
+exquisite_gem|exquisite_%_gem|Exquisite %|item|16|4|gem_exquisite|gem|c:exquisite_gems/% c:exquisite_gems
+small_dust|small_%_dust|Small Pile of % Dust|item|64|1/4|dust_small|dust|c:small_dusts/% c:small_dusts
+tiny_dust|tiny_%_dust|Tiny Pile of % Dust|item|64|1/9|dust_tiny|dust|c:tiny_dusts/% c:tiny_dusts
+impure_dust|impure_%_dust|Impure Pile of % Dust|item|64|1|dust_impure|ore|c:impure_dusts/% c:impure_dusts
+pure_dust|pure_%_dust|Purified Pile of % Dust|item|64|1|dust_pure|ore|c:pure_dusts/% c:pure_dusts
+dust|%_dust|% Dust|item|64|1|dust|dust|c:dusts/% c:dusts
+nugget|%_nugget|% Nugget|item|64|1/9|nugget|ingot|c:nuggets/% c:nuggets
+dense_plate|dense_%_plate|Dense % Plate|item|7|9|plate_dense|dense|c:dense_plates/% c:dense_plates
+double_plate|double_%_plate|Double % Plate|item|32|2|plate_double|ingot plate !no_smashing|c:double_plates/% c:double_plates
+plate|%_plate|% Plate|item|64|1|plate|plate|c:plates/% c:plates
+round|%_round|% Round|item|64|1/9|round|round|c:rounds/% c:rounds
+foil|%_foil|% Foil|item|64|1/4|foil|foil|c:foils/% c:foils
+long_rod|long_%_rod|Long % Rod|item|64|1|rod_long|long_rod|c:rods/long/% c:rods/long
+rod|%_rod|% Rod|item|64|1/2|rod|rod|c:rods/% c:rods
+bolt|%_bolt|% Bolt|item|64|1/8|bolt|bolt_screw|c:bolts/% c:bolts
+screw|%_screw|% Screw|item|64|1/9|screw|bolt_screw|c:screws/% c:screws
+ring|%_ring|% Ring|item|64|1/4|ring|ring|c:rings/% c:rings
+small_spring|small_%_spring|Small % Spring|item|64|1/4|spring_small|spring_small !no_smashing|c:small_springs/% c:small_springs
+spring|%_spring|% Spring|item|64|1|spring|spring !no_smashing|c:springs/% c:springs
+fine_wire|fine_%_wire|Fine % Wire|item|64|1/8|wire_fine|fine_wire|c:fine_wires/% c:fine_wires
+rotor|%_rotor|% Rotor|item|16|4|rotor|rotor_shape|c:rotors/% c:rotors
+small_gear|small_%_gear|Small % Gear|item|64|1|gear_small|small_gear|c:small_gears/% c:small_gears
+gear|%_gear|% Gear|item|16|4|gear|gear|c:gears/% c:gears
+lens|%_lens|% Lens|item|64|3/4|lens|lens|c:lenses/% c:lenses
+buzz_saw_blade|%_buzz_saw_blade|% Buzzsaw Blade|item|16|4|tool_head_buzz_saw|power_tool plate|
+screwdriver_tip|%_screwdriver_tip|% Screwdriver Tip|item|16|1|tool_head_screwdriver|power_tool long_rod|
+drill_head|%_drill_head|% Drill Head|item|16|4|tool_head_drill|power_tool plate|
+chainsaw_head|%_chainsaw_head|% Chainsaw Head|item|16|2|tool_head_chainsaw|power_tool plate|
+wrench_tip|%_wrench_tip|% Wrench Tip|item|16|4|tool_head_wrench|power_tool plate|
+wire_cutter_head|%_wire_cutter_head|% Wire Cutter Head|item|16|4|tool_head_wire_cutter|power_tool plate|
+turbine_blade|%_turbine_blade|% Turbine Blade|item|64|10|turbine_blade|rotor bolt_screw plate !gem|
+block|%_block|Block of %|block|64|9|block|ingot/gem|c:storage_blocks/% c:storage_blocks
+frame|%_frame|% Frame|block|64|2|frame_gt|dust frame|c:frames/% c:frames
+single_wire|%_single_wire|1x % Wire|cable|64|1/2|wire|wire|
+single_cable|%_single_cable|1x % Cable|cable|64|1/2||wire !superconductor|
+double_wire|%_double_wire|2x % Wire|cable|64|1|wire|wire|
+double_cable|%_double_cable|2x % Cable|cable|64|1||wire !superconductor|
+quadruple_wire|%_quadruple_wire|4x % Wire|cable|64|2|wire|wire|
+quadruple_cable|%_quadruple_cable|4x % Cable|cable|64|2||wire !superconductor|
+octal_wire|%_octal_wire|8x % Wire|cable|64|4|wire|wire|
+octal_cable|%_octal_cable|8x % Cable|cable|64|4||wire !superconductor|
+hex_wire|%_hex_wire|16x % Wire|cable|64|8|wire|wire|
+hex_cable|%_hex_cable|16x % Cable|cable|64|8||wire !superconductor|
+tiny_fluid_pipe|%_tiny_fluid_pipe|Tiny % Fluid Pipe|pipe|64|1/2||fluid_pipe|
+small_fluid_pipe|%_small_fluid_pipe|Small % Fluid Pipe|pipe|64|1||fluid_pipe|
+normal_fluid_pipe|%_normal_fluid_pipe|Normal % Fluid Pipe|pipe|64|3||fluid_pipe|
+large_fluid_pipe|%_large_fluid_pipe|Large % Fluid Pipe|pipe|64|6||fluid_pipe|
+huge_fluid_pipe|%_huge_fluid_pipe|Huge % Fluid Pipe|pipe|64|12||fluid_pipe|
+quadruple_fluid_pipe|%_quadruple_fluid_pipe|Quadruple % Fluid Pipe|pipe|64|4||fluid_pipe|
+nonuple_fluid_pipe|%_nonuple_fluid_pipe|Nonuple % Fluid Pipe|pipe|64|9||fluid_pipe|
+small_item_pipe|%_small_item_pipe|Small % Item Pipe|pipe|64|1||item_pipe|
+small_restrictive_pipe|%_small_restrictive_item_pipe|Small Restrictive % Item Pipe|pipe|64|1||item_pipe|
+normal_item_pipe|%_normal_item_pipe|Normal % Item Pipe|pipe|64|3||item_pipe|
+normal_restrictive_pipe|%_normal_restrictive_item_pipe|Normal Restrictive % Item Pipe|pipe|64|3||item_pipe|
+large_item_pipe|%_large_item_pipe|Large % Item Pipe|pipe|64|6||item_pipe|
+large_restrictive_pipe|%_large_restrictive_item_pipe|Large Restrictive % Item Pipe|pipe|64|6||item_pipe|
+huge_item_pipe|%_huge_item_pipe|Huge % Item Pipe|pipe|64|12||item_pipe|
+huge_restrictive_pipe|%_huge_restrictive_item_pipe|Huge Restrictive % Item Pipe|pipe|64|12||item_pipe|
+surface_rock|%_indicator|% Surface Rock|rock|64|1/3||ore|c:surface_rocks/% c:surface_rocks
+sword|%_sword|% Sword|tool|1|0|sword|kit_metal/kit_stone|minecraft:swords minecraft:cluster_max_harvestables
+pickaxe|%_pickaxe|% Pickaxe|tool|1|0|pickaxe|kit_metal/kit_stone|minecraft:pickaxes minecraft:cluster_max_harvestables
+shovel|%_shovel|% Shovel|tool|1|0|shovel|kit_metal/kit_stone|minecraft:shovels
+axe|%_axe|% Axe|tool|1|0|axe|kit_metal/kit_stone|minecraft:axes
+hoe|%_hoe|% Hoe|tool|1|0|hoe|kit_metal/kit_stone|minecraft:hoes
+mining_hammer|%_mining_hammer|% Mining Hammer|tool|1|0|mining_hammer|kit_metal|c:tools/mining_hammers
+spade|%_spade|% Spade|tool|1|0|spade|kit_metal|c:tools/spades
+saw|%_saw|% Saw|tool|1|0|saw|kit_metal|gtceu:tools/crafting_saws c:tools/saws
+hammer|%_hammer|% Hammer|tool|1|0|hammer|kit_metal|gtceu:tools/crafting_hammers c:tools/hammers
+wrench|%_wrench|% Wrench|tool|1|0|wrench|kit_metal|gtceu:tools/crafting_wrenches c:tools/wrenches c:tools/wrench
+file|%_file|% File|tool|1|0|file|kit_metal|gtceu:tools/crafting_files c:tools/files
+crowbar|%_crowbar|% Crowbar|tool|1|0|crowbar|kit_metal|gtceu:tools/crafting_crowbars c:tools/crowbars
+screwdriver|%_screwdriver|% Screwdriver|tool|1|0|screwdriver|kit_metal|gtceu:tools/crafting_screwdrivers c:tools/screwdrivers
+wire_cutter|%_wire_cutter|% Wire Cutter|tool|1|0|wire_cutter|kit_metal|gtceu:tools/crafting_wire_cutters c:tools/wire_cutters
+scythe|%_scythe|% Scythe|tool|1|0|scythe|kit_metal|c:tools/scythes
+knife|%_knife|% Knife|tool|1|0|knife|kit_metal/kit_stone|gtceu:tools/crafting_knives c:tools/knives
+butchery_knife|%_butchery_knife|% Butchery Knife|tool|1|0|butchery_knife|kit_metal|c:tools/butchery_knives
+mortar|%_mortar|% Mortar|tool|1|0|mortar|kit_mortar/kit_stone|gtceu:tools/crafting_mortars c:tools/mortars
+mallet|%_mallet|% Soft Mallet|tool|1|0|mallet|kit_mallet|gtceu:tools/crafting_mallets c:tools/mallets
+plunger|%_plunger|% Plunger|tool|1|0|plunger|kit_plunger|c:tools/plungers
+helmet|%_helmet|% Helmet|armor|1|0|helmet|armor|
+chestplate|%_chestplate|% Chestplate|armor|1|0|chestplate|armor|
+leggings|%_leggings|% Leggings|armor|1|0|leggings|armor|
+boots|%_boots|% Boots|armor|1|0|boots|armor|
+"""
+
+pub const FORM_CHANGES: str = """
+gem|minecraft:|diamond=diamond emerald=emerald lapis=lapis_lazuli nether_quartz=quartz coal=coal amethyst=amethyst_shard echo_shard=echo_shard charcoal=charcoal flint=flint ender_pearl=ender_pearl ender_eye=ender_eye nether_star=nether_star
+dust|minecraft:|redstone=redstone glowstone=glowstone_dust gunpowder=gunpowder sugar=sugar bone=bone_meal blaze=blaze_powder
+rod|minecraft:|wood=stick bone=bone blaze=blaze_rod
+ingot|minecraft:|iron=iron_ingot gold=gold_ingot copper=copper_ingot netherite=netherite_ingot brick=brick wax=honeycomb
+nugget|minecraft:|gold=gold_nugget iron=iron_nugget
+plate|minecraft:|paper=paper
+raw|minecraft:|gold=raw_gold iron=raw_iron copper=raw_copper
+raw_block|minecraft:|gold=raw_gold_block iron=raw_iron_block copper=raw_copper_block
+block|minecraft:|iron=iron_block gold=gold_block copper=copper_block lapis=lapis_block emerald=emerald_block redstone=redstone_block diamond=diamond_block coal=coal_block amethyst=amethyst_block glass=glass glowstone=glowstone clay=clay brick=bricks bone=bone_block nether_quartz=quartz_block ice=ice wax=honeycomb_block sculk=sculk
+flawless_gem||charcoal flint ender_pearl ender_eye nether_star lapotron sugar
+exquisite_gem||charcoal flint ender_pearl ender_eye nether_star lapotron sugar
+rod||paper
+plate||borosilicate_glass
+foil||borosilicate_glass
+double_plate||borosilicate_glass wood treated_wood
+small_dust||lapotron
+tiny_dust||lapotron
+block||concrete netherite oilsands raw_rubber blaze lapotron wood treated_wood
+tiny_fluid_pipe||wood treated_wood
+huge_fluid_pipe||wood treated_wood
+quadruple_fluid_pipe||wood treated_wood
+nonuple_fluid_pipe||wood treated_wood
+"""
+
+pub const EXTRA_TAGS: str = """
+gem|lazurite|c:enchanting_fuels
+gem|sodalite|c:enchanting_fuels
+dust|wheat|c:grain/wheat
+lens|sapphire|c:lenses/blue
+lens|emerald|c:lenses/green
+lens|diamond|c:lenses/light_blue
+lens|amethyst|c:lenses/purple
+lens|ruby|c:lenses/red
+lens|glass|c:lenses/white
+lens|nether_star|c:lenses/white
+rod|treated_wood|c:rods/wooden
+plate|wood|minecraft:planks
+plate|treated_wood|minecraft:planks
+"""

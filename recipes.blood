@@ -1,0 +1,221 @@
+namespace gregtech
+
+pub const TOOL_LETTERS: str = "c=crowbars d=screwdrivers f=files h=hammers k=knives m=mortars r=mallets s=saws w=wrenches x=wire_cutters"
+pub const COLOURS: [str; 16] = [
+    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+    "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
+]
+
+pub struct Recipe {
+    pub id: str
+    pub json: str
+}
+
+priv struct Key {
+    letter: str
+    word: str
+}
+
+priv struct Rule {
+    id: str
+    kind: str
+    milli_xp: u32
+    own: Vec<str>
+    present: Vec<str>
+    need: Need
+    target: Need
+    grid: str
+    keys: Vec<Key>
+    result: str
+}
+
+priv struct Scene {
+    material: u64
+    target: u64
+    raw_material: u64
+    magnet: Option<u64>
+    colour: str
+}
+
+priv fn read_rule(line: str) -> Rule fails { BadMaterial } {
+    let c: Vec<str> = line.split("|")
+    if c.len() != 6 { fail BadMaterial { line: line.clone(), why: "needs 6 columns" } }
+    let kind: Vec<str> = c[1].split(" ")
+    let own: Vec<str> = []
+    let present: Vec<str> = []
+    let need: Vec<str> = []
+    let target: Vec<str> = []
+    for w in words(c[2]) {
+        let rest: str = w[1..w.len()].clone()
+        if w.starts_with("=") { own.push(move rest) } else if w.starts_with("+") { present.push(move rest) } else if w.starts_with(">") { target.push(move rest) } else { need.push(w.clone()) }
+    }
+    let keys: Vec<Key> = []
+    for w in words(c[4]) {
+        let p: Vec<str> = w.split("=")
+        keys.push(Key { letter: p[0].clone(), word: p[1].clone() })
+    }
+    Rule {
+        id: c[0].clone()
+        kind: kind[0].clone()
+        milli_xp: if kind.len() > 1 { number(kind[1])? } else { 0 }
+        own: move own
+        present: move present
+        need: read_need(std.text.join(need, " "))?
+        target: read_need(std.text.join(target, " "))?
+        grid: c[3].clone()
+        keys: move keys
+        result: c[5].clone()
+    }
+}
+
+priv fn Book.named(book: Book, name: str, else_this: u64) -> u64 {
+    (book.materials.by_name.lookup(name) ?? else_this.to_u32()).to_u64()
+}
+
+priv fn Book.scene(book: Book, m: u64, colour: str) -> Scene {
+    let s: Scene = Scene { material: m, target: m, raw_material: m, magnet: .None, colour: colour.clone() }
+    let mat: view Material = book.materials.all[m]
+    if mat.ore is .Some(o) { s.target = book.named(o.smelts_into, m) }
+    if mat.ingot is .Some(i) {
+        if mat.has("is_magnetic") { s.raw_material = book.named(i.macerates_into, m) }
+        if !i.magnetic.is_empty() { s.magnet = .Some(book.named(i.magnetic, m)) }
+    }
+    move s
+}
+
+/// Turns `#plate~` or `ring@iron` or `minecraft:stick` into the name the game uses, or nothing if it does not exist.
+priv fn Book.resolve(book: Book, word: str, s: Scene) -> Option<str> {
+    if word.contains(":") { return .Some(word.replace("$", s.colour)) }
+    let tag: bool = word.starts_with("#")
+    let name: str = word.replace("#", "").replace("$", "")
+    let m: u64 = s.material
+    if name.ends_with("~") {
+        m = s.raw_material
+    } else if name.ends_with(">") {
+        m = s.target
+    } else if name.ends_with("^") {
+        let .Some(magnet) = s.magnet else { return .None }
+        m = magnet
+    } else if name.contains("@") {
+        let p: Vec<str> = name.split("@")
+        m = book.named(p[1], m)
+        name = p[0].clone()
+    }
+    name = name.replace("~", "").replace(">", "").replace("^", "")
+    let mat: view Material = book.materials.all[m]
+    if name == "best" { name = if mat.ingot is .Some(_) { "ingot" } else if mat.gem { "gem" } else { "dust" } }
+    if name == "base" { name = if mat.gem { "gem" } else { "ingot" } }
+    let .Some(at) = book.at(name, m) else { return .None }
+    let form: view Form = book.forms[at / book.materials.all.len()]
+    if tag && !form.tags.is_empty() {
+        for i in 0..form.tags.len() {
+            if form.tags[i].contains("%") {
+                let path: str = form.tags[i].replace("%", mat.name)
+                return .Some("#$path")
+            }
+        }
+    }
+    .Some(book.ids[at].clone())
+}
+
+priv fn tool_tag(letter: str) -> str {
+    for w in TOOL_LETTERS.split(" ") {
+        if w.starts_with(letter) { return "#$NS:tools/crafting_${w[2..w.len()]}" }
+    }
+    ""
+}
+
+priv fn Book.result(book: Book, word: str, s: Scene) -> Option<str> fails { BadMaterial } {
+    let p: Vec<str> = word.split("*")
+    let .Some(id) = book.resolve(p[0], s) else { return .None }
+    if p[0].ends_with("~") && book.at(p[0].replace("~", ""), s.material) is .None { return .None }
+    let count: u32 = 1
+    if p.len() == 2 {
+        if p[1].ends_with("ore") {
+            let .Some(o) = book.materials.all[s.material].ore else { return .None }
+            let times: str = p[1].replace("ore", "")
+            count = o.multiplier.to_u32() * (if times.is_empty() { 1 } else { number(times)? })
+        } else {
+            count = number(p[1])?
+        }
+    }
+    let out: str = "{\"id\":\"$id\""
+    if count > 1 { out.push(",\"count\":$count") }
+    if p[0].ends_with("$") {
+        let .Some(dye) = book.materials.find("${s.colour}_dye") else { return .None }
+        out.push(",\"components\":{\"minecraft:dyed_color\":${dye.rgb}}")
+    }
+    out.push("}")
+    .Some(move out)
+}
+
+priv fn Rule.fits(rule: Rule, book: Book, s: Scene) -> bool {
+    if !rule.need.met(book.traits[s.material]) || !rule.target.met(book.traits[s.target]) { return false }
+    if rule.id.contains("^") && s.magnet is .None { return false }
+    for f in rule.present {
+        if book.at(f, s.material) is .None { return false }
+    }
+    for f in rule.own {
+        let .Some(at) = book.at(f, s.material) else { return false }
+        if !book.own[at] { return false }
+    }
+    true
+}
+
+priv fn Rule.expand(rule: Rule, book: Book, s: Scene, mut out: Vec<Recipe>) fails { BadMaterial } {
+    if !rule.fits(book, s) { return }
+    let keys: Map<str, str> = Map.new()
+    for k in rule.keys {
+        let .Some(item) = book.resolve(k.word, s) else { return }
+        keys.insert(k.letter.clone(), move item)
+    }
+    let .Some(result) = book.result(rule.result, s)? else { return }
+    let id: str = rule.id.replace("%", book.materials.all[s.material].name).replace("$", s.colour)
+    if s.magnet is .Some(magnet) { id = id.replace("^", book.materials.all[magnet].name) }
+    let used: str = ""
+    let list: Vec<str> = []
+    for i in 0..rule.grid.len() {
+        let letter: str = rule.grid[i..(i + 1)].clone()
+        if letter == "." || letter == "/" { continue }
+        if !keys.contains(letter) { keys.insert(letter.clone(), tool_tag(letter)) }
+        let item: str = keys.lookup(letter) ?? ""
+        list.push("\"$item\"")
+        if !used.contains("\"$letter\":") { used.push("${if used.is_empty() { "" } else { "," }}\"$letter\":\"$item\"") }
+    }
+    match rule.kind {
+        "shaped" | "corner" => {
+            let rows: str = rule.grid.replace(".", " ").replace("/", "\",\"")
+            out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:crafting_shaped\",\"category\":\"misc\",\"pattern\":[\"$rows\"],\"key\":{$used},\"result\":$result}" })
+        },
+        "shapeless" => out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:crafting_shapeless\",\"category\":\"misc\",\"ingredients\":[${std.text.join(list, ",")}],\"result\":$result}" }),
+        "smelt" => out.push(Recipe { id: move id, json: cooking("smelting", 200, list[0], result, 0) }),
+        _ => {
+            out.push(Recipe { id: "smelting/$id", json: cooking("smelting", 200, list[0], result, rule.milli_xp) })
+            out.push(Recipe { id: "blasting/$id", json: cooking("blasting", 100, list[0], result, rule.milli_xp) })
+        },
+    }
+}
+
+priv fn cooking(kind: str, ticks: u32, input: str, result: str, milli_xp: u32) -> str {
+    "{\"type\":\"minecraft:$kind\",\"category\":\"misc\",\"ingredient\":$input,\"result\":$result,\"experience\":${milli_xp / 1000}.${(milli_xp % 1000) / 100},\"cookingtime\":$ticks}"
+}
+
+pub fn Book.recipes(book: Book) -> Vec<Recipe> fails { BadMaterial } {
+    let out: Vec<Recipe> = []
+    let rules: Vec<Rule> = []
+    for line in RECIPE_RULES.lines() {
+        if !line.is_empty() { rules.push(read_rule(line)?) }
+    }
+    for m in 0..book.materials.all.len() {
+        if book.materials.all[m].has("disable_material_recipes") { continue }
+        let plain: Scene = book.scene(m, "")
+        for rule in rules {
+            if rule.id.contains("$") {
+                for colour in COLOURS { rule.expand(book, book.scene(m, colour), mut out)? }
+            } else {
+                rule.expand(book, plain, mut out)?
+            }
+        }
+    }
+    move out
+}

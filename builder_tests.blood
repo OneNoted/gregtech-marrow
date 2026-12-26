@@ -1,0 +1,24 @@
+namespace gregtech
+
+test "everything can be written" {
+    let book: Book = Book.load()?
+    let clot: pack.ClotBuilder = pack.ClotBuilder.new()
+    book.write(mut clot)?
+    let raw: Vec<u8> = clot.finish()
+    assert pack.asset_count(raw.view_of()) > 20000
+    let .Some(plate) = pack.lookup_asset(raw.view_of(), "assets/gtceu/items/copper_plate.json") else { fail std.NotFound {} }
+    assert std.bytes.to_str(plate)? == "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"gtceu:item/material/bright/plate\",\"tints\":[{\"type\":\"minecraft:constant\",\"value\":-1606570},{\"type\":\"minecraft:constant\",\"value\":-1808578},{\"type\":\"minecraft:constant\",\"value\":-1}]}}"
+}
+
+test "names follow the rules and their exceptions" {
+    let book: Book = Book.load()?
+    let titles: Titles = Titles.load()
+    let .Some(plate) = book.form_by_name.lookup("plate") else { fail std.NotFound {} }
+    let form: view Form = book.forms[plate.to_u64()]
+    let .Some(copper) = book.materials.find("annealed_copper") else { fail std.NotFound {} }
+    let .Some(rubber) = book.materials.find("rubber") else { fail std.NotFound {} }
+    let .Some(wood) = book.materials.find("wood") else { fail std.NotFound {} }
+    assert titles.item(form, copper) == "Annealed Copper Plate"
+    assert titles.item(form, rubber) == "Rubber Sheet"
+    assert titles.item(form, wood) == "Wood Plank"
+}

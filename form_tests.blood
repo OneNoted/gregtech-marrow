@@ -1,0 +1,25 @@
+namespace gregtech
+
+test "copper has the forms it should have" {
+    let book: Book = Book.load()?
+    let .Some(copper) = book.materials.by_name.lookup("copper") else { fail std.NotFound {} }
+    let m: u64 = copper.to_u64()
+    let .Some(plate) = book.at("plate", m) else { fail std.NotFound {} }
+    assert book.ids[plate] == "gtceu:copper_plate" && book.own[plate]
+    let .Some(ingot) = book.at("ingot", m) else { fail std.NotFound {} }
+    assert book.ids[ingot] == "minecraft:copper_ingot" && !book.own[ingot]
+    assert book.at("gear", m) is .None
+    assert book.at("hot_ingot", m) is .None
+}
+
+test "all pairs of material and form" {
+    let book: Book = Book.load()?
+    let own: u64 = 0
+    let there: u64 = 0
+    for i in 0..book.ids.len() {
+        if book.own[i] { own += 1 }
+        if !book.ids[i].is_empty() { there += 1 }
+    }
+    assert own == 5904 + 435 + 12
+    assert there == own + 54
+}

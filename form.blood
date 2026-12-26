@@ -1,0 +1,119 @@
+namespace gregtech
+
+pub enum Kind {
+    Item
+    Block
+    Ore
+    Rock
+    Cable
+    Pipe
+    Tool
+    Armor
+}
+
+/// One shape a material can take, such as a plate or an ore in granite. `%` stands for the material.
+pub struct Form {
+    pub name: str
+    pub id: str
+    pub title: str
+    pub kind: Kind
+    pub stack: u16
+    pub amount: (u32, u32)
+    pub icon: str
+    pub need: Need
+    pub tags: Vec<str>
+}
+
+/// Every material in every form it has. An empty id means that the pair does not exist.
+pub struct Book {
+    pub materials: Materials
+    pub traits: Vec<u64>
+    pub forms: Vec<Form>
+    pub form_by_name: Map<str, u32>
+    pub ids: Vec<str>
+    pub own: Vec<bool>
+}
+
+priv fn read_kind(s: str) -> Kind fails { BadMaterial } {
+    match s {
+        "item" => .Item,
+        "block" => .Block,
+        "ore" => .Ore,
+        "rock" => .Rock,
+        "cable" => .Cable,
+        "pipe" => .Pipe,
+        "tool" => .Tool,
+        "armor" => .Armor,
+        _ => fail BadMaterial { line: s.clone(), why: "is no kind of form" },
+    }
+}
+
+priv fn words(s: str) -> Vec<str> {
+    if s.is_empty() { return [] }
+    s.split(" ")
+}
+
+priv fn read_amount(s: str) -> (u32, u32) fails { BadMaterial } {
+    let p: Vec<str> = s.split("/")
+    (number(p[0])?, if p.len() == 2 { number(p[1])? } else { 1 })
+}
+
+pub fn read_form(line: str) -> Form fails { BadMaterial } {
+    let c: Vec<str> = line.split("|")
+    if c.len() != 9 { fail BadMaterial { line: line.clone(), why: "needs 9 columns" } }
+    Form {
+        name: c[0].clone()
+        id: c[1].clone()
+        title: c[2].clone()
+        kind: read_kind(c[3])?
+        stack: number(c[4])?.to_u16()
+        amount: read_amount(c[5])?
+        icon: c[6].clone()
+        need: read_need(c[7])?
+        tags: words(c[8])
+    }
+}
+
+pub fn Book.load() -> Book fails { BadMaterial } {
+    let materials: Materials = Materials.load()?
+    let traits: Vec<u64> = []
+    for m in materials.all { traits.push(m.traits()) }
+    let forms: Vec<Form> = []
+    let form_by_name: Map<str, u32> = Map.new()
+    for line in FORMS.lines() {
+        if line.is_empty() { continue }
+        let f: Form = read_form(line)?
+        form_by_name.insert(f.name.clone(), forms.len().to_u32())
+        forms.push(move f)
+    }
+    let ids: Vec<str> = Vec.with_capacity(forms.len() * materials.all.len())
+    let own: Vec<bool> = Vec.with_capacity(forms.len() * materials.all.len())
+    for f in forms {
+        for i in 0..materials.all.len() {
+            let there: bool = f.need.met(traits[i])
+            own.push(there)
+            ids.push(if there { "$NS:${f.id.replace("%", materials.all[i].name)}" } else { "" })
+        }
+    }
+    for line in FORM_CHANGES.lines() {
+        if line.is_empty() { continue }
+        let c: Vec<str> = line.split("|")
+        if c.len() != 3 { fail BadMaterial { line: line.clone(), why: "needs 3 columns" } }
+        let .Some(f) = form_by_name.lookup(c[0]) else { fail BadMaterial { line: line.clone(), why: "names an unknown form" } }
+        for pair in c[2].split(" ") {
+            let p: Vec<str> = pair.split("=")
+            let .Some(m) = materials.by_name.lookup(p[0]) else { fail BadMaterial { line: line.clone(), why: "names the unknown material ${p[0]}" } }
+            let at: u64 = f.to_u64() * materials.all.len() + m.to_u64()
+            own[at] = false
+            ids[at] = if p.len() == 2 { "${c[1]}${p[1]}" } else { "" }
+        }
+    }
+    Book { materials: move materials, traits: move traits, forms: move forms, form_by_name: move form_by_name, ids: move ids, own: move own }
+}
+
+pub fn Book.at(book: Book, form: str, material: u64) -> Option<u64> {
+    let .Some(f) = book.form_by_name.lookup(form) else { return .None }
+    let at: u64 = f.to_u64() * book.materials.all.len() + material
+    if book.ids[at].is_empty() { return .None }
+    .Some(at)
+}

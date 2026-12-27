@@ -1,0 +1,129 @@
+namespace gregtech
+
+pub const TAB_DECORATION: str = "decoration"
+
+pub const STONE_TYPES: str = """
+red_granite|Red Granite|993333
+marble|Marble|fffcf5
+light_concrete|Light Concrete|707070
+dark_concrete|Dark Concrete|707070
+"""
+
+pub const STONE_SHAPES: str = """
+%|%|stone|1.5
+%_cobblestone|% Cobblestone|cobble|2.0
+mossy_%_cobblestone|Mossy % Cobblestone|cobble_mossy|2.0
+polished_%|Polished %|polished|1.5
+%_bricks|% Bricks|bricks|1.5
+cracked_%_bricks|Cracked % Bricks|bricks_cracked|1.5
+mossy_%_bricks|Mossy % Bricks|bricks_mossy|1.5
+chiseled_%|Chiseled %|chiseled|1.5
+%_tile|% Tile|tiled|1.5
+%_small_tile|% Small Tile|tiled_small|1.5
+%_windmill_a|% Windmill A|windmill_a|1.5
+%_windmill_b|% Windmill B|windmill_b|1.5
+small_%_bricks|Small % Bricks|bricks_small|1.5
+square_%_bricks|Square % Bricks|bricks_square|1.5
+"""
+
+pub struct StoneBlock {
+    pub id: str
+    pub title: str
+    pub family: str
+    pub shape: str
+    pub hardness: f32
+    pub colour: u32
+}
+
+pub fn stone_blocks() -> Vec<StoneBlock> {
+    let out: Vec<StoneBlock> = []
+    for line in STONE_TYPES.lines() {
+        let t: Vec<str> = line.split("|")
+        if t.len() != 3 { continue }
+        for row in STONE_SHAPES.lines() {
+            let c: Vec<str> = row.split("|")
+            if c.len() != 4 { continue }
+            out.push(StoneBlock {
+                id: c[0].replace("%", t[0])
+                title: c[1].replace("%", t[1])
+                family: t[0].clone()
+                shape: c[2].clone()
+                hardness: real(c[3])
+                colour: (std.num.parse_u64_radix(t[2], 16) catch { _ => 0 }).to_u32()
+            })
+        }
+    }
+    move out
+}
+
+pub fn StoneBlock.natural(s: StoneBlock) -> bool {
+    s.family == BLOB_STONES[0] || s.family == BLOB_STONES[1]
+}
+
+pub fn plain_block(hardness: f32, resistance: f32, colour: u32) -> content.BlockDef {
+    content.BlockDef {
+        id_hash: 0
+        name_off: 0
+        name_len: 0
+        hardness
+        blast_res: resistance
+        light_level: 0
+        min_tool_tier: 0
+        tool_kind_mask: 0
+        render_layer: content.RENDER_SOLID
+        flags: content.BLK_TICKLESS
+        state_bits: 0
+        model_id: 0
+        loot_table_id: 0
+        map_color: if colour == 0 { 0 } else { 0xff000000 | colour }
+    }
+}
+
+pub fn register_stones(mut b: content.ContentPackBuilder) {
+    for s in stone_blocks() {
+        let def: content.BlockDef = content.BlockDef {
+            tool_kind_mask: content.TOOL_PICKAXE
+            min_tool_tier: content.TOOL_TIER_WOOD
+            flags: content.BLK_TICKLESS | content.BLK_OPAQUE | content.BLK_REQUIRES_TOOL
+            ..plain_block(s.hardness, 6.0, s.colour)
+        }
+        b.add_block(NS, s.id, def)
+        let _ = b.set_block_sound(NS, s.id, .Stone)
+        b.add_item_in_tab(NS, s.id, item_def(64, 0, true), NS, TAB_DECORATION)
+    }
+}
+
+priv fn Writer.stone_tags(mut w: Writer, s: StoneBlock, id: str) {
+    put_tag(mut w.block_tags, "minecraft:mineable/pickaxe", id)
+    put_tag(mut w.block_tags, LEVEL_TAGS[0], id)
+    if s.shape == "stone" {
+        put_tag(mut w.block_tags, "c:stones", id)
+        if s.natural() { for tag in ["minecraft:base_stone_overworld", "minecraft:stone_ore_replaceables", "minecraft:moss_replaceable", "minecraft:dripstone_replaceable_blocks"] { put_tag(mut w.block_tags, tag, id) } }
+    }
+    if s.shape == "cobble" { put_tag(mut w.block_tags, "c:cobblestones", id) }
+    if !s.natural() { put_tag(mut w.block_tags, "c:very_fast_walkable_blocks", id) }
+}
+
+pub fn Writer.write_stones(mut w: Writer, mut clot: pack.ClotBuilder) {
+    for s in stone_blocks() {
+        let id: str = "$NS:${s.id}"
+        let model: str = "$NS:block/${s.id}"
+        let texture: str = "$NS:block/stones/${s.family}/${s.shape}"
+        clot.add_asset("assets/gtceu/models/block/${s.id}.json", "{\"parent\":\"minecraft:block/cube_all\",\"textures\":{\"all\":\"$texture\"}}")
+        let looks: str = "{\"model\":\"$model\"}"
+        if s.shape == "stone" && s.natural() {
+            clot.add_asset("assets/gtceu/models/block/${s.id}_mirrored.json", "{\"parent\":\"minecraft:block/cube_mirrored_all\",\"textures\":{\"all\":\"$texture\"}}")
+            looks = "[{\"model\":\"$model\"},{\"model\":\"$model\",\"y\":180},{\"model\":\"${model}_mirrored\"},{\"model\":\"${model}_mirrored\",\"y\":180}]"
+        }
+        clot.add_asset("assets/gtceu/blockstates/${s.id}.json", "{\"variants\":{\"\":$looks}}")
+        clot.add_asset("assets/gtceu/items/${s.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\"}}")
+        w.lang.push("\"block.gtceu.${s.id}\":\"${s.title}\"")
+        let table: str = if s.shape == "stone" {
+            "{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"conditions\":[$SILK]")},${drop("${id}_cobblestone", ",\"conditions\":[$SURVIVES]")}]}]}"
+        } else {
+            "{\"rolls\":1,\"entries\":[${drop(id, "")}],\"conditions\":[$SURVIVES]}"
+        }
+        clot.add_asset("data/gtceu/loot_table/blocks/${s.id}.json", loot(table))
+        w.stone_tags(s, id)
+    }
+}

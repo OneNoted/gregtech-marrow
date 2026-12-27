@@ -1,0 +1,43 @@
+namespace gregtech
+
+pub const HAND_RECIPES: str = """
+shaped/sticky_resin_torch|shaped||X/Y|X=gtceu:sticky_resin Y=minecraft:stick|minecraft:torch*3
+smelting/sticky_resin_from_slime|smelting 300||X|X=minecraft:slime_ball|gtceu:sticky_resin
+shaped/rubber_wood|shaped||LL/LL|L=gtceu:rubber_log|gtceu:rubber_wood*3
+shaped/stripped_rubber_wood|shaped||LL/LL|L=gtceu:stripped_rubber_log|gtceu:stripped_rubber_wood*3
+shapeless/rubber_planks|shapeless||L|L=#gtceu:rubber_logs|gtceu:rubber_planks*4
+shaped/rubber_planks_saw|shaped||s/L|L=#gtceu:rubber_logs|gtceu:rubber_planks*6
+shaped/rubber_door|shaped||PP/PP/PP|P=gtceu:rubber_planks|gtceu:rubber_door*3
+shaped/rubber_trapdoor|shaped||PPP/PPP|P=gtceu:rubber_planks|gtceu:rubber_trapdoor*2
+shaped/rubber_stairs|shaped||P../PP./PPP|P=gtceu:rubber_planks|gtceu:rubber_stairs*4
+shaped/rubber_slab|shaped||PPP|P=gtceu:rubber_planks|gtceu:rubber_slab*6
+shaped/rubber_slab_saw|shaped||sS|S=gtceu:rubber_planks|gtceu:rubber_slab*2
+shaped/rubber_fence|shaped||PSP/PSP|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence*3
+shaped/rubber_fence_gate|shaped||SPS/SPS|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence_gate
+shaped/rubber_button|shaped||P|P=gtceu:rubber_planks|gtceu:rubber_button
+shaped/rubber_pressure_plate|shaped||PP|P=gtceu:rubber_planks|gtceu:rubber_pressure_plate
+shaped/small_wooden_pipe|shaped||sWr|W=#minecraft:planks|gtceu:wood_small_fluid_pipe
+shaped/normal_wooden_pipe|shaped||WWW/s.r|W=#minecraft:planks|gtceu:wood_normal_fluid_pipe
+shaped/large_wooden_pipe|shaped||WWW/s.r/WWW|W=#minecraft:planks|gtceu:wood_large_fluid_pipe
+shaped/piston_bronze|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/bronze|minecraft:piston
+shaped/piston_steel|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/steel|minecraft:piston*2
+shaped/piston_aluminium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/aluminium|minecraft:piston*4
+shaped/piston_titanium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/titanium|minecraft:piston*8
+shaped/sticky_piston_resin|shaped||h/R/P|R=gtceu:sticky_resin P=minecraft:piston|minecraft:sticky_piston
+shaped/daylight_detector_certus|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/certus_quartz P=#minecraft:wooden_slabs|minecraft:daylight_detector
+shaped/daylight_detector_quartzite|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/quartzite P=#minecraft:wooden_slabs|minecraft:daylight_detector
+shaped/iron_trapdoor|shaped||SPS/PTP/sPd|S=#c:screws/iron P=#c:plates/iron T=#minecraft:wooden_trapdoors|minecraft:iron_trapdoor
+"""
+
+pub fn Book.hand_recipes(book: Book, mut out: Vec<Recipe>) fails { BadMaterial } {
+    let any: Scene = book.scene(0, "")
+    for line in HAND_RECIPES.lines() {
+        if !line.is_empty() { read_rule(line)?.expand(book, any, mut out)? }
+    }
+    for line in STONE_TYPES.lines() {
+        let name: str = line.split("|")[0].clone()
+        if name.is_empty() { continue }
+        out.push(Recipe { id: "smelting/smelt_$name", json: cooking("smelting", 200, "\"$NS:${name}_cobblestone\"", "{\"id\":\"$NS:$name\"}", 100) })
+        out.push(Recipe { id: "smelting/smelt_polished_$name", json: cooking("smelting", 200, "\"$NS:$name\"", "{\"id\":\"$NS:polished_$name\"}", 100) })
+    }
+}

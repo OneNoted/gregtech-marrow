@@ -67,7 +67,7 @@ pub fn id_of(name: str) -> u64 {
     content.id_hash_full(name)
 }
 
-priv fn in_tag(tag: str, id: u64) -> bool needs { marrow.Data } {
+pub fn in_tag(tag: str, id: u64) -> bool needs { marrow.Data } {
     marrow.Data.tag_has(id_of(tag), resource.key_from_bits(id))
 }
 
@@ -118,11 +118,11 @@ priv fn User.uses_left(u: User) -> u32 needs { marrow.WorldRead } {
     if u.creative || d.max_damage == 0 { std.u32.MAX } else { d.max_damage - std.num.min(d.damage, d.max_damage) }
 }
 
-priv fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
+pub fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
     !marrow.WorldWrite.damage_player_item(u.player, u.hand(), cost).broke
 }
 
-priv fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
+pub fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
     marrow.WorldWrite.set_block(u.dim, c.x, c.y, c.z, state)
 }
 

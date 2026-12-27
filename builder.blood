@@ -46,7 +46,7 @@ priv fn half_width(form: str) -> str {
     }
 }
 
-priv struct Writer {
+pub struct Writer {
     done: Set<str>
     looks: Looks
     tools: Map<str, ToolType>
@@ -109,17 +109,17 @@ priv fn Writer.item_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form,
     (w.model(mut clot, "item/material/${look.set}/${form.icon}", "{\"parent\":\"minecraft:item/$parent\",\"textures\":{${std.text.join(textures, ",")}}}"), tints(m, look.layers.len()))
 }
 
-priv fn drop(name: str, more: str) -> str {
+pub fn drop(name: str, more: str) -> str {
     "{\"type\":\"minecraft:item\",\"name\":\"$name\"$more}"
 }
 
-priv fn loot(pools: str) -> str {
+pub fn loot(pools: str) -> str {
     "{\"type\":\"minecraft:block\",\"pools\":[$pools]}"
 }
 
-priv const SILK: str = "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}}"
+pub const SILK: str = "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}}"
 priv const HAMMER: str = "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"items\":\"#c:tools/hammers\"}}"
-priv const SURVIVES: str = "{\"condition\":\"minecraft:survives_explosion\"}"
+pub const SURVIVES: str = "{\"condition\":\"minecraft:survives_explosion\"}"
 
 priv fn set_count(count: str) -> str {
     "{\"function\":\"minecraft:set_count\",\"count\":$count}"
@@ -172,7 +172,7 @@ priv fn mining_tag(form: Form, m: Material, shovel: bool) -> str {
     if m.wood { "minecraft:mineable/axe" } else { "minecraft:mineable/pickaxe" }
 }
 
-priv fn put_tag(mut tags: Map<str, Vec<str>>, tag: str, id: str) {
+pub fn put_tag(mut tags: Map<str, Vec<str>>, tag: str, id: str) {
     let list: Vec<str> = tags.remove(tag) ?? []
     if !list.contains(id) { list.push(id.clone()) }
     tags.insert(tag.clone(), move list)
@@ -254,6 +254,10 @@ item.gtceu.tool.behavior.prospecting.water|Found water
 pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } {
     let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new() }
     shapes(mut clot)
+    w.write_stones(mut clot)
+    w.write_woods(mut clot)
+    write_trees(mut clot)
+    write_blobs(mut clot)
     let count: u64 = book.materials.all.len()
     for f in 0..book.forms.len() {
         let form: view Form = book.forms[f]

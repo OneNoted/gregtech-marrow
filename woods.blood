@@ -1,0 +1,200 @@
+namespace gregtech
+
+pub const TAB_ITEMS: str = "items"
+pub const RUBBER_LOG: str = "gtceu:rubber_log"
+pub const RUBBER_LEAVES: str = "gtceu:rubber_leaves"
+pub const RUBBER_SAPLING: str = "gtceu:rubber_sapling"
+pub const RUBBER_TREE: str = "gtceu:rubber_tree"
+priv const WOOD_COLOUR: u32 = 0x815631
+priv const PLANT_COLOUR: u32 = 0x007c00
+priv const FOLIAGE: i32 = -12012264
+
+pub const WOODS: str = """
+rubber_sapling|Rubber Sapling|sapling|0.0|0.0|100|item|minecraft:saplings
+rubber_log|Rubber Log|log|2.0|2.0|300|block|minecraft:logs_that_burn gtceu:rubber_logs
+stripped_rubber_log|Stripped Rubber Log|pillar|2.0|2.0|300|block|minecraft:logs_that_burn gtceu:rubber_logs
+rubber_wood|Rubber Wood|pillar|2.0|2.0|300|block|minecraft:logs_that_burn gtceu:rubber_logs
+stripped_rubber_wood|Stripped Rubber Wood|pillar|2.0|2.0|300|block|minecraft:logs_that_burn gtceu:rubber_logs
+rubber_leaves|Rubber Leaves|leaves|0.2|0.2|0|block|minecraft:leaves
+rubber_planks|Rubber Planks|planks|2.0|3.0|300|block|minecraft:planks
+rubber_slab|Rubber Slab|slab|2.0|3.0|150|block|minecraft:wooden_slabs
+rubber_stairs|Rubber Stairs|stairs|2.0|3.0|300|block|minecraft:stairs
+rubber_fence|Rubber Fence|fence|2.0|3.0|300|item|minecraft:wooden_fences c:fences/wooden
+rubber_fence_gate|Rubber Fence Gate|gate|2.0|3.0|300|block|minecraft:fence_gates
+rubber_door|Rubber Door|door|3.0|3.0|200|item|minecraft:wooden_doors
+rubber_trapdoor|Rubber Trapdoor|trapdoor|3.0|3.0|300|item|minecraft:wooden_trapdoors
+rubber_button|Rubber Button|button|0.5|0.5|100|item|minecraft:wooden_buttons
+rubber_pressure_plate|Rubber Pressure Plate|plate|0.5|0.5|300|block|minecraft:wooden_pressure_plates
+"""
+
+pub struct Wood {
+    pub id: str
+    pub title: str
+    pub kind: str
+    pub hardness: f32
+    pub resistance: f32
+    pub fuel: u32
+    pub model: str
+    pub tags: Vec<str>
+}
+
+pub fn woods() -> Vec<Wood> {
+    let out: Vec<Wood> = []
+    for line in WOODS.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() != 8 { continue }
+        out.push(Wood { id: c[0].clone(), title: c[1].clone(), kind: c[2].clone(), hardness: real(c[3]), resistance: real(c[4]), fuel: std.num.parse_u32(c[5]) ?? 0, model: c[6].clone(), tags: c[7].split(" ") })
+    }
+    move out
+}
+
+priv fn Wood.base(w: Wood) -> content.BlockBase {
+    match w.kind {
+        "pillar" => .Pillar,
+        "slab" => .Slab,
+        "stairs" => content.BlockBase.stairs("$NS:rubber_planks"),
+        "fence" => .Fence,
+        "gate" => .FenceGate,
+        "door" => .Door,
+        "trapdoor" => .Trapdoor,
+        "button" => .Button,
+        "plate" => .PressurePlate,
+        _ => .None,
+    }
+}
+
+priv fn Wood.flags(w: Wood) -> u32 {
+    content.BLK_TICKLESS | (match w.kind {
+        "log" => content.BLK_OPAQUE | content.BLK_AXIS_FROM_LOOK,
+        "pillar" | "planks" => content.BLK_OPAQUE,
+        "slab" | "stairs" | "fence" | "trapdoor" => content.BLK_WATERLOGGABLE,
+        "button" | "plate" => content.BLK_NO_COLLISION,
+        "sapling" => content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,
+        "leaves" => content.BLK_WATERLOGGABLE | content.BLK_NO_SUFFOCATE | content.BLK_NO_REDSTONE_CONDUCT,
+        _ => 0,
+    })
+}
+
+priv fn Wood.extras(w: Wood) -> content.BlockExtras {
+    let ex: content.BlockExtras = content.block_extras_default()
+    match w.kind {
+        "leaves" => {
+            ex.flags = content.MBLX_NEIGHBOR_EVENT | content.MBLX_NO_MOB_SPAWN
+            ex.push_reaction = content.PUSH_POPPED
+        },
+        "sapling" => {
+            ex.flags = content.MBLX_RANDOM_TICKS | content.MBLX_BONEMEALABLE
+            ex.push_reaction = content.PUSH_POPPED
+            ex.support_rule = content.SUPPORT_TAG_BELOW
+            ex.support_tag = "minecraft:supports_vegetation"
+        },
+        "door" | "plate" | "button" => ex.push_reaction = content.PUSH_POPPED,
+        _ => {},
+    }
+    if w.kind != "leaves" && w.kind != "sapling" { ex.flags |= content.MBLX_INSTRUMENT_BASS }
+    move ex
+}
+
+priv fn state(mut b: content.ContentPackBuilder, name: str, values: str, kind: u8, start: u16) {
+    b.add_state_prop(NS, name, values, content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind, bit_width: 1, value_count: 2, min_val: 0, default_val: start,
+    })
+}
+
+pub fn register_woods(mut b: content.ContentPackBuilder) {
+    state(mut b, "natural", "false,true", content.PROP_BOOL, 0)
+    state(mut b, "persistent", "false,true", content.PROP_BOOL, 1)
+    state(mut b, "stage", "0,1", content.PROP_INT, 0)
+    for w in woods() {
+        let plant: bool = w.kind == "leaves" || w.kind == "sapling"
+        let def: content.BlockDef = content.BlockDef {
+            tool_kind_mask: if w.kind == "leaves" { content.TOOL_HOE | content.TOOL_SHEARS } else if plant { 0 } else { content.TOOL_AXE }
+            render_layer: if plant || w.kind == "door" { content.RENDER_CUTOUT } else { content.RENDER_SOLID }
+            flags: w.flags()
+            state_bits: if w.kind == "log" { content.STATE_AXIS } else if w.kind == "leaves" { content.STATE_WATERLOGGED } else { 0 }
+            ..plain_block(w.hardness, w.resistance, if plant { PLANT_COLOUR } else if w.kind == "log" || w.kind == "button" { 0 } else { WOOD_COLOUR })
+        }
+        let base: content.BlockBase = w.base()
+        if base is .None { b.add_block(NS, w.id, def) } else { b.add_block_with_base(NS, w.id, def, base) }
+        let _ = b.set_block_sound(NS, w.id, if plant { .Grass } else { .Wood })
+        let _ = b.set_block_extras(NS, w.id, w.extras())
+        match w.kind {
+            "log" => { let _ = b.set_block_state_props(NS, w.id, [content.id_hash(NS, "natural")]) },
+            "sapling" => {
+                let _ = b.set_block_state_props(NS, w.id, [content.id_hash(NS, "stage")])
+                let _ = b.set_block_shape_msh2_channel(NS, w.id, content.MSH2_STATE_DEFAULT, content.MSH2_CH_OUTLINE, [content.QuarterBox.from_pixels(2, 0, 2, 14, 12, 14)])
+            },
+            "leaves" => {
+                let _ = b.set_block_state_props(NS, w.id, [content.id_hash(NS, "persistent")])
+                b.set_block_tint(NS, w.id, content.BLOCK_TINT_FOLIAGE, 0)
+            },
+            _ => {},
+        }
+        b.add_item_in_tab(NS, w.id, item_def(64, 0, true), NS, TAB_DECORATION)
+        let ex: content.ItemExtras = content.item_extras_empty()
+        ex.fuel_burn_ticks = w.fuel
+        if plant { ex.compost_chance_bps = 3000 }
+        let _ = b.set_item_extras(NS, w.id, ex)
+    }
+    b.add_item_in_tab(NS, "sticky_resin", item_def(64, 0, false), NS, TAB_ITEMS)
+    let resin: content.ItemExtras = content.item_extras_empty()
+    resin.fuel_burn_ticks = 200
+    let _ = b.set_item_extras(NS, "sticky_resin", resin)
+}
+
+priv const SHEARED: str = "{\"type\":\"minecraft:any_of\",\"terms\":[\"minecraft:tool/can_shear\",\"minecraft:tool/can_silk_touch\"]}"
+priv const LASTS: str = "{\"type\":\"minecraft:survives_explosion\"}"
+
+priv fn when(id: str, facts: str) -> str {
+    "{\"type\":\"minecraft:match_block\",\"blocks\":\"$id\",\"state\":{$facts}}"
+}
+
+priv fn by_luck(chances: str) -> str {
+    "{\"type\":\"minecraft:table_bonus\",\"chances\":[$chances],\"enchantment\":\"minecraft:fortune\"}"
+}
+
+priv fn all_of(terms: str) -> str {
+    "{\"type\":\"minecraft:all_of\",\"terms\":[$terms]}"
+}
+
+priv fn Wood.drops(w: Wood, id: str) -> str {
+    let itself: str = "{\"rolls\":1,\"condition\":$LASTS,\"entries\":[${drop(id, "")}]}"
+    loot(match w.kind {
+        "log" => "$itself,{\"rolls\":1,\"condition\":${all_of("$LASTS,${when(id, "\"natural\":\"true\"")},{\"type\":\"minecraft:random_chance\",\"chance\":0.85}")},\"entries\":[${drop("$NS:sticky_resin", "")}]}",
+        "door" => "{\"rolls\":1,\"condition\":$LASTS,\"entries\":[${drop(id, ",\"condition\":${when(id, "\"half\":\"lower\"")}")}]}",
+        "slab" => "{\"rolls\":1,\"entries\":[${drop(id, ",\"modifier\":[{\"type\":\"minecraft:set_count\",\"count\":2,\"condition\":${when(id, "\"type\":\"double\"")}},{\"type\":\"minecraft:explosion_decay\"}]")}]}",
+        "leaves" => "{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"condition\":$SHEARED")},${drop(RUBBER_SAPLING, ",\"condition\":${all_of("$LASTS,${by_luck("0.05,0.0625,0.083333336,0.1")}")}")}]}]},{\"rolls\":1,\"condition\":{\"type\":\"minecraft:inverted\",\"term\":$SHEARED},\"entries\":[${drop("minecraft:stick", ",\"condition\":${by_luck("0.02,0.022222223,0.025,0.033333335,0.1")},\"modifier\":[{\"type\":\"minecraft:set_count\",\"count\":{\"type\":\"minecraft:uniform\",\"min\":1,\"max\":2}},{\"type\":\"minecraft:explosion_decay\"}]")}]}",
+        _ => itself,
+    })
+}
+
+pub fn Writer.write_woods(mut w: Writer, mut clot: pack.ClotBuilder) {
+    for one in woods() {
+        let id: str = "$NS:${one.id}"
+        let colour: str = if one.kind == "leaves" { ",\"tints\":[{\"type\":\"minecraft:constant\",\"value\":$FOLIAGE}]" } else { "" }
+        clot.add_asset("assets/gtceu/items/${one.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$NS:${one.model}/${one.id}\"$colour}}")
+        clot.add_asset("data/gtceu/loot_table/blocks/${one.id}.json", one.drops(id))
+        w.lang.push("\"block.gtceu.${one.id}\":\"${one.title}\"")
+        for tag in one.tags {
+            put_tag(mut w.item_tags, tag, id)
+            if tag != "gtceu:rubber_logs" { put_tag(mut w.block_tags, tag, id) }
+        }
+        if one.kind != "sapling" { put_tag(mut w.block_tags, if one.kind == "leaves" { "minecraft:mineable/hoe" } else { "minecraft:mineable/axe" }, id) }
+    }
+    put_tag(mut w.block_tags, "minecraft:overworld_natural_logs", RUBBER_LOG)
+    clot.add_asset("assets/gtceu/models/item/sticky_resin.json", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/sticky_resin\"}}")
+    clot.add_asset("assets/gtceu/items/sticky_resin.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/sticky_resin\"}}")
+    w.lang.push("\"item.gtceu.sticky_resin\":\"Sticky Resin\"")
+}
+
+priv fn tree_places(chance: u32) -> str {
+    "{\"feature\":\"$RUBBER_TREE\",\"placement\":[{\"type\":\"minecraft:rarity_filter\",\"chance\":$chance},{\"type\":\"minecraft:in_square\"},{\"type\":\"minecraft:surface_water_depth_filter\",\"max_water_depth\":0},{\"type\":\"minecraft:heightmap\",\"heightmap\":\"OCEAN_FLOOR\"},{\"type\":\"minecraft:biome\"},{\"type\":\"minecraft:block_predicate_filter\",\"predicate\":{\"type\":\"minecraft:would_survive\",\"state\":\"$RUBBER_SAPLING\"}}]}"
+}
+
+pub fn write_trees(mut clot: pack.ClotBuilder) {
+    clot.add_asset("data/gtceu/worldgen/feature/rubber_tree.json", "{\"type\":\"minecraft:tree\",\"below_trunk_provider\":\"minecraft:soil_beneath_tree\",\"decorators\":[],\"ignore_vines\":true,\"foliage_placer\":{\"type\":\"minecraft:jungle_foliage_placer\",\"height\":1,\"radius\":1,\"offset\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":0,\"max_inclusive\":1}},\"foliage_provider\":{\"id\":\"$RUBBER_LEAVES\",\"properties\":{\"persistent\":\"false\",\"waterlogged\":\"false\"}},\"minimum_size\":{\"type\":\"minecraft:two_layers_feature_size\",\"limit\":1,\"lower_size\":0,\"upper_size\":2},\"trunk_placer\":{\"type\":\"minecraft:forking_trunk_placer\",\"base_height\":5,\"height_rand_a\":1,\"height_rand_b\":3},\"trunk_provider\":{\"id\":\"$RUBBER_LOG\",\"properties\":{\"axis\":\"y\",\"natural\":\"true\"}}}")
+    clot.add_asset("data/gtceu/worldgen/placed_feature/rubber_tree.json", tree_places(2))
+    clot.add_asset("data/gtceu/worldgen/placed_feature/rubber_tree_swamp.json", tree_places(4))
+    clot.add_asset("data/gtceu/marrow_worldgen/biome_modifiers.json", "{\"add_features\":[{\"biomes\":\"#minecraft:is_overworld\",\"step\":\"underground_ores\",\"features\":[\"gtceu:red_granite_blob\",\"gtceu:marble_blob\"]},{\"biomes\":[\"#minecraft:is_forest\",\"#minecraft:is_jungle\"],\"step\":\"vegetal_decoration\",\"features\":[\"gtceu:rubber_tree\"]},{\"biomes\":[\"minecraft:swamp\",\"minecraft:mangrove_swamp\"],\"step\":\"vegetal_decoration\",\"features\":[\"gtceu:rubber_tree_swamp\"]}]}")
+}

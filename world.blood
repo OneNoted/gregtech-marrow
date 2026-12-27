@@ -5,6 +5,8 @@ stone|minecraft:stone|stone netherrack
 granite|minecraft:granite|stone netherrack
 diorite|minecraft:diorite|stone netherrack
 andesite|minecraft:andesite|stone netherrack
+red_granite|gtceu:red_granite|stone netherrack
+marble|gtceu:marble|stone netherrack
 deepslate|minecraft:deepslate|deepslate netherrack
 tuff|minecraft:tuff|deepslate netherrack
 netherrack|minecraft:netherrack|netherrack
@@ -62,7 +64,7 @@ pub struct World {
     surveys: Vec<Survey>
 }
 
-priv fn block_of(id: str) -> u32 needs { marrow.Data } {
+pub fn block_of(id: str) -> u32 needs { marrow.Data } {
     match marrow.Data.find_def_id(content.TBL_BLOCK.to_u8(), content.id_hash_full(id)) {
         .Some(def) => marrow.mod_block_state(def),
         .None => 0,
@@ -86,7 +88,7 @@ pub fn World.open(ms: Materials, seed: u64) -> World needs { marrow.Data, marrow
         let pattern: str = forms.lookup(c[0]) ?? ""
         let ores: Vec<u32> = []
         for m in ms.all { ores.push(if m.ore is .Some(_) { block_of("$NS:${pattern.replace("%", m.name)}") } else { 0 }) }
-        grounds.push(Ground { state: marrow.WorldRead.block_state_id(c[1]) ?? 0, layers, ores: move ores })
+        grounds.push(Ground { state: state_of(c[1]), layers, ores: move ores })
     }
     let rocks: Vec<RockStates> = []
     for m in ms.all { rocks.push(if m.ore is .Some(_) { RockStates.of(block_of("$NS:${m.name}_indicator")) } else { RockStates {} }) }

@@ -33,7 +33,7 @@ blackstone|minecraft:block/blackstone|3.0|3.0|2|blackstone|pickaxe
 endstone|minecraft:block/end_stone|4.5|9.0|2|endstone|pickaxe
 """
 
-priv fn real(s: str) -> f32 {
+pub fn real(s: str) -> f32 {
     std.num.parse_f32(s) ?? 0.0
 }
 
@@ -90,11 +90,11 @@ priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.Bloc
         state_bits: if rock { content.STATE_FACING_6 } else { 0 }
         model_id: 0
         loot_table_id: 0
-        map_color: m.rgb << 8 | 0xff
+        map_color: 0xff000000 | m.rgb
     }
 }
 
-priv fn item_def(stack: u16, durability: u32, is_block: bool) -> content.ItemDef {
+pub fn item_def(stack: u16, durability: u32, is_block: bool) -> content.ItemDef {
     content.ItemDef {
         id_hash: 0
         name_off: 0
@@ -201,6 +201,10 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     tab(mut b, TAB_ORES, "GregTech Ores", "cassiterite_ore")
     tab(mut b, TAB_PIPES, "GregTech Wires and Pipes", "tin_single_cable")
     tab(mut b, TAB_TOOLS, "GregTech Tools", "iron_wrench")
+    tab(mut b, TAB_DECORATION, "GregTech Decoration", "marble_bricks")
+    tab(mut b, TAB_ITEMS, "GregTech Items", "sticky_resin")
+    register_stones(mut b)
+    register_woods(mut b)
     for name in SOUNDS {
         b.add_sound(NS, name, "gtceu.subtitle.$name", content.SoundDef { id_hash: 0, name_off: 0, name_len: 0, subtitle_off: 0, subtitle_len: 0, volume: 1.0, pitch: 1.0, range: 16.0, flags: 0 })
     }
@@ -226,8 +230,8 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
                 let .Some(stuff) = m.tool else { fail BadMaterial { line: path, why: "is a tool of a material without tool facts" } }
                 b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
                 b.set_item_extras(NS, path, tool_extras(t, m.name))
-                if t.can(.Path) || t.can(.Till) {
-                    b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: if t.can(.Path) { "minecraft:shovel" } else { "minecraft:hoe" }, ..content.item_ext2_empty() })
+                if t.can(.Path) || t.can(.Till) || t.can(.Fell) {
+                    b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else { "minecraft:axe" }, ..content.item_ext2_empty() })
                 }
             } else if form.kind is .Armor {
                 let .Some(a) = m.armor else { fail BadMaterial { line: path, why: "is armour of a material without armour facts" } }

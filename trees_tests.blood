@@ -1,0 +1,60 @@
+namespace gregtech
+
+priv fn grove(filled: [(i32, i32, i32, Tissue)]) -> Vec<Tissue> {
+    let side: i32 = 2 * LEAF_REACH + 1
+    let out: Vec<Tissue> = Vec.filled((side * side * side).to_u64(), .Other)
+    for (x, y, z, what) in filled { out[(((y + LEAF_REACH) * side + z + LEAF_REACH) * side + x + LEAF_REACH).to_u64()] = what }
+    move out
+}
+
+test "a leaf stays while a log is at most six steps of leaves away" {
+    assert hangs_on(grove([(0, 1, 0, .Log)]))
+    assert !hangs_on(grove([]))
+    assert !hangs_on(grove([(1, 1, 0, .Log)]))
+    let chain: Vec<(i32, i32, i32, Tissue)> = []
+    for x in 1..6i32 { chain.push((x, 0, 0, .Leaf)) }
+    assert !hangs_on(grove(chain))
+    chain.push((6, 0, 0, .Log))
+    assert hangs_on(grove(chain))
+    chain[2] = (3, 0, 0, .Other)
+    assert !hangs_on(grove(chain))
+}
+
+test "seven steps are too far, also around a corner" {
+    let bent: Vec<(i32, i32, i32, Tissue)> = []
+    for x in 1..5i32 { bent.push((x, 0, 0, .Leaf)) }
+    bent.push((4, 1, 0, .Leaf))
+    bent.push((4, 2, 0, .Log))
+    assert hangs_on(grove(bent))
+    bent[5] = (4, 2, 0, .Leaf)
+    bent.push((4, 3, 0, .Log))
+    assert !hangs_on(grove(bent))
+}
+
+test "every stone and wood block has its own name and a place in the lists" {
+    let ids: Set<str> = Set.new()
+    for s in stone_blocks() {
+        assert !s.title.contains("%") && !s.id.contains("%") && s.colour != 0
+        ids.insert(s.id.clone())
+    }
+    assert ids.len() == 56
+    for w in woods() { ids.insert(w.id.clone()) }
+    assert ids.len() == 56 + 15
+}
+
+test "all dice sides come up" {
+    let d: Dice = Dice { seed: 7 }
+    let seen: [u32; 7] = [0; 7]
+    for _ in 0u64..7000 { seen[d.roll(7)] += 1 }
+    for n in seen { assert n > 800 && n < 1200 }
+}
+
+test "nobody knows whether a leaf hangs on a log in land that is not loaded" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = marrow.WorldWrite.chunk_force(0, 0, 0, true)
+        assert held_by_a_log(0, Cell { x: 8, y: 80, z: 8 }) == .Some(false)
+        assert held_by_a_log(0, Cell { x: 2, y: 80, z: 8 }) is .None
+    }
+}

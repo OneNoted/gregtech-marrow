@@ -1,0 +1,128 @@
+namespace gregtech
+
+pub const LEAF_REACH: i32 = 6
+priv const BOX: i32 = 2 * LEAF_REACH + 1
+priv const FALL_ODDS: u64 = 1365
+priv const GROWTH_LIGHT: u8 = 9
+priv const GROWTH_ODDS: u64 = 7
+priv const BONEMEAL_WORKS: u64 = 45
+priv const QUIETLY: u32 = 18
+
+@derive(Copy, Eq)
+pub enum Tissue { Other, Leaf, Log }
+
+pub struct Dice { pub seed: u64 }
+
+pub fn Dice.roll(mut d: Dice, sides: u64) -> u64 {
+    d.seed = std.u64.wrapping_add(d.seed, 0x9e3779b97f4a7c15)
+    mix(d.seed) % sides
+}
+
+pub fn hangs_on(cells: [Tissue]) -> bool {
+    let middle: i32 = LEAF_REACH * (BOX * BOX + BOX + 1)
+    let steps: [i32; 6] = [1, -1, BOX, -BOX, BOX * BOX, -BOX * BOX]
+    let seen: Vec<bool> = Vec.filled(cells.len(), false)
+    seen[middle.to_u64()] = true
+    let edge: Vec<i32> = [middle]
+    for far in 1..(LEAF_REACH + 1) {
+        let next: Vec<i32> = []
+        for at in edge {
+            for step in steps {
+                let to: u64 = (at + step).to_u64()
+                if seen[to] { continue }
+                seen[to] = true
+                if cells[to] == .Log { return true }
+                if cells[to] == .Leaf && far < LEAF_REACH { next.push(at + step) }
+            }
+        }
+        edge = move next
+    }
+    false
+}
+
+priv fn tissue(state: u32) -> Tissue needs { marrow.Data, marrow.WorldRead } {
+    if state == 0 { return .Other }
+    let id: u64 = id_of(block_name(state))
+    if is_log(id) { .Log } else if in_tag("minecraft:leaves", id) { .Leaf } else { .Other }
+}
+
+pub fn held_by_a_log(dim: i32, c: Cell) -> Option<bool> needs { marrow.Data, marrow.WorldRead } {
+    let side: u32 = BOX.to_u32()
+    let states: Vec<u32> = Vec.filled((BOX * BOX * BOX).to_u64(), 0)
+    if marrow.WorldRead.get_blocks(dim, c.x - LEAF_REACH, c.y - LEAF_REACH, c.z - LEAF_REACH, side, side, side, mut states.view_of_mut()) == 0 { return .None }
+    let kinds: Map<u32, Tissue> = Map.new()
+    let cells: Vec<Tissue> = Vec.with_capacity(states.len())
+    for s in states {
+        if s == marrow.BLOCK_UNLOADED { return .None }
+        let kind: Tissue = kinds.lookup(s) ?? tissue(s)
+        kinds.insert(s, kind)
+        cells.push(kind)
+    }
+    .Some(hangs_on(cells))
+}
+
+pub fn Mod.drop_leaves(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let i: u64 = 0
+    while i < m.leaves.len() {
+        if m.dice.roll(FALL_ODDS) != 0 {
+            i += 1
+            continue
+        }
+        let (dim, c): (i32, Cell) = m.leaves.swap_remove(i) catch { _ => return }
+        let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
+        let unsure: bool = state == marrow.BLOCK_UNLOADED
+        if !unsure && block_name(state) == RUBBER_LEAVES && prop_of(state, "persistent") == "false" {
+            match held_by_a_log(dim, c) {
+                .Some(held) => if !held { fall(dim, c, state) },
+                .None => unsure = true,
+            }
+        }
+        if unsure {
+            m.leaves.push((dim, c))
+            return
+        }
+    }
+}
+
+priv fn fall(dim: i32, c: Cell, state: u32) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.drop_block_loot(dim, c.x, c.y, c.z, state, 0, marrow.TOOL_SLOT_NONE, 0, 0, 0)
+    marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, 0)
+}
+
+pub fn Mod.watch_leaf(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead } {
+    if ev.kind != marrow.BEV_NEIGHBOR_CHANGED || prop_of(ev.state, "persistent") != "false" { return }
+    let at: (i32, Cell) = (ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z })
+    if !m.leaves.contains(at) { m.leaves.push(at) }
+}
+
+pub fn Mod.on_sapling(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.kind == marrow.BEV_RANDOM_TICK {
+        let (block, sky): (u8, u8) = marrow.WorldRead.light_at(ev.dim, ev.x, ev.y + 1, ev.z)
+        if std.num.max(block, sky) >= GROWTH_LIGHT && m.dice.roll(GROWTH_ODDS) == 0 { grow(ev) }
+    }
+    if ev.kind == marrow.BEV_BONEMEAL_APPLY && m.dice.roll(100) < BONEMEAL_WORKS { grow(ev) }
+}
+
+priv fn grow(ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if prop_of(ev.state, "stage") == "0" {
+        if marrow.WorldRead.block_state_with(ev.state, "stage", "1") is .Some(next) { let _ = marrow.WorldWrite.set_block_flags(ev.dim, ev.x, ev.y, ev.z, next, QUIETLY) }
+        return
+    }
+    let _ = marrow.WorldWrite.set_block_flags(ev.dim, ev.x, ev.y, ev.z, 0, QUIETLY)
+    if !marrow.WorldWrite.place_feature(ev.dim, ev.x, ev.y, ev.z, id_of(RUBBER_TREE)) { let _ = marrow.WorldWrite.set_block_flags(ev.dim, ev.x, ev.y, ev.z, ev.state, QUIETLY) }
+}
+
+pub fn User.strip(u: User, c: Cell) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(c)
+    let bare: str = match block_name(state) {
+        "gtceu:rubber_log" => "$NS:stripped_rubber_log",
+        "gtceu:rubber_wood" => "$NS:stripped_rubber_wood",
+        _ => return false,
+    }
+    if !marrow.stack_has_tag(marrow.WorldRead.player_slot_get(u.player, u.slot), "minecraft:axes") || !u.may(c) { return false }
+    let .Some(to) = marrow.WorldRead.block_state_id("$bare[axis=${prop_of(state, "axis")}]") else { return false }
+    u.put(c, to)
+    u.sound("minecraft:item.axe.strip", c)
+    if !u.creative { let _ = u.wear(1) }
+    true
+}

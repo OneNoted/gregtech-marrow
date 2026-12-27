@@ -1,0 +1,104 @@
+namespace gregtech
+
+pub const BLOB_FEATURE: str = "gtceu:stone_blob"
+pub const BLOB_STONES: [str; 2] = ["red_granite", "marble"]
+pub const BLOB_FILLS: str = "minecraft:stone minecraft:granite minecraft:diorite minecraft:andesite gtceu:red_granite gtceu:marble"
+pub const SMALLEST_BLOB: u64 = 20
+pub const LARGEST_BLOB: u64 = 30
+
+@derive(Copy)
+pub struct Blob {
+    pub x: i32
+    pub y: i32
+    pub z: i32
+    pub size: i32
+}
+
+pub fn Blob.around(x: i32, y: i32, z: i32, seed: u64) -> Blob {
+    let size: i32 = (SMALLEST_BLOB + mix(seed) % (LARGEST_BLOB - SMALLEST_BLOB + 1)).to_i32()
+    let half: i32 = (size + 1) / 2
+    Blob { x: x - half, y: y - half, z: z - half, size }
+}
+
+pub fn mix(seed: u64) -> u64 {
+    let z: u64 = std.u64.wrapping_mul(seed ^ seed >> 30, 0xbf58476d1ce4e5b9)
+    z = std.u64.wrapping_mul(z ^ z >> 27, 0x94d049bb133111eb)
+    z ^ z >> 31
+}
+
+priv fn Blob.off(b: Blob, step: i32) -> f64 {
+    let d: f64 = step.to_f64() * 2.0 / (b.size + 1).to_f64() - 1.0
+    d * d
+}
+
+pub fn Blob.has(b: Blob, dx: i32, dy: i32, dz: i32) -> bool {
+    dx >= 0 && dy >= 0 && dz >= 0 && dx <= b.size && dy <= b.size && dz <= b.size && b.off(dx) + b.off(dy) + b.off(dz) <= 1.0
+}
+
+@derive(Copy, Eq)
+priv enum Seen { Unread, Other, Air, Stone }
+
+priv struct Pit {
+    blob: Blob
+    dim: i32
+    parts: Vec<Seen>
+    known: Map<u32, Seen>
+}
+
+priv fn Pit.part(mut p: Pit, dx: i32, dy: i32, dz: i32) -> Seen needs { marrow.WorldRead } {
+    let side: i32 = p.blob.size + 3
+    let at: u64 = (((dy + 1) * side + dz + 1) * side + dx + 1).to_u64()
+    if p.parts[at] != .Unread { return p.parts[at] }
+    let state: u32 = marrow.WorldRead.get_block(p.dim, p.blob.x + dx, p.blob.y + dy, p.blob.z + dz)
+    let part: Seen = p.known.lookup(state) ?? .Unread
+    if part == .Unread {
+        part = if state == 0 || facts_of(state).flags & marrow.BLOCK_AIR != 0 { .Air } else { .Other }
+        p.known.insert(state, part)
+    }
+    p.parts[at] = part
+    part
+}
+
+pub fn Blob.fill(b: Blob, dim: i32, stone: u32, fills: [u32], low: i32, top: i32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let side: u64 = (b.size + 3).to_u64()
+    let pit: Pit = Pit { blob: b, dim, parts: Vec.filled(side * side * side, .Unread), known: Map.new() }
+    for state in fills { pit.known.insert(state, .Stone) }
+    let coords: Vec<i32> = []
+    let states: Vec<u32> = []
+    for dx in 0..(b.size + 1) {
+        for dy in 0..(b.size + 1) {
+            if b.y + dy < low || b.y + dy > top { continue }
+            for dz in 0..(b.size + 1) {
+                if !b.has(dx, dy, dz) || pit.part(dx, dy, dz) != .Stone { continue }
+                if pit.part(dx - 1, dy, dz) == .Air || pit.part(dx + 1, dy, dz) == .Air || pit.part(dx, dy - 1, dz) == .Air || pit.part(dx, dy + 1, dz) == .Air || pit.part(dx, dy, dz - 1) == .Air || pit.part(dx, dy, dz + 1) == .Air { continue }
+                coords.push(b.x + dx)
+                coords.push(b.y + dy)
+                coords.push(b.z + dz)
+                states.push(stone)
+            }
+        }
+    }
+    if states.is_empty() { 0 } else { marrow.WorldWrite.set_blocks(dim, coords, states) }
+}
+
+pub fn state_of(id: str) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.block_state_id(id) ?? 0
+}
+
+pub fn place_blob(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let stone: u32 = state_of(marrow.feature_place_params(ev))
+    if stone == 0 { return }
+    let fills: Vec<u32> = []
+    for id in BLOB_FILLS.split(" ") {
+        let state: u32 = state_of(id)
+        if state != 0 { fills.push(state) }
+    }
+    let _ = Blob.around(ev.origin_x, ev.origin_y, ev.origin_z, ev.seed).fill(ev.dim, stone, fills, ev.min_y, ev.max_y)
+}
+
+pub fn write_blobs(mut clot: pack.ClotBuilder) {
+    for stone in BLOB_STONES {
+        clot.add_asset("data/gtceu/worldgen/feature/${stone}_blob.json", "{\"type\":\"marrow:feature\",\"id\":\"$BLOB_FEATURE\",\"params\":\"$NS:$stone\"}")
+        clot.add_asset("data/gtceu/worldgen/placed_feature/${stone}_blob.json", "{\"feature\":\"$NS:${stone}_blob\",\"placement\":[{\"type\":\"minecraft:rarity_filter\",\"chance\":10},{\"type\":\"minecraft:in_square\"},{\"type\":\"minecraft:biome\"},{\"type\":\"minecraft:height_range\",\"height\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":{\"absolute\":-8},\"max_inclusive\":{\"below_top\":0}}},{\"type\":\"minecraft:surface_relative_threshold_filter\",\"heightmap\":\"OCEAN_FLOOR_WG\",\"max_inclusive\":-1}]}")
+    }
+}

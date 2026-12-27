@@ -50,9 +50,17 @@ pub fn held_by_a_log(dim: i32, c: Cell) -> Option<bool> needs { marrow.Data, mar
     let side: u32 = BOX.to_u32()
     let states: Vec<u32> = Vec.filled((BOX * BOX * BOX).to_u64(), 0)
     if marrow.WorldRead.get_blocks(dim, c.x - LEAF_REACH, c.y - LEAF_REACH, c.z - LEAF_REACH, side, side, side, mut states.view_of_mut()) == 0 { return .None }
+    let (low, top): (i32, i32) = height_of(dim)
+    let layer: u64 = (BOX * BOX).to_u64()
     let kinds: Map<u32, Tissue> = Map.new()
     let cells: Vec<Tissue> = Vec.with_capacity(states.len())
-    for s in states {
+    for i in 0..states.len() {
+        let y: i32 = c.y - LEAF_REACH + (i / layer).to_i32()
+        if y < low || y >= top {
+            cells.push(.Other)
+            continue
+        }
+        let s: u32 = states[i]
         if s == marrow.BLOCK_UNLOADED { return .None }
         let kind: Tissue = kinds.lookup(s) ?? tissue(s)
         kinds.insert(s, kind)
@@ -61,44 +69,77 @@ pub fn held_by_a_log(dim: i32, c: Cell) -> Option<bool> needs { marrow.Data, mar
     .Some(hangs_on(cells))
 }
 
+pub const MOST_LEAVES: u64 = 16_384
+
+@derive(Default)
+pub struct Canopy {
+    all: Vec<(i32, Cell)>
+    known: Set<(i32, Cell)>
+}
+
+pub fn Canopy.len(k: Canopy) -> u64 {
+    k.all.len()
+}
+
+pub fn Canopy.add(mut k: Canopy, dim: i32, c: Cell) {
+    if k.known.contains((dim, c)) { return }
+    if k.all.len() >= MOST_LEAVES { k.remove(0) }
+    k.known.insert((dim, c))
+    k.all.push((dim, c))
+}
+
+pub fn Canopy.remove(mut k: Canopy, i: u64) {
+    let gone: (i32, Cell) = k.all.swap_remove(i) catch { _ => return }
+    let _ = k.known.remove(gone)
+}
+
 pub fn Mod.drop_leaves(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let i: u64 = 0
     while i < m.leaves.len() {
-        if m.dice.roll(FALL_ODDS) != 0 {
+        let (dim, c): (i32, Cell) = m.leaves.all[i]
+        if m.dice.roll(FALL_ODDS) != 0 || !marrow.WorldRead.is_loaded(dim, c.x >> 4, c.z >> 4) {
             i += 1
             continue
         }
-        let (dim, c): (i32, Cell) = m.leaves.swap_remove(i) catch { _ => return }
         let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
-        let unsure: bool = state == marrow.BLOCK_UNLOADED
-        if !unsure && block_name(state) == RUBBER_LEAVES && prop_of(state, "persistent") == "false" {
-            match held_by_a_log(dim, c) {
-                .Some(held) => if !held { fall(dim, c, state) },
-                .None => unsure = true,
+        if block_name(state) == RUBBER_LEAVES && prop_of(state, "persistent") == "false" {
+            let .Some(held) = held_by_a_log(dim, c) else {
+                i += 1
+                continue
             }
+            if !held { fall(dim, c, state) }
         }
-        if unsure {
-            m.leaves.push((dim, c))
-            return
-        }
+        m.leaves.remove(i)
     }
 }
 
-priv fn fall(dim: i32, c: Cell, state: u32) needs { marrow.WorldWrite } {
+priv fn fall(dim: i32, c: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let _ = marrow.WorldWrite.drop_block_loot(dim, c.x, c.y, c.z, state, 0, marrow.TOOL_SLOT_NONE, 0, 0, 0)
-    marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, 0)
+    marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, if facts_of(state).flags & marrow.BLOCK_FLUID_WATER != 0 { state_of("minecraft:water") } else { 0 })
 }
 
 pub fn Mod.watch_leaf(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead } {
-    if ev.kind != marrow.BEV_NEIGHBOR_CHANGED || prop_of(ev.state, "persistent") != "false" { return }
-    let at: (i32, Cell) = (ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z })
-    if !m.leaves.contains(at) { m.leaves.push(at) }
+    if ev.kind == marrow.BEV_NEIGHBOR_CHANGED && prop_of(ev.state, "persistent") == "false" { m.leaves.add(ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z }) }
+}
+
+pub fn sky_loss(day_time: i64, rain: f32, thunder: f32) -> u8 {
+    let day: f64 = std.f64.rem_euclid((day_time - 6000).to_f64(), 24_000.0) / 24_000.0
+    let sun: f64 = (day * 2.0 + 0.5 - std.f64.cos(day * std.f64.PI) / 2.0) / 3.0
+    let bright: f64 = 0.5 + 2.0 * std.num.clamp(std.f64.cos(sun * 2.0 * std.f64.PI), -0.25, 0.25)
+    let clear: f64 = (1.0 - rain.to_f64() * 5.0 / 16.0) * (1.0 - thunder.to_f64() * 5.0 / 16.0)
+    ((1.0 - bright * clear) * 11.0).to_u8()
+}
+
+priv fn light_over(dim: i32, x: i32, y: i32, z: i32) -> u8 needs { marrow.WorldRead } {
+    let (block, sky): (u8, u8) = marrow.WorldRead.light_at(dim, x, y + 1, z)
+    let info: marrow.WorldInfo = marrow.WorldRead.world_info(dim) ?? marrow.world_info_empty()
+    let loss: u8 = if dim == 0 { sky_loss(info.day_time, info.rain, info.thunder) } else { 0 }
+    std.num.max(block, sky - std.num.min(sky, loss))
 }
 
 pub fn Mod.on_sapling(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
     if ev.kind == marrow.BEV_RANDOM_TICK {
-        let (block, sky): (u8, u8) = marrow.WorldRead.light_at(ev.dim, ev.x, ev.y + 1, ev.z)
-        if std.num.max(block, sky) >= GROWTH_LIGHT && m.dice.roll(GROWTH_ODDS) == 0 { grow(ev) }
+        if light_over(ev.dim, ev.x, ev.y, ev.z) >= GROWTH_LIGHT && m.dice.roll(GROWTH_ODDS) == 0 { grow(ev) }
     }
     if ev.kind == marrow.BEV_BONEMEAL_APPLY && m.dice.roll(100) < BONEMEAL_WORKS { grow(ev) }
 }

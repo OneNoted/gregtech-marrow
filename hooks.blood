@@ -16,7 +16,7 @@ pub struct Mod {
     pub worlds: Vec<World> = []
     pub fellings: Vec<Felling> = []
     pub loose: Vec<(i32, Cell)> = []
-    pub leaves: Vec<(i32, Cell)> = []
+    pub leaves: Canopy = Canopy { all: [], known: Set.new() }
     pub dice: Dice = Dice { seed: 0 }
 }
 
@@ -97,8 +97,7 @@ pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.WorldRead, m
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
-    if !sneaks && user_of(ev).strip(Cell { x: ev.x, y: ev.y, z: ev.z }) { return marrow.Core.cancel_event() }
+    if user_of(ev).strip(Cell { x: ev.x, y: ev.y, z: ev.z }) { return marrow.Core.cancel_event() }
     if all[0].rocks.contains(ev.block_hash) && user_of(ev).may(Cell { x: ev.x, y: ev.y, z: ev.z }) {
         crumble(ev.dim, ev.x, ev.y, ev.z)
         marrow.Core.cancel_event()
@@ -168,6 +167,7 @@ pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, 
         if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
         return t.can(.Turn) && !sneaks && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
     }
+    if t.can(.Fell) && u.strip(c) { return true }
     if t.can(.Prospect) {
         u.prospect(c, face, held.depth)
         return true
@@ -220,7 +220,7 @@ pub fn on_world_load() needs { marrow.Core } {
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
     all[0].loose.clear()
-    all[0].leaves.clear()
+    all[0].leaves = Canopy { all: [], known: Set.new() }
     all[0].dice.seed = marrow.Core.rng_seed()
     all[0].fellings.clear()
 }
@@ -231,7 +231,7 @@ pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
     if !all[0].loose.is_empty() { all[0].drop_loose_rocks() }
     if !all[0].fellings.is_empty() { all[0].fell_on() }
-    if !all[0].leaves.is_empty() { all[0].drop_leaves() }
+    if all[0].leaves.len() > 0 { all[0].drop_leaves() }
 }
 
 priv fn Mod.drop_loose_rocks(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {

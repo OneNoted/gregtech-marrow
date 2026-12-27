@@ -78,7 +78,13 @@ pub fn Blob.fill(b: Blob, dim: i32, stone: u32, fills: [u32], low: i32, top: i32
             }
         }
     }
-    if states.is_empty() { 0 } else { marrow.WorldWrite.set_blocks(dim, coords, states) }
+    let (done, tried): (u32, u64) = (0, 0)
+    while tried < states.len() {
+        let taken: u32 = marrow.WorldWrite.set_blocks(dim, coords.view_of()[(tried * 3)..], states.view_of()[tried..])
+        done += taken
+        tried += taken.to_u64() + 1
+    }
+    done
 }
 
 pub fn state_of(id: str) -> u32 needs { marrow.WorldRead } {
@@ -91,7 +97,7 @@ pub fn place_blob(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, marrow
     let fills: Vec<u32> = []
     for id in BLOB_FILLS.split(" ") {
         let state: u32 = state_of(id)
-        if state != 0 { fills.push(state) }
+        if state != 0 && state != stone { fills.push(state) }
     }
     let _ = Blob.around(ev.origin_x, ev.origin_y, ev.origin_z, ev.seed).fill(ev.dim, stone, fills, ev.min_y, ev.max_y)
 }

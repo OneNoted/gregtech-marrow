@@ -47,5 +47,8 @@ test "only rock that touches no air becomes red granite" {
         assert marrow.WorldRead.get_block(0, 18, 14, 14) == dirt
         assert marrow.WorldRead.get_block(0, 4, 4, 4) == rock
         assert b.fill(0, red, [rock], 0, 100) == 0
+        marrow.WorldWrite.fill_box(0, 0, 0, 0, 31, 31, 31, rock)
+        marrow.WorldWrite.set_block(0, 12, 14, 14, red)
+        assert b.fill(0, red, [rock, red], 0, 100) > 4500
     }
 }

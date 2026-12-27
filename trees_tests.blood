@@ -56,5 +56,28 @@ test "nobody knows whether a leaf hangs on a log in land that is not loaded" {
         let _ = marrow.WorldWrite.chunk_force(0, 0, 0, true)
         assert held_by_a_log(0, Cell { x: 8, y: 80, z: 8 }) == .Some(false)
         assert held_by_a_log(0, Cell { x: 2, y: 80, z: 8 }) is .None
+        assert held_by_a_log(0, Cell { x: 8, y: 318, z: 8 }) == .Some(false)
+        assert held_by_a_log(0, Cell { x: 8, y: -64, z: 8 }) == .Some(false)
     }
+}
+
+test "the canopy knows each leaf once and stays small" {
+    let k: Canopy = Canopy { all: [], known: Set.new() }
+    for x in 0..20_000i32 {
+        k.add(0, Cell { x, y: 70, z: 0 })
+        k.add(0, Cell { x, y: 70, z: 0 })
+    }
+    assert k.len() == MOST_LEAVES
+    k.remove(0)
+    assert k.len() == MOST_LEAVES - 1
+    k.add(0, Cell { x: 30_000, y: 70, z: 0 })
+    assert k.len() == MOST_LEAVES
+}
+
+test "the sky is bright at noon, dark at midnight and dim in a storm" {
+    assert sky_loss(6000, 0.0, 0.0) == 0
+    assert sky_loss(18_000, 0.0, 0.0) == 11
+    assert sky_loss(30_000, 0.0, 0.0) == 0
+    assert sky_loss(6000, 1.0, 0.0) == 3
+    assert sky_loss(6000, 1.0, 1.0) == 5
 }

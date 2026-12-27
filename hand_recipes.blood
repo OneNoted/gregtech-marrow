@@ -1,6 +1,7 @@
 namespace gregtech
 
 pub const HAND_RECIPES: str = """
+shaped/soft_mallet_wood|shaped||II./IIS/II.|I=#minecraft:planks S=minecraft:stick|gtceu:wood_mallet
 shaped/sticky_resin_torch|shaped||X/Y|X=gtceu:sticky_resin Y=minecraft:stick|minecraft:torch*3
 smelting/sticky_resin_from_slime|smelting 300||X|X=minecraft:slime_ball|gtceu:sticky_resin
 shaped/rubber_wood|shaped||LL/LL|L=gtceu:rubber_log|gtceu:rubber_wood*3

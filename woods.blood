@@ -65,8 +65,7 @@ priv fn Wood.base(w: Wood) -> content.BlockBase {
 
 priv fn Wood.flags(w: Wood) -> u32 {
     content.BLK_TICKLESS | (match w.kind {
-        "log" => content.BLK_OPAQUE | content.BLK_AXIS_FROM_LOOK,
-        "pillar" | "planks" => content.BLK_OPAQUE,
+        "log" | "pillar" | "planks" => content.BLK_OPAQUE,
         "slab" | "stairs" | "fence" | "trapdoor" => content.BLK_WATERLOGGABLE,
         "button" | "plate" => content.BLK_NO_COLLISION,
         "sapling" => content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,

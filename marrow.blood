@@ -10,6 +10,6 @@ Mod {
     namespaces: ["gtceu"]
     include_c_tags: true
     caps: [.WorldRead, .WorldWrite, .Gen]
-    hooks: [.Init, .ServerTick, .ChunkDecorate, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify]
+    hooks: [.Init, .ServerTick, .ChunkDecorate, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad]
     deps: []
 }

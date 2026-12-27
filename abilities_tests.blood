@@ -22,3 +22,24 @@ test "a magnetic tool pulls whole loot to its player and leaves other loot alone
     }
     marrow.sim_close(move sim)
 }
+
+test "a wrench leaves joined and unbreakable blocks alone" {
+    let sim = marrow.sim_new()
+    let cube: [f32; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    let all: [(str, f32, bool); 9] = [
+        ("chest[facing=north,type=single]", 2.5, true),
+        ("chest[facing=north,type=left]", 2.5, false),
+        ("piston[extended=false,facing=up]", 1.5, true),
+        ("piston[extended=true,facing=up]", 1.5, false),
+        ("piston_head[facing=up,short=false,type=normal]", 1.5, false),
+        ("oak_stairs[facing=north,half=bottom]", 2.0, true),
+        ("oak_door[facing=north,half=lower]", 3.0, false),
+        ("red_bed[facing=north,part=head]", 0.2, false),
+        ("end_portal_frame[eye=false,facing=north]", -1.0, false),
+    ]
+    for i in 0..all.len() { marrow.sim_register_block_state(sim, 100 + i.to_u32(), "minecraft:${all[i].0}", false, marrow.BLOCK_KNOWN, all[i].1, cube) }
+    provide { marrow.SimHost(sim) } {
+        for i in 0..all.len() { assert turns(100 + i.to_u32()) == all[i].2 }
+    }
+    marrow.sim_close(move sim)
+}

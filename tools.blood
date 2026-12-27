@@ -7,7 +7,7 @@ shovel|tool|b|1500|-3000|4000|1000|1|1|minecraft:mineable/shovel|handle_shovel s
 axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay|fell|
 hoe|tool|||-1000|4000|1000|1|1|minecraft:mineable/hoe|handle hoe hoe_overlay||
 mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_hammer_handle mining_hammer_head mining_hammer_overlay|area:1:1:0 torch|
-spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay|area:1:1:0 path|
+spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay|area:1:1:0 path douse|
 scythe|tool|ab|5000|-3000|4000|1000|3|1|minecraft:mineable/hoe|handle_scythe scythe|area:2:2:2 till reap|
 saw|tool|c|-1000|-2600|4000|1000|1|2||handle_saw saw saw_overlay|ice|gtceu:saw
 hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay|crush prospect|
@@ -28,6 +28,7 @@ pub enum Act {
     Torch
     Fell
     Path
+    Douse
     Till
     Reap
     Ice
@@ -65,6 +66,7 @@ priv fn read_act(word: str) -> Act fails { BadMaterial } {
         "torch" => .Torch,
         "fell" => .Fell,
         "path" => .Path,
+        "douse" => .Douse,
         "till" => .Till,
         "reap" => .Reap,
         "ice" => .Ice,

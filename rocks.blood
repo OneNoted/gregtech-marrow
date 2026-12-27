@@ -82,11 +82,15 @@ pub fn rock_states(model: str) -> str {
     std.text.join(out, ",")
 }
 
+pub fn prop_of(state: u32, key: str) -> str needs { marrow.WorldRead } {
+    let raw: [u8; 16] = [0; 16]
+    let size: i32 = marrow.WorldRead.block_state_prop(state, key, mut raw)
+    if size < 0 || size > 16 { return "" }
+    std.text.from_utf8_slice(raw[0..size.to_u64()]) catch { _ => "" }
+}
+
 priv fn facing_of(state: u32) -> Option<u64> needs { marrow.WorldRead } {
-    let raw: [u8; 8] = [0; 8]
-    let size: i32 = marrow.WorldRead.block_state_prop(state, "facing", mut raw)
-    if size < 0 || size > 8 { return .None }
-    let name: str = std.text.from_utf8_slice(raw[0..size.to_u64()]) catch { _ => "" }
+    let name: str = prop_of(state, "facing")
     for i in 0..FACES.len() {
         if FACES[i] == name { return .Some(i) }
     }

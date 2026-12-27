@@ -46,7 +46,7 @@ priv fn user_of(ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
     User {
         player: ev.player_id
         dim: ev.dim
-        slot: if ev.hand == marrow.HAND_MAIN { main_hand(ev.player_id) } else { OFF_HAND_SLOT }
+        slot: if ev.hand == marrow.HAND_MAIN { slot_with(ev.player_id, ev.item_hash) } else { OFF_HAND_SLOT }
         creative: ev.flags & marrow.EV_FLAG_CREATIVE != 0
     }
 }
@@ -155,6 +155,7 @@ pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, 
     let face: u64 = ev.face.to_u64()
     let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
+        if t.can(.Douse) { u.work_around(.Douse, t.reach, c, face) }
         if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
         return t.can(.Turn) && !sneaks && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
     }
@@ -205,6 +206,14 @@ pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
 }
 
+pub fn on_world_load() needs { marrow.Core } {
+    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
+    defer marrow.state_release<Anchor>(move lease)
+    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
+    all[0].loose.clear()
+    all[0].fellings.clear()
+}
+
 pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
@@ -226,11 +235,12 @@ priv fn Mod.fell_on(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
     while i < m.fellings.len() {
         let player: u32 = m.fellings[i].user.player
         m.fellings[i].user.slot = main_hand(player)
-        if marrow.WorldRead.player_vitals(player) is .Some(v) { m.fellings[i].user.creative = v.game_mode == marrow.GAME_MODE_CREATIVE }
+        let v: marrow.PlayerVitals = marrow.WorldRead.player_vitals(player) ?? marrow.player_vitals_empty()
+        m.fellings[i].user.creative = v.game_mode == marrow.GAME_MODE_CREATIVE
         let held: u64 = marrow.WorldRead.player_slot_get(player, m.fellings[i].user.slot).key.bits
         let axe: Option<u32> = .None
         if m.tools.lookup(held) is .Some(h) {
-            if m.kinds[h.kind].can(.Fell) { axe = .Some(m.kinds[h.kind].cost_per_block().to_u32()) }
+            if v.health > 0.0 && m.kinds[h.kind].can(.Fell) { axe = .Some(m.kinds[h.kind].cost_per_block().to_u32()) }
         }
         if m.fellings[i].go_on(axe) { i += 1 } else { let _ = m.fellings.swap_remove(i) catch { _ => return } }
     }

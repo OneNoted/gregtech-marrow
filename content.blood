@@ -55,7 +55,6 @@ priv fn stones() -> Map<str, Stone> fails { BadMaterial } {
     move out
 }
 
-/// Level 0 is wood, 4 is netherite. GregTech knows two more above it.
 pub fn Material.tool_level(m: Material) -> u8 {
     let .Some(d) = m.dust else { return 0 }
     if d.harvest_level == 0 { 0 } else { d.harvest_level - 1 }
@@ -87,8 +86,8 @@ priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.Bloc
         min_tool_tier: if rock { 0 } else { std.num.min(level, content.TOOL_TIER_MAX) }
         tool_kind_mask: if rock { 0 } else { mask }
         render_layer: content.RENDER_CUTOUT
-        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if rock || mask == content.TOOL_SHOVEL { 0 } else { content.BLK_REQUIRES_TOOL })
-        state_bits: 0
+        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if rock { ROCK_FLAGS } else { 0 }) | (if rock || mask == content.TOOL_SHOVEL { 0 } else { content.BLK_REQUIRES_TOOL })
+        state_bits: if rock { content.STATE_FACING_6 } else { 0 }
         model_id: 0
         loot_table_id: 0
         map_color: m.rgb << 8 | 0xff
@@ -147,7 +146,6 @@ pub fn Kind.is_block(k: Kind) -> bool {
     k is .Block | .Ore | .Rock | .Cable | .Pipe
 }
 
-/// The colours a placed block shows: index 0, index 1 and so on.
 pub fn block_colours(kind: Kind, m: Material) -> Vec<u32> {
     match kind {
         .Block | .Ore => [m.colour(0), m.colour(1)],
@@ -169,6 +167,7 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
         mining_speed: if t.weapon || !t.mines.is_empty() { thousandths(t.milli_speed(m).to_i32()) } else { 0.0 }
         harvest_tier: tier
         enchantability: m.enchantability
+        flags: if t.can(.Turn) || t.can(.Rails) { content.ITEM_USE_FIRST } else { 0 }
         ..item_def(1, t.durability(m), false)
     }
 }
@@ -202,6 +201,9 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     tab(mut b, TAB_ORES, "GregTech Ores", "cassiterite_ore")
     tab(mut b, TAB_PIPES, "GregTech Wires and Pipes", "tin_single_cable")
     tab(mut b, TAB_TOOLS, "GregTech Tools", "iron_wrench")
+    for name in SOUNDS {
+        b.add_sound(NS, name, "gtceu.subtitle.$name", content.SoundDef { id_hash: 0, name_off: 0, name_len: 0, subtitle_off: 0, subtitle_len: 0, volume: 1.0, pitch: 1.0, range: 16.0, flags: 0 })
+    }
     let ground: Map<str, Stone> = stones()?
     let tools: Map<str, ToolType> = read_tool_types()?
     let count: u64 = book.materials.all.len()
@@ -214,6 +216,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
             let block: bool = form.kind.is_block()
             if block {
                 b.add_block(NS, path, block_def(form.kind, m, ground.lookup(form.name)))
+                if form.kind is .Rock { shape_rock(mut b, path) }
                 let colours: Vec<u32> = block_colours(form.kind, m)
                 for n in 0..colours.len() {
                     b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n])
@@ -223,6 +226,9 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
                 let .Some(stuff) = m.tool else { fail BadMaterial { line: path, why: "is a tool of a material without tool facts" } }
                 b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
                 b.set_item_extras(NS, path, tool_extras(t, m.name))
+                if t.can(.Path) || t.can(.Till) {
+                    b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: if t.can(.Path) { "minecraft:shovel" } else { "minecraft:hoe" }, ..content.item_ext2_empty() })
+                }
             } else if form.kind is .Armor {
                 let .Some(a) = m.armor else { fail BadMaterial { line: path, why: "is armour of a material without armour facts" } }
                 b.add_item_in_tab(NS, path, armor_def(form.name, a), NS, TAB_TOOLS)

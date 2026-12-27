@@ -1,0 +1,329 @@
+namespace gregtech
+
+pub const HARDER_BY: f32 = 8.0
+pub const SIGHT: f32 = 6.0
+pub const TIRED_PER_BLOCK: f32 = 0.005
+priv const BAG_SLOTS: u16 = 36
+pub const OFF_HAND_SLOT: u16 = 40
+
+pub const CRUSHED: str = """
+stone|cobblestone|1
+cobblestone|gravel|1
+blackstone|gravel|1
+cobbled_deepslate|gravel|1
+gravel|sand|1
+sandstone|sand|1
+smooth_sandstone|sand|1
+chiseled_sandstone|sand|1
+red_sandstone|red_sand|1
+smooth_red_sandstone|red_sand|1
+chiseled_red_sandstone|red_sand|1
+stone_bricks|cracked_stone_bricks|1
+polished_blackstone|cracked_polished_blackstone_bricks|1
+nether_bricks|cracked_nether_bricks|1
+deepslate|cobbled_deepslate|1
+deepslate_bricks|cracked_deepslate_bricks|1
+deepslate_tiles|cracked_deepslate_tiles|1
+dripstone_block|pointed_dripstone|4
+hay_block|wheat|9
+"""
+
+priv const TURNS_ALL_WAYS: str = "minecraft:piston minecraft:sticky_piston minecraft:dropper minecraft:dispenser minecraft:observer"
+priv const TURNS_FLAT: str = "minecraft:furnace minecraft:carved_pumpkin minecraft:jack_o_lantern minecraft:chest minecraft:trapped_chest minecraft:ender_chest"
+
+pub fn read_crushed() -> Map<u64, (u64, i64)> {
+    let out: Map<u64, (u64, i64)> = Map.new()
+    for line in CRUSHED.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() == 3 { out.insert(content.id_hash("minecraft", c[0]), (content.id_hash("minecraft", c[1]), (std.num.parse_i32(c[2]) ?? 1).to_i64())) }
+    }
+    move out
+}
+
+@derive(Copy)
+pub struct User {
+    pub player: u32
+    pub dim: i32
+    pub slot: u16
+    pub creative: bool
+}
+
+pub fn main_hand(player: u32) -> u16 needs { marrow.WorldRead } {
+    marrow.WorldRead.player_selected_slot(player.to_u64()).to_u16()
+}
+
+pub fn id_of(name: str) -> u64 {
+    content.id_hash_full(name)
+}
+
+priv fn in_tag(tag: str, id: u64) -> bool needs { marrow.Data } {
+    marrow.Data.tag_has(id_of(tag), resource.key_from_bits(id))
+}
+
+priv fn stack(id: u64, count: i64) -> marrow.StackHandle {
+    marrow.StackHandle { key: resource.key_from_bits(id), amount: count, aux_val: 0 }
+}
+
+pub fn User.at(u: User, c: Cell) -> u32 needs { marrow.WorldRead } {
+    marrow.WorldRead.get_block(u.dim, c.x, c.y, c.z)
+}
+
+pub fn block_name(state: u32) -> str needs { marrow.WorldRead } {
+    let raw: [u8; 256] = [0; 256]
+    let size: i64 = marrow.WorldRead.block_state_name(state, mut raw)
+    let used: u64 = 0
+    while used < 256 && used.to_i64() < size && raw[used] != 0x5b { used += 1 }
+    std.text.from_utf8_slice(raw[0..used]) catch { _ => "" }
+}
+
+pub fn User.may(u: User, c: Cell) -> bool needs { marrow.WorldRead } {
+    let .Some(v) = marrow.WorldRead.player_vitals(u.player) else { return false }
+    v.game_mode != marrow.GAME_MODE_ADVENTURE && v.game_mode != marrow.GAME_MODE_SPECTATOR && marrow.WorldRead.player_may_interact(u.player, u.dim, c.x, c.y, c.z)
+}
+
+pub fn User.facing(u: User) -> u64 needs { marrow.WorldRead } {
+    match marrow.WorldRead.player_pose(u.player) {
+        .Some(pose) => face_of_yaw(pose.1),
+        .None => 2,
+    }
+}
+
+priv fn User.hit_face(u: User, c: Cell) -> u64 needs { marrow.WorldRead } {
+    let .Some((feet, yaw, pitch)) = marrow.WorldRead.player_pose(u.player) else { return UP }
+    let look: marrow.Vec3d = look_of(yaw, pitch)
+    let eye: marrow.Vec3d = marrow.Vec3d { x: feet.x, y: feet.y + (marrow.WorldRead.player_eye_height(u.player) ?? 1.62).to_f64(), z: feet.z }
+    if marrow.WorldRead.raycast_shapes(u.dim, eye, look, SIGHT, marrow.RAYCAST_OUTLINE) is .Some(hit) {
+        if hit.x == c.x && hit.y == c.y && hit.z == c.z && hit.face < 6 { return hit.face.to_u64() }
+    }
+    face_towards(look)
+}
+
+priv fn User.uses_left(u: User) -> u32 needs { marrow.WorldRead } {
+    let .Some(d) = marrow.WorldRead.player_item_details(u.player, u.slot) else { return 0 }
+    if u.creative || d.max_damage == 0 { std.u32.MAX } else { d.max_damage - std.num.min(d.damage, d.max_damage) }
+}
+
+priv fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
+    !marrow.WorldWrite.damage_player_item(u.player, u.slot, cost).broke
+}
+
+priv fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
+    marrow.WorldWrite.set_block(u.dim, c.x, c.y, c.z, state)
+}
+
+pub fn User.sound(u: User, name: str, c: Cell) needs { marrow.WorldWrite } {
+    if !name.is_empty() { marrow.WorldWrite.play_sound(id_of(name), 0, u.dim, c.middle(), 1.0, 1.0, 0) }
+}
+
+pub fn User.has_silk_touch(u: User) -> bool needs { marrow.WorldRead } {
+    let all: [marrow.ItemEnchantment; 32] = [marrow.ItemEnchantment { hash: 0, level: 0 }; 32]
+    let n: u32 = marrow.WorldRead.player_item_enchantments(u.player, u.slot, mut all)
+    for e in all[0..n.to_u64()] {
+        if e.hash == id_of("minecraft:silk_touch") { return true }
+    }
+    false
+}
+
+pub fn User.drop(u: User, c: Cell, item: u64, count: i64) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.drop_item_ex(u.dim, c.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, stack(item, count), 10)
+}
+
+priv fn User.clear(u: User, c: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, c.x, c.y, c.z, state)
+    let wet: bool = facts_of(state).flags & marrow.BLOCK_FLUID_WATER != 0
+    u.put(c, if wet { marrow.WorldRead.block_state_id("minecraft:water") ?? 0 } else { 0 })
+}
+
+priv fn User.count_block(u: User, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.player_award_stat(u.player, marrow.STAT_BLOCK_MINED, id_of(block_name(state)), 1)
+    let _ = marrow.WorldWrite.player_add_exhaustion(u.player, TIRED_PER_BLOCK)
+}
+
+pub fn User.mine(u: User, c: Cell, state: u32, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !u.creative {
+        let _ = marrow.WorldWrite.drop_block_loot(u.dim, c.x, c.y, c.z, state, u.player, u.slot, 0, 0, marrow.DROP_LOOT_INCLUDE_BE | marrow.DROP_LOOT_SPAWN_AFTER_BREAK | marrow.DROP_LOOT_DROP_XP)
+        u.count_block(state)
+    }
+    u.clear(c, state)
+    u.creative || facts_of(state).hardness == 0.0 || u.wear(cost)
+}
+
+pub fn User.fits_tool(u: User, state: u32) -> bool needs { marrow.WorldRead } {
+    marrow.WorldRead.block_tool_check(u.player, u.slot.to_u32(), state) & marrow.TOOL_CHECK_ITEM_CORRECT != 0
+}
+
+pub fn User.mine_around(u: User, t: ToolType, reach: Reach, center: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let hardest: f32 = facts_of(state).hardness + HARDER_BY
+    let cost: u32 = t.cost_per_block().to_u32()
+    for c in reach.cells(center, u.hit_face(center), u.facing()) {
+        if u.uses_left() <= cost { return }
+        let there: u32 = u.at(c)
+        let facts: marrow.BlockFacts = facts_of(there)
+        if facts.flags & marrow.BLOCK_AIR != 0 || facts.hardness < 0.0 || facts.hardness > hardest { continue }
+        if u.fits_tool(there) && u.may(c) && !u.mine(c, there, cost) { return }
+    }
+}
+
+pub fn User.mine_for(u: User, t: ToolType, c: Cell, state: u32, item: u64, count: i64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    u.drop(c, item, count)
+    u.count_block(state)
+    let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, c.x, c.y, c.z, state)
+    u.put(c, 0)
+    let _ = u.wear(t.cost_per_block().to_u32())
+}
+
+pub fn is_ice(id: u64) -> bool needs { marrow.Data } {
+    in_tag("minecraft:ice", id)
+}
+
+pub fn is_log(id: u64) -> bool needs { marrow.Data } {
+    in_tag("minecraft:logs", id)
+}
+
+priv fn User.worked(u: User, c: Cell, act: Act) -> Option<u32> needs { marrow.Data, marrow.WorldRead } {
+    let name: str = block_name(u.at(c))
+    let open: bool = facts_of(u.at(c.step(UP, 1))).flags & marrow.BLOCK_AIR != 0
+    if act == .Path {
+        if !open || !in_tag("minecraft:turns_into_dirt_path", id_of(name)) { return .None }
+        return marrow.WorldRead.block_state_id("minecraft:dirt_path")
+    }
+    if name == "minecraft:rooted_dirt" || open && name == "minecraft:coarse_dirt" { return marrow.WorldRead.block_state_id("minecraft:dirt") }
+    if open && in_tag("minecraft:turns_into_farmland", id_of(name)) { return marrow.WorldRead.block_state_id("minecraft:farmland") }
+    .None
+}
+
+pub fn User.work_around(u: User, act: Act, reach: Reach, center: Cell, face: u64) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    if face == DOWN || u.worked(center, act) is .None { return }
+    for c in reach.cells(center, face, u.facing()) {
+        if u.uses_left() <= 1 { return }
+        let .Some(next) = u.worked(c, act) else { continue }
+        if !u.may(c) { continue }
+        if block_name(u.at(c)) == "minecraft:rooted_dirt" { u.drop(c.step(face, 1), id_of("minecraft:hanging_roots"), 1) }
+        u.put(c, next)
+        if !u.creative && !u.wear(1) { return }
+    }
+}
+
+priv fn User.reap(u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(c)
+    let .Some(plant) = marrow.WorldRead.block_plant_info(state) else { return false }
+    if plant.kind != marrow.PLANT_CROP || !plant.is_mature || facts_of(u.at(c.step(UP, 1))).flags & marrow.BLOCK_AIR == 0 || !u.may(c) { return false }
+    let _ = marrow.WorldWrite.drop_block_loot(u.dim, c.x, c.y, c.z, state, 0, marrow.TOOL_SLOT_NONE, 0, 1, marrow.DROP_LOOT_SUBTRACT_CLONE)
+    u.put(c, plant.replant_state_id)
+    true
+}
+
+pub fn User.reap_around(u: User, reach: Reach, center: Cell, face: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(center)
+    let .Some(plant) = marrow.WorldRead.block_plant_info(state) else { return false }
+    if plant.kind != marrow.PLANT_CROP { return false }
+    let any: bool = false
+    let all: Vec<Cell> = reach.cells(center, face, u.facing())
+    all.push(center)
+    for c in all {
+        if !u.reap(c) { continue }
+        any = true
+        if !u.creative && !u.wear(1) { break }
+    }
+    if any { let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, center.x, center.y, center.z, state) }
+    any
+}
+
+priv fn User.find_torch(u: User) -> Option<u16> needs { marrow.Data, marrow.WorldRead } {
+    if marrow.WorldRead.player_slot_get(u.player, OFF_HAND_SLOT).amount > 0 { return .None }
+    for slot in 0..BAG_SLOTS {
+        let s: marrow.StackHandle = marrow.WorldRead.player_slot_get(u.player, slot)
+        if s.amount > 0 && (marrow.stack_is(s, "minecraft:torch") || marrow.stack_has_tag(s, "c:torches")) { return .Some(slot) }
+    }
+    .None
+}
+
+pub fn User.place_torch(u: User, clicked: Cell, face: u64, hit: marrow.EventHit) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(slot) = u.find_torch() else { return false }
+    let c: Cell = if facts_of(u.at(clicked)).flags & marrow.BLOCK_REPLACEABLE != 0 { clicked } else { clicked.step(face, 1) }
+    let torch: marrow.StackHandle = marrow.WorldRead.player_slot_get(u.player, slot)
+    let id: u64 = torch.key.bits
+    if facts_of(u.at(c)).flags & marrow.BLOCK_REPLACEABLE == 0 || !u.may(c) { return false }
+    let .Some(state) = marrow.WorldRead.block_placement_state(u.player, u.dim, c.x, c.y, c.z, face.to_u8(), hit.hit_x, hit.hit_y, hit.hit_z, id) else { return false }
+    if !marrow.WorldWrite.place_block_as(u.player, u.dim, c.x, c.y, c.z, state, id) { return false }
+    if !u.creative {
+        torch.amount -= 1
+        let _ = marrow.WorldWrite.set_player_slot(u.player, slot, if torch.amount > 0 { torch } else { marrow.stack_handle_empty() })
+    }
+    if marrow.WorldRead.block_sounds(state) is .Some(s) {
+        marrow.WorldWrite.play_sound(s.place_hash, 0, u.dim, c.middle(), (s.volume + 1.0) / 2.0, s.pitch * 0.8, 0)
+    }
+    true
+}
+
+priv fn User.turn_to(u: User, c: Cell, from: u32, to: u32, sound: str) -> bool needs { marrow.WorldWrite } {
+    if to == 0 || to == from { return false }
+    u.put(c, to)
+    if !u.creative { let _ = u.wear(1) }
+    u.sound(sound, c)
+    true
+}
+
+pub fn User.turn_block(u: User, c: Cell, face: u64, hit: marrow.EventHit, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(c)
+    let name: str = block_name(state)
+    if in_tag("minecraft:rails", id_of(name)) { return true }
+    if !u.may(c) { return false }
+    let flat: bool = TURNS_FLAT.split(" ").contains(name)
+    let hopper: bool = name == "minecraft:hopper"
+    if flat || hopper || TURNS_ALL_WAYS.split(" ").contains(name) {
+        let side: u64 = grid_side(face, hit.hit_x, hit.hit_y, hit.hit_z)
+        if flat && side < 2 || hopper && side == UP { return false }
+        return u.turn_to(c, state, marrow.WorldRead.block_state_with(state, "facing", FACES[side]) ?? 0, sound)
+    }
+    let turn: u8 = if right_of(u.facing()) == face { marrow.BLOCK_ROT_CW_90 } else { marrow.BLOCK_ROT_CCW_90 }
+    u.turn_to(c, state, marrow.WorldRead.block_state_transform(state, turn, marrow.BLOCK_MIRROR_NONE), sound)
+}
+
+pub fn User.turn_rail(u: User, c: Cell, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(c)
+    if !in_tag("minecraft:rails", id_of(block_name(state))) || !u.may(c) { return false }
+    u.turn_to(c, state, marrow.WorldRead.block_state_transform(state, marrow.BLOCK_ROT_CW_90, marrow.BLOCK_MIRROR_NONE), sound)
+}
+
+priv const FOUND: str = "item.gtceu.tool.behavior.prospecting"
+
+pub fn User.tell(u: User, json: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(u.player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_JSON, json)
+}
+
+pub fn User.prospect(u: User, from: Cell, face: u64, depth: u8) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let seen: Set<u32> = Set.new()
+    let ores: Vec<str> = []
+    let air: bool = false
+    let water: bool = false
+    let lava: bool = false
+    let others: u32 = 0
+    let around: Vec<u64> = []
+    for side in 0..FACES.len() {
+        if side >> 1 != face >> 1 { around.push(side) }
+    }
+    for i in 0..depth.to_i32() {
+        let middle: Cell = from.step(opposite(face), i)
+        let rows: Vec<Cell> = [middle]
+        if face != DOWN && face != UP { rows.push(middle.step(DOWN, 1)) }
+        for row in rows {
+            let cells: Vec<Cell> = [row]
+            for side in around { cells.push(row.step(side, 1)) }
+            for c in cells {
+                let state: u32 = u.at(c)
+                let flags: u32 = facts_of(state).flags
+                if flags & marrow.BLOCK_FLUID_WATER != 0 { water = true } else if flags & marrow.BLOCK_FLUID_LAVA != 0 { lava = true } else if flags & marrow.BLOCK_AIR != 0 { air = true } else if !seen.contains(state) {
+                    seen.insert(state)
+                    let name: str = block_name(state)
+                    if in_tag("c:ores", id_of(name)) { ores.push(name) } else { others += 1 }
+                }
+            }
+        }
+    }
+    for name in ores { u.tell("{\"translate\":\"$FOUND.ore\",\"with\":[{\"translate\":\"block.${name.replace(":", ".")}\"}]}") }
+    if air { u.tell("{\"translate\":\"$FOUND.air\"}") }
+    if water { u.tell("{\"translate\":\"$FOUND.water\"}") }
+    if lava { u.tell("{\"translate\":\"$FOUND.lava\"}") }
+    if others >= 2 { u.tell("{\"translate\":\"$FOUND.changing\"}") }
+}

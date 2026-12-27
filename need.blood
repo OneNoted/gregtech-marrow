@@ -9,7 +9,6 @@ pub const TRAIT_NAMES: [str; 25] = [
 pub const LOW_VOLTAGE: u32 = 32
 pub const HOT_KELVIN: u32 = 1750
 
-/// What a material must have, and what it must not have.
 pub struct Need {
     pub all: u64 = 0
     pub none: u64 = 0
@@ -57,7 +56,6 @@ pub fn Material.traits(m: Material) -> u64 {
     bits
 }
 
-/// Reads words like `ingot !flammable gem/ingot`. A slash means one of them is enough.
 pub fn read_need(words: str) -> Need fails { BadMaterial } {
     let need: Need = Need {}
     if words.is_empty() { return move need }

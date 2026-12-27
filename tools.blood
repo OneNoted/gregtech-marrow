@@ -1,29 +1,42 @@
 namespace gregtech
 
 pub const TOOLS: str = """
-sword|weapon|a|3000|-2400|4000|1000|1|1||sword_base sword sword_overlay
-pickaxe|tool|b|1000|-2800|4000|1000|1|1|minecraft:mineable/pickaxe|handle pickaxe pickaxe_overlay
-shovel|tool|b|1500|-3000|4000|1000|1|1|minecraft:mineable/shovel|handle_shovel shovel shovel_overlay
-axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay
-hoe|tool|||-1000|4000|1000|1|1|minecraft:mineable/hoe|handle hoe hoe_overlay
-mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_hammer_handle mining_hammer_head mining_hammer_overlay
-spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay
-scythe|tool|ab|5000|-3000|4000|1000|3|1|minecraft:mineable/hoe|handle_scythe scythe
-saw|tool|c|-1000|-2600|4000|1000|1|2||handle_saw saw saw_overlay
-hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay
-mallet|tool|c||-2400|4000|1000|1|1||handle_hammer mallet mallet_overlay
-wrench|tool|bc|1000|-2800|4000|1000|1|1|c:mineable/wrench|void wrench wrench_overlay
-file|tool|c||-2400|4000|1000|1|4||handle_file file file_overlay
-crowbar|tool|bc|2000|-2400|4000|1000|1|1||handle_crowbar crowbar crowbar_overlay
-screwdriver|tool|c|-1000|3000|4000|1000|1|4||handle_screwdriver screwdriver
-mortar|tool|c||-2400|4000|1000|1|2||mortar_base mortar mortar_overlay
-wire_cutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|wire_cutter_base wire_cutter wire_cutter_overlay
-knife|weapon|ac|0|3000|4000|1000|1|1||knife_base knife knife_overlay
-butchery_knife|weapon|a|1500|-1300|4000|1000|1|1||butchery_knife_base butchery_knife butchery_knife_overlay
-plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay
+sword|weapon|a|3000|-2400|4000|1000|1|1||sword_base sword sword_overlay||
+pickaxe|tool|b|1000|-2800|4000|1000|1|1|minecraft:mineable/pickaxe|handle pickaxe pickaxe_overlay|torch|
+shovel|tool|b|1500|-3000|4000|1000|1|1|minecraft:mineable/shovel|handle_shovel shovel shovel_overlay||
+axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay|fell|
+hoe|tool|||-1000|4000|1000|1|1|minecraft:mineable/hoe|handle hoe hoe_overlay||
+mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_hammer_handle mining_hammer_head mining_hammer_overlay|area:1:1:0 torch|
+spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay|area:1:1:0 path|
+scythe|tool|ab|5000|-3000|4000|1000|3|1|minecraft:mineable/hoe|handle_scythe scythe|area:2:2:2 till reap|
+saw|tool|c|-1000|-2600|4000|1000|1|2||handle_saw saw saw_overlay|ice|gtceu:saw
+hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay|crush prospect|
+mallet|tool|c||-2400|4000|1000|1|1||handle_hammer mallet mallet_overlay||
+wrench|tool|bc|1000|-2800|4000|1000|1|1|c:mineable/wrench|void wrench wrench_overlay|turn|!gtceu:wrench
+file|tool|c||-2400|4000|1000|1|4||handle_file file file_overlay||
+crowbar|tool|bc|2000|-2400|4000|1000|1|1||handle_crowbar crowbar crowbar_overlay|rails|!minecraft:entity.item.break
+screwdriver|tool|c|-1000|3000|4000|1000|1|4||handle_screwdriver screwdriver||
+mortar|tool|c||-2400|4000|1000|1|2||mortar_base mortar mortar_overlay||
+wire_cutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|wire_cutter_base wire_cutter wire_cutter_overlay||!gtceu:wirecutter
+knife|weapon|ac|0|3000|4000|1000|1|1||knife_base knife knife_overlay||
+butchery_knife|weapon|a|1500|-1300|4000|1000|1|1||butchery_knife_base butchery_knife butchery_knife_overlay||
+plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay||
 """
 
-/// What one type of tool adds to the material it is made of. Damage and speeds are in thousandths.
+@derive(Copy, Eq)
+pub enum Act {
+    Torch
+    Fell
+    Path
+    Till
+    Reap
+    Ice
+    Crush
+    Prospect
+    Turn
+    Rails
+}
+
 pub struct ToolType {
     pub name: str
     pub weapon: bool
@@ -39,16 +52,46 @@ pub struct ToolType {
     pub craft_cost: u32
     pub mines: str
     pub layers: Vec<str>
+    pub reach: Reach
+    pub acts: Vec<Act>
+    pub sound: str
+    pub loud: bool
 }
 
 pub const LOWEST_ATTACK_SPEED: i32 = -3900
+
+priv fn read_act(word: str) -> Act fails { BadMaterial } {
+    match word {
+        "torch" => .Torch,
+        "fell" => .Fell,
+        "path" => .Path,
+        "till" => .Till,
+        "reap" => .Reap,
+        "ice" => .Ice,
+        "crush" => .Crush,
+        "prospect" => .Prospect,
+        "turn" => .Turn,
+        "rails" => .Rails,
+        _ => fail BadMaterial { line: word.clone(), why: "is an unknown ability" },
+    }
+}
+
+pub fn ToolType.can(t: ToolType, act: Act) -> bool {
+    t.acts.contains(act)
+}
 
 pub fn read_tool_types() -> Map<str, ToolType> fails { BadMaterial } {
     let out: Map<str, ToolType> = Map.new()
     for line in TOOLS.lines() {
         if line.is_empty() { continue }
         let c: Vec<str> = line.split("|")
-        if c.len() != 11 { fail BadMaterial { line: line.clone(), why: "needs 11 columns" } }
+        if c.len() != 13 { fail BadMaterial { line: line.clone(), why: "needs 13 columns" } }
+        let reach: Reach = Reach {}
+        let acts: Vec<Act> = []
+        for word in c[11].split(" ") {
+            let p: Vec<str> = word.split(":")
+            if p.len() == 4 { reach = Reach { columns: signed(p[1])?, rows: signed(p[2])?, layers: signed(p[3])? } } else if !word.is_empty() { acts.push(read_act(word)?) }
+        }
         out.insert(c[0].clone(), ToolType {
             name: c[0].clone()
             weapon: c[1] == "weapon"
@@ -64,12 +107,15 @@ pub fn read_tool_types() -> Map<str, ToolType> fails { BadMaterial } {
             craft_cost: number(c[8])?
             mines: c[9].clone()
             layers: c[10].split(" ")
+            reach
+            acts: move acts
+            sound: c[12].replace("!", "")
+            loud: c[12].starts_with("!")
         })
     }
     move out
 }
 
-/// Zero means that the tool never breaks.
 pub fn ToolType.durability(t: ToolType, m: Tool) -> u32 {
     if m.unbreakable { 0 } else { m.durability * t.durability_factor }
 }
@@ -87,7 +133,6 @@ pub fn ToolType.milli_attack_speed(t: ToolType, m: Tool) -> i32 {
     std.num.max(t.attack_speed + m.milli_attack_speed, LOWEST_ATTACK_SPEED)
 }
 
-/// Uses that one block costs. A tool that is not made for breaking pays double.
 pub fn ToolType.cost_per_block(t: ToolType) -> u8 {
     if t.breaks { 1 } else { 2 }
 }

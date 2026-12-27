@@ -1,0 +1,59 @@
+namespace gregtech
+
+pub const MOST_LOGS: u64 = 4096
+pub const TICKS_PER_LOG: u8 = 2
+pub const KEEPS_TREES: str = "gtceu:keeps_trees"
+
+pub struct Felling {
+    pub user: User
+    logs: Vec<(Cell, u32)>
+    wait: u8
+}
+
+pub fn User.logs_above(u: User, from: Cell, state: u32) -> Vec<(Cell, u32)> needs { marrow.WorldRead } {
+    let kind: str = block_name(state)
+    let same: Map<u32, bool> = Map.new()
+    let seen: Set<Cell> = Set.new()
+    seen.insert(from)
+    let found: Vec<(Cell, u32)> = [(from, state)]
+    let next: u64 = 0
+    while next < found.len() && found.len() < MOST_LOGS {
+        let c: Cell = found[next].0
+        next += 1
+        for dy in 0..2i32 {
+            for dx in -1..2i32 {
+                for dz in -1..2i32 {
+                    let at: Cell = Cell { x: c.x + dx, y: c.y + dy, z: c.z + dz }
+                    if seen.contains(at) { continue }
+                    seen.insert(at)
+                    let there: u32 = u.at(at)
+                    let known: Option<bool> = same.lookup(there)
+                    let fits: bool = known ?? block_name(there) == kind
+                    if known is .None { same.insert(there, fits) }
+                    if fits { found.push((at, there)) }
+                }
+            }
+        }
+    }
+    let above: Vec<(Cell, u32)> = found.view_of()[1..].to_vec()
+    above.sort_by { (a: (Cell, u32), b: (Cell, u32)) -> Ordering => a.0.y.cmp(b.0.y) }
+    move above
+}
+
+pub fn User.fell(u: User, from: Cell, state: u32) -> Option<Felling> needs { marrow.WorldRead } {
+    let logs: Vec<(Cell, u32)> = u.logs_above(from, state)
+    if logs.is_empty() { .None } else { .Some(Felling { user: u, logs: move logs, wait: 0 }) }
+}
+
+pub fn Felling.go_on(mut f: Felling, axe: Option<u32>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(cost) = axe else { return false }
+    if marrow.WorldRead.player_dim(f.user.player) != f.user.dim { return false }
+    if f.wait > 0 {
+        f.wait -= 1
+        return true
+    }
+    f.wait = TICKS_PER_LOG - 1
+    let (c, state): (Cell, u32) = f.logs.pop() catch { _ => return false }
+    if f.user.at(c) != state || !f.user.may(c) { return true }
+    f.user.mine(c, state, cost)
+}

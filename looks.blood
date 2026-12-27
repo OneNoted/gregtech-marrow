@@ -1,6 +1,5 @@
 namespace gregtech
 
-/// Which model file of the original stands for an icon type in an icon set, and the pictures it stacks.
 pub struct Look {
     pub set: str
     pub held: bool
@@ -27,7 +26,6 @@ pub fn Looks.load() -> Looks {
     Looks { parents: pairs(ICON_PARENTS), items: move items, blocks: move blocks }
 }
 
-/// Walks from the set of a material to its parents until one has the icon.
 pub fn Looks.find(l: Looks, of: Map<str, Look>, icon: str, set: str) -> Option<Look> {
     let at: str = set.clone()
     while true {
@@ -40,7 +38,6 @@ pub fn Looks.find(l: Looks, of: Map<str, Look>, icon: str, set: str) -> Option<L
 
 pub const WHITE: u32 = 0xffffff
 
-/// The second colour of a material counts as not set when it is white.
 pub fn Material.colour(m: Material, layer: u64) -> u32 {
     match layer {
         0 => m.rgb,

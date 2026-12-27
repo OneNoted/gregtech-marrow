@@ -1,0 +1,95 @@
+namespace gregtech
+
+pub const FACES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
+pub const FACE_STEPS: [(i32, i32, i32); 6] = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
+pub const DOWN: u64 = 0
+pub const UP: u64 = 1
+priv const RIGHT_OF: [u64; 6] = [0, 1, 5, 4, 2, 3]
+priv const FACE_OF_YAW: [u64; 4] = [3, 4, 2, 5]
+
+@derive(Copy, Eq, Hash)
+pub struct Cell {
+    pub x: i32
+    pub y: i32
+    pub z: i32
+}
+
+pub fn Cell.step(c: Cell, face: u64, far: i32) -> Cell {
+    let s: (i32, i32, i32) = FACE_STEPS[face]
+    Cell { x: c.x + s.0 * far, y: c.y + s.1 * far, z: c.z + s.2 * far }
+}
+
+pub fn Cell.middle(c: Cell) -> marrow.Vec3d {
+    marrow.Vec3d { x: c.x.to_f64() + 0.5, y: c.y.to_f64() + 0.5, z: c.z.to_f64() + 0.5 }
+}
+
+pub fn opposite(face: u64) -> u64 {
+    face ^ 1
+}
+
+pub fn right_of(face: u64) -> u64 {
+    RIGHT_OF[face]
+}
+
+pub fn face_of_yaw(yaw: f32) -> u64 {
+    FACE_OF_YAW[(std.f64.floor(yaw.to_f64() / 90.0 + 0.5).to_i64() & 3).to_u64()]
+}
+
+pub fn look_of(yaw: f32, pitch: f32) -> marrow.Vec3d {
+    let turn: f64 = yaw.to_f64() * std.f64.PI / 180.0
+    let tilt: f64 = pitch.to_f64() * std.f64.PI / 180.0
+    let flat: f64 = std.f64.cos(tilt)
+    marrow.Vec3d { x: -std.f64.sin(turn) * flat, y: -std.f64.sin(tilt), z: std.f64.cos(turn) * flat }
+}
+
+pub fn face_towards(look: marrow.Vec3d) -> u64 {
+    let x: f64 = std.f64.abs(look.x)
+    let y: f64 = std.f64.abs(look.y)
+    let z: f64 = std.f64.abs(look.z)
+    if y >= x && y >= z { return if look.y > 0.0 { DOWN } else { UP } }
+    if x >= z { return if look.x > 0.0 { 4 } else { 5 } }
+    if look.z > 0.0 { 2 } else { 3 }
+}
+
+@derive(Copy, Eq)
+pub struct Reach {
+    pub columns: i32 = 0
+    pub rows: i32 = 0
+    pub layers: i32 = 0
+}
+
+pub fn Reach.is_one(r: Reach) -> bool {
+    r.columns == 0 && r.rows == 0 && r.layers == 0
+}
+
+pub fn Reach.cells(r: Reach, from: Cell, face: u64, facing: u64) -> Vec<Cell> {
+    let flat: bool = face == DOWN || face == UP
+    let up: u64 = if flat { facing } else { UP }
+    let side: u64 = right_of(if flat { facing } else { face })
+    let lowest: i32 = if flat { -r.rows } else { -std.num.min(r.rows, 1) }
+    let out: Vec<Cell> = []
+    for layer in 0..(r.layers + 1) {
+        for row in lowest..(lowest + 2 * r.rows + 1) {
+            for column in -r.columns..(r.columns + 1) {
+                let at: Cell = from.step(opposite(face), layer).step(up, row).step(side, column)
+                if at != from { out.push(at) }
+            }
+        }
+    }
+    move out
+}
+
+priv const GRID_EDGE: f32 = 0.25
+
+priv fn zone(v: f32) -> i32 {
+    if v < GRID_EDGE { -1 } else if v > 1.0 - GRID_EDGE { 1 } else { 0 }
+}
+
+pub fn grid_side(face: u64, x: f32, y: f32, z: f32) -> u64 {
+    let across: (i32, u64, u64) = if face >= 4 { (zone(z), 2, 3) } else { (zone(x), 4, 5) }
+    let along: (i32, u64, u64) = if face < 2 { (zone(z), 2, 3) } else { (zone(y), DOWN, UP) }
+    if across.0 != 0 && along.0 != 0 { return opposite(face) }
+    if across.0 != 0 { return if across.0 < 0 { across.1 } else { across.2 } }
+    if along.0 != 0 { return if along.0 < 0 { along.1 } else { along.2 } }
+    face
+}

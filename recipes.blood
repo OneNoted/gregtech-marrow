@@ -83,7 +83,6 @@ priv fn Book.scene(book: Book, m: u64, colour: str) -> Scene {
     move s
 }
 
-/// Turns `#plate~` or `ring@iron` or `minecraft:stick` into the name the game uses, or nothing if it does not exist.
 priv fn Book.resolve(book: Book, word: str, s: Scene) -> Option<str> {
     if word.contains(":") { return .Some(word.replace("$", s.colour)) }
     let tag: bool = word.starts_with("#")

@@ -1,6 +1,5 @@
 namespace gregtech
 
-priv const FACES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
 
 priv fn cube(texture: str, tint: str, from: str, to: str, whole: bool, glow: bool) -> str {
     let faces: Vec<str> = []
@@ -20,7 +19,6 @@ priv fn block_model(elements: Vec<str>) -> str {
     "{\"parent\":\"minecraft:block/block\",\"elements\":[${std.text.join(elements, ",")}]}"
 }
 
-/// The shapes that all generated block models share.
 priv fn shapes(mut clot: pack.ClotBuilder) {
     clot.add_asset("assets/gtceu/models/block/shape/one.json", block_model([cube("#a", tint_index(0), "0", "16", true, false)]))
     clot.add_asset("assets/gtceu/models/block/shape/two.json", block_model([cube("#a", tint_index(0), "0", "16", true, false), cube("#b", tint_index(1), "0", "16", true, false)]))
@@ -32,7 +30,6 @@ priv fn shapes(mut clot: pack.ClotBuilder) {
     }
 }
 
-/// Half the width of a wire, cable or pipe in sixteenths of a block.
 priv fn half_width(form: str) -> str {
     match form {
         "single_wire" => "1.5",
@@ -60,7 +57,6 @@ priv struct Writer {
     block_tags: Map<str, Vec<str>>
 }
 
-/// Writes a model once and answers its name.
 priv fn Writer.model(mut w: Writer, mut clot: pack.ClotBuilder, path: str, json: str) -> str {
     if w.done.insert(path.clone()) { clot.add_asset("assets/gtceu/models/$path.json", json) }
     "gtceu:$path"
@@ -122,10 +118,19 @@ priv fn loot(pools: str) -> str {
 }
 
 priv const SILK: str = "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:silk_touch\",\"levels\":{\"min\":1}}]}}}"
+priv const HAMMER: str = "{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"items\":\"#c:tools/hammers\"}}"
 priv const SURVIVES: str = "{\"condition\":\"minecraft:survives_explosion\"}"
 
 priv fn set_count(count: str) -> str {
     "{\"function\":\"minecraft:set_count\",\"count\":$count}"
+}
+
+priv fn luck(from: str, most: u32) -> str {
+    "{\"function\":\"minecraft:set_count\",\"add\":true,\"count\":{\"type\":\"minecraft:uniform\",\"min\":0,\"max\":$most},\"conditions\":[{\"condition\":\"minecraft:match_tool\",\"predicate\":{\"predicates\":{\"minecraft:enchantments\":[{\"enchantments\":\"minecraft:fortune\",\"levels\":$from}]}}}]}"
+}
+
+pub fn Book.crushed(book: Book, m: u64) -> Option<u64> {
+    if book.at("gem", m) is .Some(at) { .Some(at) } else { book.at("crushed_ore", m) }
 }
 
 priv fn Writer.drops(w: Writer, book: Book, form: Form, m: u64, id: str) -> str {
@@ -140,11 +145,17 @@ priv fn Writer.drops(w: Writer, book: Book, form: Form, m: u64, id: str) -> str 
         for name in ["dust", "gem", "raw"] {
             if book.at(name, m) is .Some(at) { raw = book.ids[at].clone() }
         }
-        let first: str = "{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"conditions\":[$SILK]")},${drop(raw, ",\"functions\":[${set_count("${stone.drops}")},{\"function\":\"minecraft:explosion_decay\"}]")}]}]}"
+        let hammered: str = ""
+        if mat.ore is .Some(ore) {
+            if book.crushed(m) is .Some(at) {
+                hammered = "${drop(book.ids[at], ",\"conditions\":[$HAMMER],\"functions\":[${set_count("${ore.multiplier.to_u32() * stone.drops}")},${luck("2", 1)},${luck("{\"min\":3}", 2)},{\"function\":\"minecraft:explosion_decay\"}]")},"
+            }
+        }
+        let first: str = "{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"conditions\":[$SILK]")},$hammered${drop(raw, ",\"functions\":[${set_count("${stone.drops}")},{\"function\":\"minecraft:explosion_decay\"}]")}]}]}"
         let .Some(s) = book.materials.by_name.lookup(stone.dust) else { return loot(first) }
         let .Some(dust) = book.at("dust", s.to_u64()) else { return loot(first) }
         let more: str = ",\"functions\":[${set_count("{\"type\":\"minecraft:uniform\",\"min\":0,\"max\":1}")},{\"function\":\"minecraft:explosion_decay\"}]"
-        return loot("$first,{\"rolls\":1,\"conditions\":[{\"condition\":\"minecraft:inverted\",\"term\":$SILK}],\"entries\":[${drop(book.ids[dust], more)}]}")
+        return loot("$first,{\"rolls\":1,\"conditions\":[{\"condition\":\"minecraft:inverted\",\"term\":$SILK},{\"condition\":\"minecraft:inverted\",\"term\":$HAMMER}],\"entries\":[${drop(book.ids[dust], more)}]}")
     }
     loot("{\"rolls\":1,\"entries\":[${drop(id, "")}],\"conditions\":[$SURVIVES]}")
 }
@@ -167,7 +178,6 @@ priv fn put_tag(mut tags: Map<str, Vec<str>>, tag: str, id: str) {
     tags.insert(tag.clone(), move list)
 }
 
-/// Lets the enchanting table treat a tool as what it is made for.
 priv fn Writer.tag_tool(mut w: Writer, name: str, id: str) {
     let .Some(t) = w.tools.lookup(name) else { return }
     put_tag(mut w.item_tags, "minecraft:enchantable/durability", id)
@@ -176,6 +186,7 @@ priv fn Writer.tag_tool(mut w: Writer, name: str, id: str) {
         put_tag(mut w.item_tags, "minecraft:enchantable/mining", id)
         put_tag(mut w.item_tags, "minecraft:enchantable/mining_loot", id)
     }
+    if t.can(.Path) { put_tag(mut w.item_tags, "minecraft:douses_campfires", id) }
     if t.attacks {
         put_tag(mut w.item_tags, "minecraft:enchantable/weapon", id)
         put_tag(mut w.item_tags, "minecraft:enchantable/sharp_weapon", id)
@@ -224,6 +235,22 @@ priv fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<s
     }
 }
 
+pub const SOUNDS: [str; 3] = ["saw", "wrench", "wirecutter"]
+
+pub const TEXTS: str = """
+gtceu.subtitle.saw|Sawing
+gtceu.subtitle.wrench|Wrench rattling
+gtceu.subtitle.wirecutter|Wire snipped
+cover.voiding.label.disabled|Disabled
+cover.voiding.label.enabled|Enabled
+item.gtceu.tool.behavior.tree_felling|§4Lumberjack: §fTree Felling
+item.gtceu.tool.behavior.prospecting.air|Found an air pocket
+item.gtceu.tool.behavior.prospecting.changing|Detected material change
+item.gtceu.tool.behavior.prospecting.lava|Found lava
+item.gtceu.tool.behavior.prospecting.ore|Found ore: %s
+item.gtceu.tool.behavior.prospecting.water|Found water
+"""
+
 pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } {
     let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new() }
     shapes(mut clot)
@@ -240,7 +267,8 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
             let path: str = id.replace("$NS:", "")
             if form.kind.is_block() {
                 let model: str = w.block_model(mut clot, form, m)?
-                clot.add_asset("assets/gtceu/blockstates/$path.json", "{\"variants\":{\"\":{\"model\":\"$model\"}}}")
+                let variants: str = if form.kind is .Rock { rock_states(model) } else { "\"\":{\"model\":\"$model\"}" }
+                clot.add_asset("assets/gtceu/blockstates/$path.json", "{\"variants\":{$variants}}")
                 clot.add_asset("data/gtceu/loot_table/blocks/$path.json", w.drops(book, form, i, id))
                 let colours: Vec<str> = []
                 for c in block_colours(form.kind, m) { colours.push(tint(c)) }
@@ -267,24 +295,15 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
         let layer: str = "[{\"texture\":\"gtceu:metal\",\"dyeable\":{\"color_when_undyed\":-${0x1000000 - m.rgb.to_u64()}}}]"
         clot.add_asset("assets/gtceu/equipment/${m.name}.json", "{\"layers\":{\"humanoid\":$layer,\"humanoid_leggings\":$layer}}")
     }
+    for line in TEXTS.lines() {
+        let c: Vec<str> = line.split("|")
+        if c.len() == 2 { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
+    }
+    let sounds: Vec<str> = []
+    for name in SOUNDS { sounds.push("\"$name\":{\"sounds\":[\"$NS:$name\"],\"subtitle\":\"gtceu.subtitle.$name\"}") }
+    clot.add_asset("assets/gtceu/sounds.json", "{${std.text.join(sounds, ",")}}")
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)
     clot.add_asset("assets/gtceu/lang/en_us.json", "{${std.text.join(w.lang, ",")}}")
     for r in book.recipes()? { clot.add_asset("data/gtceu/recipe/${r.id}.json", r.json) }
-}
-
-pub fn build_gregtech_mcnt_clot() -> Vec<u8> {
-    let clot: pack.ClotBuilder = pack.ClotBuilder.new()
-    try {
-        let book: Book = Book.load()?
-        let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
-        book.register(mut b)?
-        clot.set_section_bytes(pack.SECT_CONTENT_DEFS, 1, content.ContentPackBuilder.finish(move b).view_of())
-        book.write(mut clot)?
-    } catch {
-        BadMaterial { .. } => {
-            assert false
-        },
-    }
-    clot.finish()
 }

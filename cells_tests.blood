@@ -1,0 +1,33 @@
+namespace gregtech
+
+test "a mining hammer takes three by three, one row below the clicked block" {
+    let at: Cell = Cell { x: 10, y: 64, z: 10 }
+    let north: Vec<Cell> = Reach { columns: 1, rows: 1, layers: 0 }.cells(at, 2, 3)
+    assert north.len() == 8
+    for c in north { assert c.z == 10 && c.x >= 9 && c.x <= 11 && c.y >= 63 && c.y <= 65 }
+    let floor: Vec<Cell> = Reach { columns: 1, rows: 1, layers: 0 }.cells(at, UP, 2)
+    assert floor.len() == 8
+    for c in floor { assert c.y == 64 }
+}
+
+test "a scythe reaches five wide, from one below to three above and three deep" {
+    let at: Cell = Cell { x: 0, y: 70, z: 0 }
+    let all: Vec<Cell> = Reach { columns: 2, rows: 2, layers: 2 }.cells(at, 5, 4)
+    assert all.len() == 74
+    for c in all { assert c.x <= 0 && c.x >= -2 && c.y >= 69 && c.y <= 73 && c.z >= -2 && c.z <= 2 }
+    assert Reach { columns: 0, rows: 0, layers: 0 }.cells(at, 5, 4).is_empty()
+}
+
+test "looking and turning agree with the game" {
+    assert face_of_yaw(0.0) == 3 && face_of_yaw(90.0) == 4 && face_of_yaw(180.0) == 2 && face_of_yaw(-90.0) == 5 && face_of_yaw(-179.0) == 2
+    assert face_towards(look_of(0.0, 0.0)) == 2 && face_towards(look_of(90.0, 0.0)) == 5
+    assert face_towards(look_of(30.0, 80.0)) == UP && face_towards(look_of(30.0, -80.0)) == DOWN
+    assert right_of(2) == 5 && right_of(5) == 3 && right_of(3) == 4 && right_of(4) == 2
+}
+
+test "the wrench grid picks the middle, an edge or the back" {
+    assert grid_side(UP, 0.5, 1.0, 0.5) == UP && grid_side(UP, 0.1, 1.0, 0.5) == 4 && grid_side(UP, 0.5, 1.0, 0.9) == 3
+    assert grid_side(UP, 0.1, 1.0, 0.1) == DOWN
+    assert grid_side(2, 0.9, 0.5, 0.0) == 5 && grid_side(2, 0.5, 0.1, 0.0) == DOWN && grid_side(2, 0.9, 0.9, 0.0) == 3
+    assert grid_side(5, 1.0, 0.5, 0.1) == 2 && grid_side(5, 1.0, 0.9, 0.5) == UP && grid_side(5, 1.0, 0.5, 0.5) == 5
+}

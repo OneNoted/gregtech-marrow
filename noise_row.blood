@@ -1,0 +1,90 @@
+namespace gregtech
+
+priv const ACROSS: [f64; 16] = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0]
+priv const UPWARD: [f64; 16] = [1.0, 1.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, -1.0]
+priv const ALONG: [f64; 16] = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 0.0, 0.0, 1.0, -1.0]
+
+priv fn fade(t: f64) -> f64 {
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+@derive(Copy)
+priv struct Slope {
+    rise: f64
+    base: f64
+}
+
+@derive(Copy)
+priv struct RowPlace {
+    y: u64
+    z: u64
+    ry: f64
+    rz: f64
+    v: f64
+    w: f64
+}
+
+priv fn slope(p: noise.PerlinNoise, x: i64, at: RowPlace) -> Slope {
+    let a: u64 = p.perm[(x & 255).to_u64()].to_u64()
+    let out: Slope = Slope { rise: 0.0, base: 0.0 }
+    for up in 0..2u64 {
+        let b: u64 = p.perm[a + at.y + up & 255].to_u64()
+        let ry: f64 = at.ry - up.to_f64()
+        let share: f64 = if up == 0 { 1.0 - at.v } else { at.v }
+        for on in 0..2u64 {
+            let g: u64 = p.perm[b + at.z + on & 255].to_u64() & 15
+            let part: f64 = share * (if on == 0 { 1.0 - at.w } else { at.w })
+            out.rise += part * ACROSS[g]
+            out.base += part * (UPWARD[g] * ry + ALONG[g] * (at.rz - on.to_f64()))
+        }
+    }
+    out
+}
+
+priv fn add_row(p: noise.PerlinNoise, stretch: f64, shift: f64, freq: f64, gain: f64, x: i32, y: f64, z: f64, mut out: [f64]) {
+    let dy: f64 = y * shift * freq + p.yo
+    let dz: f64 = z * shift * freq + p.zo
+    let fy: f64 = std.f64.floor(dy)
+    let fz: f64 = std.f64.floor(dz)
+    let at: RowPlace = RowPlace { y: (fy.to_i64() & 255).to_u64(), z: (fz.to_i64() & 255).to_u64(), ry: dy - fy, rz: dz - fz, v: fade(dy - fy), w: fade(dz - fz) }
+    let step: f64 = stretch * shift * freq
+    let start: f64 = x.to_f64() * step + p.xo
+    let done: u64 = 0
+    while done < out.len() {
+        let dx: f64 = start + done.to_f64() * step
+        let fx: f64 = std.f64.floor(dx)
+        let left: Slope = slope(p, fx.to_i64(), at)
+        let right: Slope = slope(p, fx.to_i64() + 1, at)
+        let fits: u64 = std.f64.ceil((fx + 1.0 - dx) / step).to_u64()
+        let end: u64 = std.num.min(done + std.num.max(fits, 1), out.len())
+        add_piece(left, right, dx - fx, step, gain, mut out[done..end])
+        done = end
+    }
+}
+
+priv fn add_piece(left: Slope, right: Slope, from: f64, step: f64, gain: f64, mut out: [f64]) {
+    for i in 0..out.len() {
+        let rx: f64 = from + i.to_f64() * step
+        let a: f64 = left.rise * rx + left.base
+        let b: f64 = right.rise * (rx - 1.0) + right.base
+        out[i] += gain * (a + fade(rx) * (b - a))
+    }
+}
+
+pub fn noise_row(n: noise.NormalNoise, stretch: f64, x: i32, y: i32, z: i32, mut out: [f64]) {
+    for i in 0..out.len() { out[i] = 0.0 }
+    let fy: f64 = y.to_f64() * stretch
+    let fz: f64 = z.to_f64() * stretch
+    add_octaves(n.first, stretch, 1.0, n.value_factor, x, fy, fz, mut out)
+    add_octaves(n.second, stretch, noise.NORMAL_NOISE_FACTOR, n.value_factor, x, fy, fz, mut out)
+}
+
+priv fn add_octaves(o: noise.OctaveNoise, stretch: f64, shift: f64, scale: f64, x: i32, y: f64, z: f64, mut out: [f64]) {
+    let freq: f64 = o.lowest_freq_input_factor
+    let amp: f64 = o.lowest_freq_value_factor
+    for i in 0..o.count {
+        if o.amplitudes[i] != 0.0 { add_row(o.octaves[i], stretch, shift, freq, o.amplitudes[i] * amp * scale, x, y, z, mut out) }
+        freq *= o.lacunarity
+        amp *= o.persistence
+    }
+}

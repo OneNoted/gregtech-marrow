@@ -5,3 +5,19 @@ pub const NS: str = "gtceu"
 pub fn on_init() needs { marrow.Core } {
     marrow.Core.log(marrow.LogLevel.Info, "GregTech CEu Modern, unofficial Marrow port")
 }
+
+pub fn build_gregtech_mcnt_clot() -> Vec<u8> {
+    let clot: pack.ClotBuilder = pack.ClotBuilder.new()
+    try {
+        let book: Book = Book.load()?
+        let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
+        book.register(mut b)?
+        clot.set_section_bytes(pack.SECT_CONTENT_DEFS, 1, content.ContentPackBuilder.finish(move b).view_of())
+        book.write(mut clot)?
+    } catch {
+        BadMaterial { .. } => {
+            assert false
+        },
+    }
+    clot.finish()
+}

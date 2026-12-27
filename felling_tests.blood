@@ -1,0 +1,25 @@
+namespace gregtech
+
+priv const OAK: u32 = 10
+priv const OAK_LYING: u32 = 11
+priv const BIRCH: u32 = 12
+
+test "an axe takes the same wood above and beside, never below, and starts at the top" {
+    let sim = marrow.sim_new()
+    let cube: [f32; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    marrow.sim_register_block_state(sim, OAK, "minecraft:oak_log[axis=y]", true, marrow.BLOCK_KNOWN, 2.0, cube)
+    marrow.sim_register_block_state(sim, OAK_LYING, "minecraft:oak_log[axis=x]", false, marrow.BLOCK_KNOWN, 2.0, cube)
+    marrow.sim_register_block_state(sim, BIRCH, "minecraft:birch_log[axis=y]", true, marrow.BLOCK_KNOWN, 2.0, cube)
+    provide { marrow.SimHost(sim) } {
+        for y in 60..68i32 { marrow.WorldWrite.set_block(0, 5, y, 5, OAK) }
+        marrow.WorldWrite.set_block(0, 6, 66, 5, OAK_LYING)
+        marrow.WorldWrite.set_block(0, 4, 66, 5, BIRCH)
+        marrow.WorldWrite.set_block(0, 9, 64, 5, OAK)
+        let u: User = User { player: 1, dim: 0, slot: 0, creative: false }
+        let logs: Vec<(Cell, u32)> = u.logs_above(Cell { x: 5, y: 62, z: 5 }, OAK)
+        assert logs.len() == 6
+        assert logs[5].0 == Cell { x: 5, y: 67, z: 5 } && logs[0].0 == Cell { x: 5, y: 63, z: 5 }
+        for l in logs { assert l.0.y > 62 && l.1 != BIRCH }
+    }
+    marrow.sim_close(move sim)
+}

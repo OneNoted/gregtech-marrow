@@ -11,7 +11,6 @@ pub enum Kind {
     Armor
 }
 
-/// One shape a material can take, such as a plate or an ore in granite. `%` stands for the material.
 pub struct Form {
     pub name: str
     pub id: str
@@ -24,7 +23,6 @@ pub struct Form {
     pub tags: Vec<str>
 }
 
-/// Every material in every form it has. An empty id means that the pair does not exist.
 pub struct Book {
     pub materials: Materials
     pub traits: Vec<u64>

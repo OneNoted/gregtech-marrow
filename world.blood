@@ -1,6 +1,5 @@
 namespace gregtech
 
-/// The stones a vein may turn into ore, and the layer that is allowed to do it. The names are the forms of the ore blocks.
 pub const GROUNDS: str = """
 stone|minecraft:stone|stone netherrack
 granite|minecraft:granite|stone netherrack
@@ -17,20 +16,28 @@ endstone|minecraft:end_stone|endstone
 pub const KEPT_CHUNKS: u64 = 128
 pub const UNCHANGED: u16 = 0xffff
 
-/// A block that a vein wants, with the bit of the layer whose stones it may change.
 @derive(Copy)
 priv struct Mark {
     spot: Spot
     layer: u8
 }
 
-/// The veins of one starting chunk, sorted into the chunks they reach.
+@derive(Copy)
+priv struct Hint {
+    x: i32
+    y: i32
+    z: i32
+    heart: u8
+    place: RockPlace
+    material: u16
+}
+
 priv struct Node {
     dim: i32
     cx: i32
     cz: i32
-    hearts: Vec<Heart>
     marks: Vec<Vec<Mark>>
+    hints: Vec<Vec<Hint>>
 }
 
 priv struct Ground {
@@ -39,26 +46,20 @@ priv struct Ground {
     ores: Vec<u32>
 }
 
+@derive(Default)
+priv struct Survey {
+    dim: i32
+    cx: i32
+    cz: i32
+    heights: Vec<i32>
+}
+
 pub struct World {
     pub veins: Veins
     grounds: Vec<Ground>
-    rocks: Vec<u32>
+    rocks: Vec<RockStates>
     nodes: Vec<Node>
-}
-
-pub struct Mod {
-    pub materials: Materials
-    /// Empty until the first chunk, then the one that is open.
-    pub worlds: Vec<World> = []
-}
-
-pub struct Anchor {
-    pub inner: std.Box<Mod>
-}
-
-priv fn new_anchor() -> Anchor {
-    let materials: Materials = Materials.load() catch { _ => Materials { all: [], by_name: Map.new() } }
-    Anchor { inner: std.Box.new<Mod>(Mod { materials: move materials }) }
+    surveys: Vec<Survey>
 }
 
 priv fn block_of(id: str) -> u32 needs { marrow.Data } {
@@ -68,7 +69,7 @@ priv fn block_of(id: str) -> u32 needs { marrow.Data } {
     }
 }
 
-priv fn World.open(ms: Materials, seed: u64) -> World needs { marrow.Data, marrow.WorldRead } fails { BadMaterial } {
+pub fn World.open(ms: Materials, seed: u64) -> World needs { marrow.Data, marrow.WorldRead } fails { BadMaterial } {
     let forms: Map<str, str> = Map.new()
     for line in FORMS.lines() {
         let c: Vec<str> = line.split("|")
@@ -87,12 +88,11 @@ priv fn World.open(ms: Materials, seed: u64) -> World needs { marrow.Data, marro
         for m in ms.all { ores.push(if m.ore is .Some(_) { block_of("$NS:${pattern.replace("%", m.name)}") } else { 0 }) }
         grounds.push(Ground { state: marrow.WorldRead.block_state_id(c[1]) ?? 0, layers, ores: move ores })
     }
-    let rocks: Vec<u32> = []
-    for m in ms.all { rocks.push(if m.ore is .Some(_) { block_of("$NS:${m.name}_indicator") } else { 0 }) }
-    World { veins: Veins.load(ms, seed)?, grounds: move grounds, rocks: move rocks, nodes: [] }
+    let rocks: Vec<RockStates> = []
+    for m in ms.all { rocks.push(if m.ore is .Some(_) { RockStates.of(block_of("$NS:${m.name}_indicator")) } else { RockStates {} }) }
+    World { veins: Veins.load(ms, seed)?, grounds: move grounds, rocks: move rocks, nodes: [], surveys: [] }
 }
 
-/// Which layers of veins a dimension has.
 pub fn layers_of(dim: i32) -> Vec<u8> {
     match dim {
         0 => [0, 1],
@@ -104,23 +104,45 @@ pub fn layers_of(dim: i32) -> Vec<u8> {
 
 priv const SIDE: i32 = 2 * REACH_CHUNKS + 1
 
+priv fn cell_of(cx: i32, cz: i32, x: i32, z: i32) -> Option<u64> {
+    let ox: i32 = (x >> 4) - cx + REACH_CHUNKS
+    let oz: i32 = (z >> 4) - cz + REACH_CHUNKS
+    if ox < 0 || oz < 0 || ox >= SIDE || oz >= SIDE { return .None }
+    .Some((oz * SIDE + ox).to_u64())
+}
+
+priv fn starts_near(cx: i32, cz: i32) -> Vec<(i32, i32)> {
+    let out: Vec<(i32, i32)> = []
+    for ox in (cx - REACH_CHUNKS)..(cx + REACH_CHUNKS + 1) {
+        for oz in (cz - REACH_CHUNKS)..(cz + REACH_CHUNKS + 1) {
+            if ox % GRID_CHUNKS == 0 && oz % GRID_CHUNKS == 0 { out.push((ox, oz)) }
+        }
+    }
+    move out
+}
+
 priv fn World.node(mut w: World, dim: i32, cx: i32, cz: i32) -> u64 {
     for i in 0..w.nodes.len() {
         if w.nodes[i].cx == cx && w.nodes[i].cz == cz && w.nodes[i].dim == dim { return i }
     }
     let hearts: Vec<Heart> = w.veins.hearts(layers_of(dim), cx, cz)
     let marks: Vec<Vec<Mark>> = []
-    for _ in 0..(SIDE * SIDE) { marks.push([]) }
-    for h in hearts {
-        let layer: u8 = 1u8 << w.veins.all[h.vein.to_u64()].layer
+    let hints: Vec<Vec<Hint>> = []
+    for _ in 0..(SIDE * SIDE) {
+        marks.push([])
+        hints.push([])
+    }
+    for i in 0..hearts.len() {
+        let h: Heart = hearts[i]
+        let vein: view Vein = w.veins.all[h.vein.to_u64()]
         for s in w.veins.spots(h) {
-            let ox: i32 = (s.x >> 4) - cx + REACH_CHUNKS
-            let oz: i32 = (s.z >> 4) - cz + REACH_CHUNKS
-            if ox < 0 || oz < 0 || ox >= SIDE || oz >= SIDE { continue }
-            marks[(oz * SIDE + ox).to_u64()].push(Mark { spot: s, layer })
+            if cell_of(cx, cz, s.x, s.z) is .Some(cell) { marks[cell].push(Mark { spot: s, layer: 1u8 << vein.layer }) }
+        }
+        for (x, z) in w.veins.rocks(h) {
+            if cell_of(cx, cz, x, z) is .Some(cell) { hints[cell].push(Hint { x, y: h.y, z, heart: i.to_u8(), place: vein.rock_place, material: vein.rock }) }
         }
     }
-    let node: Node = Node { dim, cx, cz, hearts: move hearts, marks: move marks }
+    let node: Node = Node { dim, cx, cz, marks: move marks, hints: move hints }
     if w.nodes.len() < KEPT_CHUNKS {
         w.nodes.push(move node)
         return w.nodes.len() - 1
@@ -130,72 +152,138 @@ priv fn World.node(mut w: World, dim: i32, cx: i32, cz: i32) -> u64 {
     slot
 }
 
-/// Turns the stone of one finished chunk into ore wherever a vein reaches it.
-priv fn World.place(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+priv struct Patch {
+    from: i32
+    palettes: Vec<Vec<u32>>
+    cells: Vec<u16>
+}
+
+priv fn Patch.new(low: i32, high: i32) -> Patch {
+    let palettes: Vec<Vec<u32>> = []
+    for _ in (low >> 4)..((high >> 4) + 1) { palettes.push([]) }
+    let size: u64 = palettes.len() * 4096
+    Patch { from: low >> 4, palettes: move palettes, cells: Vec.filled(size, UNCHANGED) }
+}
+
+priv fn Patch.cell(p: Patch, x: i32, y: i32, z: i32) -> u64 {
+    ((y - p.from * 16) * 256 + (z & 15) * 16 + (x & 15)).to_u64()
+}
+
+priv fn Patch.set(mut p: Patch, x: i32, y: i32, z: i32, state: u32) {
+    let at: u64 = ((y >> 4) - p.from).to_u64()
+    let slot: u64 = p.palettes[at].len()
+    for k in 0..p.palettes[at].len() {
+        if p.palettes[at][k] == state { slot = k }
+    }
+    if slot == p.palettes[at].len() { p.palettes[at].push(state) }
+    let cell: u64 = p.cell(x, y, z)
+    p.cells[cell] = slot.to_u16()
+}
+
+priv fn Patch.write(p: Patch, dim: i32, cx: i32, cz: i32) needs { marrow.WorldWrite } {
+    for i in 0..p.palettes.len() {
+        if p.palettes[i].is_empty() { continue }
+        let _ = marrow.WorldWrite.write_chunk_sections(dim, cx, cz, p.from + i.to_i32(), 0, p.palettes[i], p.cells.view_of()[(i * 4096)..((i + 1) * 4096)])
+    }
+}
+
+priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let low: i32 = 1000
     let high: i32 = -1000
     let picked: Vec<Mark> = []
-    for ox in (cx - REACH_CHUNKS)..(cx + REACH_CHUNKS + 1) {
-        for oz in (cz - REACH_CHUNKS)..(cz + REACH_CHUNKS + 1) {
-            if ox % GRID_CHUNKS != 0 || oz % GRID_CHUNKS != 0 { continue }
-            let at: u64 = w.node(dim, ox, oz)
-            let cell: u64 = ((cz - oz + REACH_CHUNKS) * SIDE + cx - ox + REACH_CHUNKS).to_u64()
-            for m in w.nodes[at].marks[cell] {
-                if m.spot.y < low { low = m.spot.y }
-                if m.spot.y > high { high = m.spot.y }
-                picked.push(m)
-            }
+    for (ox, oz) in starts_near(cx, cz) {
+        let at: u64 = w.node(dim, ox, oz)
+        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
+        for m in w.nodes[at].marks[cell] {
+            low = std.num.min(low, m.spot.y)
+            high = std.num.max(high, m.spot.y)
+            picked.push(m)
         }
     }
     if picked.is_empty() { return }
-    let from: i32 = low >> 4
-    let to: i32 = high >> 4
-    let tall: u64 = ((to - from + 1) * 16).to_u64()
+    let patch: Patch = Patch.new(low, high)
+    let tall: u64 = patch.palettes.len() * 16
     let blocks: Vec<u32> = Vec.filled(tall * 256, 0)
-    if marrow.WorldRead.get_blocks(dim, cx * 16, from * 16, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return }
-    let palettes: Vec<Vec<u32>> = []
-    for _ in from..(to + 1) { palettes.push([]) }
-    let changes: Vec<u16> = Vec.filled(tall * 256, UNCHANGED)
+    if marrow.WorldRead.get_blocks(dim, cx * 16, patch.from * 16, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return }
     for m in picked {
         let s: Spot = m.spot
         if s.material == FILLER { continue }
-        let cell: u64 = ((s.y - from * 16) * 256 + (s.z & 15) * 16 + (s.x & 15)).to_u64()
+        let cell: u64 = patch.cell(s.x, s.y, s.z)
         for g in w.grounds {
             if g.state != blocks[cell] || g.layers & m.layer == 0 { continue }
             let ore: u32 = g.ores[s.material.to_u64()]
             if ore == 0 { break }
-            let p: u64 = ((s.y >> 4) - from).to_u64()
-            let slot: u64 = palettes[p].len()
-            for k in 0..palettes[p].len() {
-                if palettes[p][k] == ore { slot = k }
-            }
-            if slot == palettes[p].len() { palettes[p].push(ore) }
-            changes[cell] = slot.to_u16()
+            patch.set(s.x, s.y, s.z, ore)
             blocks[cell] = ore
             break
         }
     }
-    for p in 0..palettes.len() {
-        if palettes[p].is_empty() { continue }
-        let _ = marrow.WorldWrite.write_chunk_sections(dim, cx, cz, from + p.to_i32(), 0, palettes[p], changes.view_of()[(p * 4096)..((p + 1) * 4096)])
-    }
+    patch.write(dim, cx, cz)
 }
 
-pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let ev: marrow.EventContext = marrow.Core.event_context()
-    if marrow.chunk_gen_stage(ev) != marrow.CHUNK_STAGE_TOP_LAYER || layers_of(ev.dim).is_empty() { return }
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    let seed: u64 = marrow.Core.rng_seed()
-    if all[0].worlds.is_empty() || all[0].worlds[0].veins.seed != seed {
-        all[0].worlds.clear()
-        try {
-            let w: World = World.open(all[0].materials, seed)?
-            all[0].worlds.push(move w)
-        } catch {
-            BadMaterial { .. } => return,
+priv fn World.survey(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead } {
+    let heights: Vec<i32> = []
+    for (ox, oz) in starts_near(cx, cz) {
+        let at: u64 = w.node(dim, ox, oz)
+        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
+        for h in w.nodes[at].hints[cell] {
+            if h.place == .Surface { heights.push(Column.whole(dim, h.x, h.z).ground()) }
         }
     }
-    all[0].worlds[0].place(ev.dim, ev.cx, ev.cz)
+    if !heights.is_empty() { w.surveys.push(Survey { dim, cx, cz, heights: move heights }) }
+}
+
+priv fn World.take_survey(mut w: World, dim: i32, cx: i32, cz: i32) -> Vec<i32> {
+    for i in 0..w.surveys.len() {
+        if w.surveys[i].cx == cx && w.surveys[i].cz == cz && w.surveys[i].dim == dim { return try { std.Vec.take(mut w.surveys, i)?.heights } catch { _ => [] } }
+    }
+    []
+}
+
+priv fn World.place_rocks(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let heights: Vec<i32> = w.take_survey(dim, cx, cz)
+    let surveyed: u64 = 0
+    let found: Vec<(i32, i32, i32, u32)> = []
+    for (ox, oz) in starts_near(cx, cz) {
+        let at: u64 = w.node(dim, ox, oz)
+        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
+        let stopped: Option<u8> = .None
+        for h in w.nodes[at].hints[cell] {
+            let start: i32 = h.y
+            if h.place == .Surface {
+                if surveyed >= heights.len() { continue }
+                start = std.num.max(h.y, heights[surveyed])
+                surveyed += 1
+            }
+            if stopped == .Some(h.heart) { continue }
+            let rock: RockStates = w.rocks[h.material.to_u64()]
+            let spot: Option<i32> = Column.whole(dim, h.x, h.z).rest(h.place, start)
+            let free: bool = false
+            if spot is .Some(y) {
+                free = !found.any(|f| f.0 == h.x && f.1 == y && f.2 == h.z)
+                if free { found.push((h.x, y, h.z, if h.place == .Below { rock.hanging } else { rock.lying })) }
+            }
+            if !free { stopped = .Some(h.heart) }
+        }
+    }
+    if found.is_empty() { return }
+    let low: i32 = found[0].1
+    let high: i32 = found[0].1
+    for f in found {
+        low = std.num.min(low, f.1)
+        high = std.num.max(high, f.1)
+    }
+    let patch: Patch = Patch.new(low, high)
+    for f in found {
+        if f.3 != 0 { patch.set(f.0, f.1, f.2, f.3) }
+    }
+    patch.write(dim, cx, cz)
+}
+
+pub fn World.decorate(mut w: World, stage: u8, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if stage == marrow.CHUNK_STAGE_RAW_GEN { w.survey(dim, cx, cz) }
+    if stage == marrow.CHUNK_STAGE_TOP_LAYER {
+        w.place_ores(dim, cx, cz)
+        w.place_rocks(dim, cx, cz)
+    }
 }

@@ -1,0 +1,26 @@
+namespace gregtech
+
+priv fn column(text: str) -> Column {
+    let facts: Vec<marrow.BlockFacts> = []
+    for i in 0..text.len() {
+        let solid: bool = text.byte(i) == 0x23
+        let flags: u32 = if solid { marrow.BLOCK_STURDY_UP | marrow.BLOCK_STURDY_DOWN } else if text.byte(i) == 0x2e { marrow.BLOCK_AIR } else { marrow.BLOCK_FLUID_WATER }
+        facts.push(marrow.BlockFacts { flags, hardness: 1.0, first_box: 0, box_count: if solid { 1 } else { 0 } })
+    }
+    Column { low: -4, facts: move facts }
+}
+
+test "rocks lie on the ground, in the next cave above or hang in the next one below" {
+    let c: Column = column("####..##...##...")
+    assert c.ground() == 9
+    assert c.rest(.Surface, 9) == .Some(9) && c.rest(.Surface, 8) == .None && c.rest(.Surface, 10) == .None
+    assert c.rest(.Above, -3) == .Some(0) && c.rest(.Above, 2) == .Some(4) && c.rest(.Above, 1) == .Some(4)
+    assert c.rest(.Below, 8) == .Some(6) && c.rest(.Below, 3) == .Some(1) && c.rest(.Below, -1) == .None
+}
+
+test "water and the ends of the world hold no rocks" {
+    let sea: Column = column("####~~~~")
+    assert sea.ground() == 0 && sea.rest(.Surface, 0) == .None && sea.rest(.Above, 0) == .None
+    let full: Column = column("####")
+    assert full.ground() == 0 && full.rest(.Surface, 0) == .None && full.rest(.Above, -4) == .None && full.rest(.Below, 100) == .None
+}

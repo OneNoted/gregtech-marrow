@@ -21,7 +21,6 @@ pub fn Titles.load() -> Titles {
     Titles { materials: pairs(MATERIAL_TITLES), dust_words: pairs(DUST_WORDS), polymer: pairs(POLYMER_TITLES), own: pairs(OWN_TITLES) }
 }
 
-/// `annealed_copper` becomes `Annealed Copper`.
 pub fn title_of(id: str) -> str {
     let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(id.len())
     let start: bool = true

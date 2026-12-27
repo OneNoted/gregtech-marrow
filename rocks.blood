@@ -1,0 +1,116 @@
+namespace gregtech
+
+@derive(Copy)
+pub struct RockStates {
+    pub lying: u32 = 0
+    pub hanging: u32 = 0
+}
+
+pub fn RockStates.of(state: u32) -> RockStates needs { marrow.WorldRead } {
+    RockStates {
+        lying: marrow.WorldRead.block_state_with(state, "facing", "down") ?? 0
+        hanging: marrow.WorldRead.block_state_with(state, "facing", "up") ?? 0
+    }
+}
+
+pub struct Column {
+    low: i32
+    facts: Vec<marrow.BlockFacts>
+}
+
+pub fn height_of(dim: i32) -> (i32, i32) {
+    if dim == 0 { (-64, 320) } else { (0, 256) }
+}
+
+pub fn Column.whole(dim: i32, x: i32, z: i32) -> Column needs { marrow.WorldRead } {
+    let (low, top): (i32, i32) = height_of(dim)
+    let tall: u32 = (top - low).to_u32()
+    let states: Vec<u32> = Vec.filled(tall.to_u64(), 0)
+    let facts: Vec<marrow.BlockFacts> = Vec.filled(tall.to_u64(), marrow.block_facts_empty())
+    if marrow.WorldRead.get_blocks(dim, x, low, z, 1, tall, 1, mut states.view_of_mut()) != 0 {
+        let _ = marrow.WorldRead.block_facts(states, mut facts.view_of_mut())
+    }
+    Column { low, facts: move facts }
+}
+
+priv fn Column.has(c: Column, y: i32, flag: u32) -> bool {
+    y >= c.low && y < c.low + c.facts.len().to_i32() && c.facts[(y - c.low).to_u64()].flags & flag != 0
+}
+
+pub fn Column.ground(c: Column) -> i32 {
+    let left: u64 = c.facts.len()
+    while left > 0 && c.facts[left - 1].box_count == 0 { left -= 1 }
+    c.low + left.to_i32()
+}
+
+pub fn Column.rest(c: Column, place: RockPlace, y: i32) -> Option<i32> {
+    let hangs: bool = place == .Below
+    let step: i32 = if hangs { 1 } else { -1 }
+    let hold: u32 = if hangs { marrow.BLOCK_STURDY_DOWN } else { marrow.BLOCK_STURDY_UP }
+    let at: i32 = y
+    while at >= c.low && at < c.low + c.facts.len().to_i32() {
+        if c.has(at, marrow.BLOCK_AIR) && c.has(at + step, hold) { return .Some(at) }
+        if place == .Surface { return .None }
+        at -= step
+    }
+    .None
+}
+
+pub fn facts_of(state: u32) -> marrow.BlockFacts needs { marrow.WorldRead } {
+    let facts: [marrow.BlockFacts; 1] = [marrow.block_facts_empty()]
+    let _ = marrow.WorldRead.block_facts([state], mut facts)
+    facts[0]
+}
+
+pub const ROCK_FLAGS: u32 = content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE | content.BLK_FACE_CLICKED
+priv const ROCK_TURNS: [str; 6] = ["", ",\"x\":180", ",\"y\":90", ",\"y\":270", ",\"x\":270", ",\"x\":90"]
+
+pub fn shape_rock(mut b: content.ContentPackBuilder, path: str) {
+    let lying: content.QuarterBox = content.QuarterBox.from_pixels(2, 0, 2, 14, 3, 14)
+    for face in 0..6u8 {
+        let _ = b.set_block_shape_msh2(NS, path, face.to_u16(), [content.quarter_box_rotate_facing(lying, content.FACE_DOWN, face)])
+    }
+    let extras: content.BlockExtras = content.block_extras_default()
+    extras.flags = content.MBLX_NEIGHBOR_EVENT | content.MBLX_PLACE_CHECK
+    let _ = b.set_block_extras(NS, path, extras)
+    let _ = b.set_block_sound(NS, path, .Gravel)
+}
+
+pub fn rock_states(model: str) -> str {
+    let out: Vec<str> = []
+    for i in 0..FACES.len() { out.push("\"facing=${FACES[i]}\":{\"model\":\"$model\"${ROCK_TURNS[i]}}") }
+    std.text.join(out, ",")
+}
+
+priv fn facing_of(state: u32) -> Option<u64> needs { marrow.WorldRead } {
+    let raw: [u8; 8] = [0; 8]
+    let size: i32 = marrow.WorldRead.block_state_prop(state, "facing", mut raw)
+    if size < 0 || size > 8 { return .None }
+    let name: str = std.text.from_utf8_slice(raw[0..size.to_u64()]) catch { _ => "" }
+    for i in 0..FACES.len() {
+        if FACES[i] == name { return .Some(i) }
+    }
+    .None
+}
+
+priv fn holds(dim: i32, x: i32, y: i32, z: i32, face: u64) -> bool needs { marrow.WorldRead } {
+    let c: Cell = Cell { x, y, z }.step(face, 1)
+    marrow.block_face_sturdy(facts_of(marrow.WorldRead.get_block(dim, c.x, c.y, c.z)).flags, opposite(face).to_u8())
+}
+
+pub fn crumble(dim: i32, x: i32, y: i32, z: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = marrow.WorldRead.get_block(dim, x, y, z)
+    let _ = marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, 0, marrow.TOOL_SLOT_NONE, 0, 0, 0)
+    let _ = marrow.WorldWrite.level_event(dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, x, y, z, state)
+    marrow.WorldWrite.set_block(dim, x, y, z, 0)
+}
+
+pub fn rock_holds(dim: i32, c: Cell) -> bool needs { marrow.WorldRead } {
+    let .Some(face) = facing_of(marrow.WorldRead.get_block(dim, c.x, c.y, c.z)) else { return true }
+    holds(dim, c.x, c.y, c.z, face)
+}
+
+pub fn refuse_bad_place(ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(face) = facing_of(ev.state) else { return }
+    if face != DOWN && face != UP || !holds(ev.dim, ev.x, ev.y, ev.z, face) { let _ = marrow.WorldWrite.block_event_reply(marrow.BEV_REPLY_CANCEL, 0, 0) }
+}

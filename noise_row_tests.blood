@@ -1,0 +1,19 @@
+namespace gregtech
+
+test "a row of noise is the same as point by point" {
+    for seed in 0..12u64 {
+        let n: noise.NormalNoise = if seed % 3 == 0 { noise.NormalNoise.from_seed(seed, -8, [1.0, 0.0, 0.5]) } else { noise.NormalNoise.from_seed(seed, -7, [1.0]) }
+        let row: [f64; 90] = [0.0; 90]
+        let x: i32 = seed.to_i32() * 100003 - 600000
+        let stretch: f64 = if seed % 2 == 0 { 1.5 } else { 4.0 }
+        for step in 0..40i32 {
+            let y: i32 = step * 3 - 64
+            let z: i32 = x + step * 7
+            noise_row(n, stretch, x, y, z, mut row)
+            for i in 0..90i32 {
+                let one: f64 = n.sample3((x + i).to_f64() * stretch, y.to_f64() * stretch, z.to_f64() * stretch)
+                assert std.f64.abs(row[i.to_u64()] - one) < 1.0e-11
+            }
+        }
+    }
+}

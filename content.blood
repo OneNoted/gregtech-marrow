@@ -175,7 +175,6 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
 priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
     let ex: content.ItemExtras = content.item_extras_empty()
     ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
-    if t.crafts { ex.flags |= content.MITX_FLAG_KEEP_CRAFT_REMAINDER_COMPONENTS }
     ex.tool_damage_per_block = t.cost_per_block()
     ex.weapon_damage_per_attack = t.cost_per_hit()
     ex.mineable_tag = t.mines.clone()
@@ -233,6 +232,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
                 if t.can(.Path) || t.can(.Till) || t.can(.Fell) {
                     b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else { "minecraft:axe" }, ..content.item_ext2_empty() })
                 }
+                let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8())
             } else if form.kind is .Armor {
                 let .Some(a) = m.armor else { fail BadMaterial { line: path, why: "is armour of a material without armour facts" } }
                 b.add_item_in_tab(NS, path, armor_def(form.name, a), NS, TAB_TOOLS)

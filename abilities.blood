@@ -46,6 +46,7 @@ pub struct User {
     pub dim: i32
     pub slot: u16
     pub creative: bool
+    pub magnetic: bool = false
 }
 
 pub fn main_hand(player: u32) -> u16 needs { marrow.WorldRead } {
@@ -98,13 +99,17 @@ priv fn User.hit_face(u: User, c: Cell) -> u64 needs { marrow.WorldRead } {
     face_towards(look)
 }
 
+priv fn User.hand(u: User) -> u16 {
+    if u.slot == OFF_HAND_SLOT { marrow.PLAYER_SLOT_OFF_HAND } else { marrow.PLAYER_SLOT_MAIN_HAND }
+}
+
 priv fn User.uses_left(u: User) -> u32 needs { marrow.WorldRead } {
     let .Some(d) = marrow.WorldRead.player_item_details(u.player, u.slot) else { return 0 }
     if u.creative || d.max_damage == 0 { std.u32.MAX } else { d.max_damage - std.num.min(d.damage, d.max_damage) }
 }
 
 priv fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
-    !marrow.WorldWrite.damage_player_item(u.player, u.slot, cost).broke
+    !marrow.WorldWrite.damage_player_item(u.player, u.hand(), cost).broke
 }
 
 priv fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
@@ -124,8 +129,37 @@ pub fn User.has_silk_touch(u: User) -> bool needs { marrow.WorldRead } {
     false
 }
 
-pub fn User.drop(u: User, c: Cell, item: u64, count: i64) needs { marrow.WorldWrite } {
+pub fn User.drop(u: User, c: Cell, item: u64, count: i64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !blocks_drop(u.dim) || u.magnetic && pull(u.player, u.dim, stack(item, count)) { return }
     let _ = marrow.WorldWrite.drop_item_ex(u.dim, c.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, stack(item, count), 10)
+}
+
+priv fn blocks_drop(dim: i32) -> bool needs { marrow.WorldRead } {
+    marrow.WorldRead.game_rule_bool(dim, id_of("minecraft:block_drops")) ?? true
+}
+
+priv fn pull(player: u32, dim: i32, s: marrow.StackHandle) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(pose) = marrow.WorldRead.player_pose(player) else { return false }
+    marrow.WorldWrite.drop_item_ex(dim, pose.0, marrow.Vec3d { x: 0.0, y: 0.0, z: 0.0 }, s, 0)
+}
+
+priv fn change_loot(op: u32, s: marrow.LootStack) -> bool needs { marrow.WorldWrite } {
+    marrow.WorldWrite.loot_edit(marrow.LootEdit { op, count: s.count, meta_id: s.meta_id, flags: 0, a_hash: s.item_hash, b_hash: 0 })
+}
+
+pub fn pull_loot(player: u32, dim: i32, mines: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if player == 0 || marrow.WorldRead.player_dim(player) != dim || mines && !blocks_drop(dim) { return }
+    let all: [marrow.LootStack; 256] = [marrow.loot_stack_empty(); 256]
+    let n: u64 = marrow.WorldWrite.loot_stacks(mut all).to_u64()
+    if n == all.len() { return }
+    for s in all[0..n] {
+        if s.meta_id == marrow.META_ID_INVALID { return }
+    }
+    if !change_loot(marrow.LOOT_EDIT_CLEAR, marrow.loot_stack_empty()) { return }
+    for s in all[0..n] {
+        let item: marrow.StackHandle = marrow.StackHandle { key: resource.key_from_bits(s.item_hash), amount: s.count.to_i64(), aux_val: s.meta_id.to_u64() }
+        if !pull(player, dim, item) { let _ = change_loot(marrow.LOOT_EDIT_ADD, s) }
+    }
 }
 
 priv fn User.clear(u: User, c: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -141,7 +175,7 @@ priv fn User.count_block(u: User, state: u32) needs { marrow.WorldRead, marrow.W
 
 pub fn User.mine(u: User, c: Cell, state: u32, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if !u.creative {
-        let _ = marrow.WorldWrite.drop_block_loot(u.dim, c.x, c.y, c.z, state, u.player, u.slot, 0, 0, marrow.DROP_LOOT_INCLUDE_BE | marrow.DROP_LOOT_SPAWN_AFTER_BREAK | marrow.DROP_LOOT_DROP_XP)
+        let _ = marrow.WorldWrite.drop_block_loot(u.dim, c.x, c.y, c.z, 0, u.player, u.hand(), 0, 0, marrow.DROP_LOOT_INCLUDE_BE | marrow.DROP_LOOT_SPAWN_AFTER_BREAK | marrow.DROP_LOOT_DROP_XP)
         u.count_block(state)
     }
     u.clear(c, state)
@@ -245,10 +279,12 @@ pub fn User.place_torch(u: User, clicked: Cell, face: u64, hit: marrow.EventHit)
     let id: u64 = torch.key.bits
     if facts_of(u.at(c)).flags & marrow.BLOCK_REPLACEABLE == 0 || !u.may(c) { return false }
     let .Some(state) = marrow.WorldRead.block_placement_state(u.player, u.dim, c.x, c.y, c.z, face.to_u8(), hit.hit_x, hit.hit_y, hit.hit_z, id) else { return false }
-    if !marrow.WorldWrite.place_block_as(u.player, u.dim, c.x, c.y, c.z, state, id) { return false }
-    if !u.creative {
-        torch.amount -= 1
-        let _ = marrow.WorldWrite.set_player_slot(u.player, slot, if torch.amount > 0 { torch } else { marrow.stack_handle_empty() })
+    let rest: marrow.StackHandle = torch
+    rest.amount -= 1
+    if !u.creative && !marrow.WorldWrite.set_player_slot(u.player, slot, if rest.amount > 0 { rest } else { marrow.stack_handle_empty() }) { return false }
+    if !marrow.WorldWrite.place_block_as(u.player, u.dim, c.x, c.y, c.z, state, id) {
+        if !u.creative { let _ = marrow.WorldWrite.set_player_slot(u.player, slot, torch) }
+        return false
     }
     if marrow.WorldRead.block_sounds(state) is .Some(s) {
         marrow.WorldWrite.play_sound(s.place_hash, 0, u.dim, c.middle(), (s.volume + 1.0) / 2.0, s.pitch * 0.8, 0)
@@ -264,8 +300,7 @@ priv fn User.turn_to(u: User, c: Cell, from: u32, to: u32, sound: str) -> bool n
     true
 }
 
-pub fn User.turn_block(u: User, c: Cell, face: u64, hit: marrow.EventHit, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let state: u32 = u.at(c)
+pub fn User.turn_block(u: User, c: Cell, state: u32, face: u64, hit: marrow.EventHit, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let name: str = block_name(state)
     if in_tag("minecraft:rails", id_of(name)) { return true }
     if !u.may(c) { return false }
@@ -280,8 +315,7 @@ pub fn User.turn_block(u: User, c: Cell, face: u64, hit: marrow.EventHit, sound:
     u.turn_to(c, state, marrow.WorldRead.block_state_transform(state, turn, marrow.BLOCK_MIRROR_NONE), sound)
 }
 
-pub fn User.turn_rail(u: User, c: Cell, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let state: u32 = u.at(c)
+pub fn User.turn_rail(u: User, c: Cell, state: u32, sound: str) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     if !in_tag("minecraft:rails", id_of(block_name(state))) || !u.may(c) { return false }
     u.turn_to(c, state, marrow.WorldRead.block_state_transform(state, marrow.BLOCK_ROT_CW_90, marrow.BLOCK_MIRROR_NONE), sound)
 }

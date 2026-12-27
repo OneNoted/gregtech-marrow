@@ -1,0 +1,24 @@
+namespace gregtech
+
+test "a magnetic tool pulls whole loot to its player and leaves other loot alone" {
+    let sim = marrow.sim_new()
+    let stone: marrow.LootStack = marrow.LootStack { item_hash: id_of("minecraft:cobblestone"), count: 3, meta_id: 0 }
+    let odd: marrow.LootStack = marrow.LootStack { item_hash: id_of("minecraft:shulker_box"), count: 1, meta_id: marrow.META_ID_INVALID }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 10.0, y: 64.0, z: -3.0 })
+    provide { marrow.SimHost(sim) } {
+        marrow.sim_begin_loot_modify(sim, marrow.loot_context_info_empty(), [stone, stone])
+        pull_loot(7, 0, true)
+        assert marrow.sim_finish_loot_modify(sim).is_empty()
+        let got: Vec<marrow.SimDroppedItemEx> = marrow.sim_dropped_items_ex(sim)
+        assert got.len() == 2 && got[0].pos.x == 10.0 && got[0].pos.z == -3.0 && got[0].pickup_delay == 0
+        marrow.sim_begin_loot_modify(sim, marrow.loot_context_info_empty(), [stone, odd])
+        pull_loot(7, 0, true)
+        assert marrow.sim_finish_loot_modify(sim).len() == 2
+        marrow.sim_begin_loot_modify(sim, marrow.loot_context_info_empty(), [stone])
+        pull_loot(7, 1, true)
+        pull_loot(8, 0, true)
+        assert marrow.sim_finish_loot_modify(sim).len() == 1
+        assert marrow.sim_dropped_items_ex(sim).len() == 2
+    }
+    marrow.sim_close(move sim)
+}

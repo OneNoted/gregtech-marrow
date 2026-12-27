@@ -1,0 +1,11 @@
+namespace gregtech
+
+test "a survey is used once and leaves nothing behind for the first chunk" {
+    let w: World = World { veins: Veins.load(Materials.load()?, 1)?, grounds: [], rocks: [], nodes: [], surveys: [] }
+    w.surveys.push(Survey { dim: 0, cx: 5, cz: 5, heights: [70] })
+    w.surveys.push(Survey { dim: 0, cx: 0, cz: 0, heights: [80, 81] })
+    assert w.take_survey(0, 5, 5) == [70]
+    assert w.take_survey(0, 5, 5).is_empty()
+    assert w.take_survey(0, 0, 0) == [80, 81]
+    assert w.surveys.is_empty()
+}

@@ -47,7 +47,7 @@ priv struct Ground {
 }
 
 @derive(Default)
-priv struct Survey {
+pub struct Survey {
     dim: i32
     cx: i32
     cz: i32
@@ -233,9 +233,9 @@ priv fn World.survey(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.Wo
     if !heights.is_empty() { w.surveys.push(Survey { dim, cx, cz, heights: move heights }) }
 }
 
-priv fn World.take_survey(mut w: World, dim: i32, cx: i32, cz: i32) -> Vec<i32> {
+pub fn World.take_survey(mut w: World, dim: i32, cx: i32, cz: i32) -> Vec<i32> {
     for i in 0..w.surveys.len() {
-        if w.surveys[i].cx == cx && w.surveys[i].cz == cz && w.surveys[i].dim == dim { return try { std.Vec.take(mut w.surveys, i)?.heights } catch { _ => [] } }
+        if w.surveys[i].cx == cx && w.surveys[i].cz == cz && w.surveys[i].dim == dim { return try { w.surveys.swap_remove(i)?.heights } catch { _ => [] } }
     }
     []
 }

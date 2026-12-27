@@ -4,6 +4,7 @@ namespace gregtech
 pub struct HeldTool {
     pub kind: u64
     pub depth: u8
+    pub magnetic: bool
 }
 
 pub struct Mod {
@@ -31,7 +32,7 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
     for m in materials.all {
         if m.ore is .Some(_) { rocks.insert(content.id_hash(NS, "${m.name}_indicator")) }
         let .Some(stuff) = m.tool else { continue }
-        for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth }) }
+        for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic }) }
     }
     Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed() }
 }
@@ -71,11 +72,15 @@ pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, m
 
 pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldWrite.block_event() else { return }
-    if ev.kind == marrow.BEV_PLACE_CHECK { refuse_bad_place(ev) }
-    if ev.kind != marrow.BEV_NEIGHBOR_CHANGED { return }
+    if ev.kind != marrow.BEV_PLACE_CHECK && ev.kind != marrow.BEV_NEIGHBOR_CHANGED { return }
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
+    if !all[0].rocks.contains(ev.block_hash) { return }
+    if ev.kind == marrow.BEV_PLACE_CHECK {
+        refuse_bad_place(ev)
+        return
+    }
     let at: (i32, Cell) = (ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z })
     if !all[0].loose.contains(at) { all[0].loose.push(at) }
 }
@@ -104,6 +109,7 @@ pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, ma
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return }
     let t: view ToolType = m.kinds[held.kind]
     let u: User = user_of(ev)
+    u.magnetic = held.magnetic
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
     if t.loud { u.sound(t.sound, c) }
     let state: u32 = u.at(c)
@@ -149,8 +155,8 @@ pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, 
     let face: u64 = ev.face.to_u64()
     let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
-        if t.can(.Rails) { return u.turn_rail(c, t.sound) }
-        return t.can(.Turn) && !sneaks && u.turn_block(c, face, hit, t.sound)
+        if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
+        return t.can(.Turn) && !sneaks && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
     }
     if t.can(.Prospect) {
         u.prospect(c, face, held.depth)
@@ -185,6 +191,20 @@ pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
     if all[0].on_use(ev) { marrow.Core.cancel_event() }
 }
 
+pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(info) = marrow.WorldWrite.loot_info() else { return }
+    if info.flags & marrow.LOOT_FLAG_HAS_TOOL == 0 || info.stack_count == 0 { return }
+    let .Some(actors) = marrow.WorldWrite.loot_actors() else { return }
+    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
+    defer marrow.state_release<Anchor>(move lease)
+    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
+    let .Some(held) = all[0].tools.lookup(info.tool_hash) else { return }
+    if !held.magnetic { return }
+    let mines: bool = info.flags & marrow.LOOT_FLAG_HAS_BLOCK != 0
+    let who: u64 = if mines { actors.this_entity.bits } else { actors.attacker_entity.bits }
+    pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
+}
+
 pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
@@ -195,7 +215,8 @@ pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 
 priv fn Mod.drop_loose_rocks(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
     for (dim, c) in m.loose {
-        if !rock_holds(dim, c) { crumble(dim, c.x, c.y, c.z) }
+        let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
+        if m.rocks.contains(id_of(block_name(state))) && !rock_holds(dim, c, state) { crumble(dim, c.x, c.y, c.z) }
     }
     m.loose.clear()
 }
@@ -205,6 +226,7 @@ priv fn Mod.fell_on(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
     while i < m.fellings.len() {
         let player: u32 = m.fellings[i].user.player
         m.fellings[i].user.slot = main_hand(player)
+        if marrow.WorldRead.player_vitals(player) is .Some(v) { m.fellings[i].user.creative = v.game_mode == marrow.GAME_MODE_CREATIVE }
         let held: u64 = marrow.WorldRead.player_slot_get(player, m.fellings[i].user.slot).key.bits
         let axe: Option<u32> = .None
         if m.tools.lookup(held) is .Some(h) {

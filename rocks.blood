@@ -105,8 +105,8 @@ pub fn crumble(dim: i32, x: i32, y: i32, z: i32) needs { marrow.WorldRead, marro
     marrow.WorldWrite.set_block(dim, x, y, z, 0)
 }
 
-pub fn rock_holds(dim: i32, c: Cell) -> bool needs { marrow.WorldRead } {
-    let .Some(face) = facing_of(marrow.WorldRead.get_block(dim, c.x, c.y, c.z)) else { return true }
+pub fn rock_holds(dim: i32, c: Cell, state: u32) -> bool needs { marrow.WorldRead } {
+    let .Some(face) = facing_of(state) else { return true }
     holds(dim, c.x, c.y, c.z, face)
 }
 

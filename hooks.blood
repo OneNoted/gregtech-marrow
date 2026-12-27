@@ -16,6 +16,7 @@ pub struct Mod {
     pub worlds: Vec<World> = []
     pub fellings: Vec<Felling> = []
     pub loose: Vec<(i32, Cell)> = []
+    pub dry: Vec<(i32, Cell)> = []
     pub leaves: Canopy = Canopy { all: [], known: Set.new() }
     pub dice: Dice = Dice { seed: 0 }
 }
@@ -48,7 +49,7 @@ priv fn user_of(ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
     User {
         player: ev.player_id
         dim: ev.dim
-        slot: if ev.hand == marrow.HAND_MAIN { slot_with(ev.player_id, ev.item_hash) } else { OFF_HAND_SLOT }
+        slot: if ev.hand == marrow.HAND_MAIN { main_hand(ev.player_id) } else { OFF_HAND_SLOT }
         creative: ev.flags & marrow.EV_FLAG_CREATIVE != 0
     }
 }
@@ -119,22 +120,24 @@ pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, ma
     let u: User = user_of(ev)
     u.magnetic = held.magnetic
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
-    if t.loud { u.sound(t.sound, c) }
+    let queued: bool = marrow.event_is_queued(ev)
+    if t.loud && !queued { u.sound(t.sound, c) }
     let state: u32 = u.at(c)
     if !u.creative && marrow.event_can_harvest(ev) && !u.has_silk_touch() {
         let instead: Option<(u64, i64)> = .None
         if t.can(.Ice) && is_ice(ev.block_hash) {
             instead = .Some((ev.block_hash, 1))
+            m.dry.push((ev.dim, c))
             u.sound(t.sound, c)
         }
         if t.can(.Crush) { instead = m.crushed.lookup(ev.block_hash) }
         if instead is .Some((item, count)) {
-            marrow.Core.cancel_event()
-            u.mine_for(t, c, state, item, count)
-            return
+            marrow.Core.suppress_vanilla_drops()
+            u.drop(c, item, count)
         }
     }
-    if ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return }
+    if !u.creative && !t.digs() && facts_of(state).hardness > 0.0 { let _ = u.wear(t.cost_per_block().to_u32()) }
+    if queued || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return }
     if !t.reach.is_one() && u.fits_tool(state) { u.mine_around(t, t.reach, c, state) }
     if t.can(.Fell) && is_log(ev.block_hash) && u.fits_tool(state) && !keeps_trees(marrow.event_item_meta_id(ev)) {
         if u.fell(c, state) is .Some(felling) { m.fellings.push(move felling) }
@@ -220,6 +223,7 @@ pub fn on_world_load() needs { marrow.Core } {
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
     all[0].loose.clear()
+    all[0].dry.clear()
     all[0].leaves = Canopy { all: [], known: Set.new() }
     all[0].dice.seed = marrow.Core.rng_seed()
     all[0].fellings.clear()
@@ -230,6 +234,7 @@ pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
     if !all[0].loose.is_empty() { all[0].drop_loose_rocks() }
+    if !all[0].dry.is_empty() { all[0].dry_up() }
     if !all[0].fellings.is_empty() { all[0].fell_on() }
     if all[0].leaves.len() > 0 { all[0].drop_leaves() }
 }
@@ -242,6 +247,14 @@ priv fn Mod.drop_loose_rocks(mut m: Mod) needs { marrow.WorldRead, marrow.WorldW
     m.loose.clear()
 }
 
+priv fn Mod.dry_up(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let water: u32 = state_of("minecraft:water")
+    for (dim, c) in m.dry {
+        if marrow.WorldRead.get_block(dim, c.x, c.y, c.z) == water { marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, 0) }
+    }
+    m.dry.clear()
+}
+
 priv fn Mod.fell_on(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
     let i: u64 = 0
     while i < m.fellings.len() {
@@ -250,10 +263,8 @@ priv fn Mod.fell_on(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
         let v: marrow.PlayerVitals = marrow.WorldRead.player_vitals(player) ?? marrow.player_vitals_empty()
         m.fellings[i].user.creative = v.game_mode == marrow.GAME_MODE_CREATIVE
         let held: u64 = marrow.WorldRead.player_slot_get(player, m.fellings[i].user.slot).key.bits
-        let axe: Option<u32> = .None
-        if m.tools.lookup(held) is .Some(h) {
-            if v.health > 0.0 && m.kinds[h.kind].can(.Fell) { axe = .Some(m.kinds[h.kind].cost_per_block().to_u32()) }
-        }
-        if m.fellings[i].go_on(axe) { i += 1 } else { let _ = m.fellings.swap_remove(i) catch { _ => return } }
+        let axe: bool = false
+        if m.tools.lookup(held) is .Some(h) { axe = v.health > 0.0 && m.kinds[h.kind].can(.Fell) }
+        if axe && m.fellings[i].go_on() { i += 1 } else { let _ = m.fellings.swap_remove(i) catch { _ => return } }
     }
 }

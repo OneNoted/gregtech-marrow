@@ -2,7 +2,6 @@ namespace gregtech
 
 pub const HARDER_BY: f32 = 8.0
 pub const SIGHT: f32 = 6.0
-pub const TIRED_PER_BLOCK: f32 = 0.005
 priv const BAG_SLOTS: u16 = 36
 pub const OFF_HAND_SLOT: u16 = 40
 
@@ -52,15 +51,6 @@ pub struct User {
 
 pub fn main_hand(player: u32) -> u16 needs { marrow.WorldRead } {
     marrow.WorldRead.player_selected_slot(player.to_u64()).to_u16()
-}
-
-pub fn slot_with(player: u32, item: u64) -> u16 needs { marrow.WorldRead } {
-    let now: u16 = main_hand(player)
-    if marrow.WorldRead.player_slot_get(player, now).key.bits == item { return now }
-    for slot in 0..9u16 {
-        if marrow.WorldRead.player_slot_get(player, slot).key.bits == item { return slot }
-    }
-    now
 }
 
 pub fn id_of(name: str) -> u64 {
@@ -172,24 +162,8 @@ pub fn pull_loot(player: u32, dim: i32, mines: bool) needs { marrow.WorldRead, m
     }
 }
 
-priv fn User.clear(u: User, c: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, c.x, c.y, c.z, state)
-    let wet: bool = facts_of(state).flags & marrow.BLOCK_FLUID_WATER != 0
-    u.put(c, if wet { marrow.WorldRead.block_state_id("minecraft:water") ?? 0 } else { 0 })
-}
-
-priv fn User.count_block(u: User, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let _ = marrow.WorldWrite.player_award_stat(u.player, marrow.STAT_BLOCK_MINED, id_of(block_name(state)), 1)
-    let _ = marrow.WorldWrite.player_add_exhaustion(u.player, TIRED_PER_BLOCK)
-}
-
-pub fn User.mine(u: User, c: Cell, state: u32, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    if !u.creative {
-        let _ = marrow.WorldWrite.drop_block_loot(u.dim, c.x, c.y, c.z, 0, u.player, u.hand(), 0, 0, marrow.DROP_LOOT_INCLUDE_BE | marrow.DROP_LOOT_SPAWN_AFTER_BREAK | marrow.DROP_LOOT_DROP_XP)
-        u.count_block(state)
-    }
-    u.clear(c, state)
-    u.creative || facts_of(state).hardness == 0.0 || u.wear(cost)
+pub fn User.break_later(u: User, c: Cell) -> bool needs { marrow.WorldWrite } {
+    marrow.WorldWrite.player_break_block_later(u.player, u.dim, c.x, c.y, c.z)
 }
 
 pub fn User.fits_tool(u: User, state: u32) -> bool needs { marrow.WorldRead } {
@@ -199,21 +173,14 @@ pub fn User.fits_tool(u: User, state: u32) -> bool needs { marrow.WorldRead } {
 pub fn User.mine_around(u: User, t: ToolType, reach: Reach, center: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let hardest: f32 = facts_of(state).hardness + HARDER_BY
     let cost: u32 = t.cost_per_block().to_u32()
+    let left: u32 = u.uses_left()
     for c in reach.cells(center, u.hit_face(center), u.facing()) {
-        if u.uses_left() <= cost { return }
+        if left <= cost { return }
         let there: u32 = u.at(c)
         let facts: marrow.BlockFacts = facts_of(there)
         if facts.flags & marrow.BLOCK_AIR != 0 || facts.hardness < 0.0 || facts.hardness > hardest { continue }
-        if u.fits_tool(there) && u.may(c) && !u.mine(c, there, cost) { return }
+        if u.fits_tool(there) && u.break_later(c) && !u.creative && facts.hardness > 0.0 { left -= cost }
     }
-}
-
-pub fn User.mine_for(u: User, t: ToolType, c: Cell, state: u32, item: u64, count: i64) needs { marrow.WorldRead, marrow.WorldWrite } {
-    u.drop(c, item, count)
-    u.count_block(state)
-    let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, c.x, c.y, c.z, state)
-    u.put(c, 0)
-    let _ = u.wear(t.cost_per_block().to_u32())
 }
 
 pub fn is_ice(id: u64) -> bool needs { marrow.Data } {

@@ -164,7 +164,7 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
         category: if t.weapon { content.ITEM_WEAPON } else { content.ITEM_TOOL }
         attack_dmg: thousandths(t.milli_damage(m))
         attack_speed: thousandths(t.milli_attack_speed(m))
-        mining_speed: if t.weapon || !t.mines.is_empty() { thousandths(t.milli_speed(m).to_i32()) } else { 0.0 }
+        mining_speed: if t.digs() { thousandths(t.milli_speed(m).to_i32()) } else { 0.0 }
         harvest_tier: tier
         enchantability: m.enchantability
         flags: if t.can(.Turn) || t.can(.Rails) || t.can(.Douse) { content.ITEM_USE_FIRST } else { 0 }

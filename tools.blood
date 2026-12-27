@@ -135,6 +135,10 @@ pub fn ToolType.milli_attack_speed(t: ToolType, m: Tool) -> i32 {
     std.num.max(t.attack_speed + m.milli_attack_speed, LOWEST_ATTACK_SPEED)
 }
 
+pub fn ToolType.digs(t: ToolType) -> bool {
+    t.weapon || !t.mines.is_empty()
+}
+
 pub fn ToolType.cost_per_block(t: ToolType) -> u8 {
     if t.breaks { 1 } else { 2 }
 }

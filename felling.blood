@@ -45,8 +45,7 @@ pub fn User.fell(u: User, from: Cell, state: u32) -> Option<Felling> needs { mar
     if logs.is_empty() { .None } else { .Some(Felling { user: u, logs: move logs, wait: 0 }) }
 }
 
-pub fn Felling.go_on(mut f: Felling, axe: Option<u32>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    let .Some(cost) = axe else { return false }
+pub fn Felling.go_on(mut f: Felling) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if marrow.WorldRead.player_dim(f.user.player) != f.user.dim { return false }
     if f.wait > 0 {
         f.wait -= 1
@@ -54,6 +53,6 @@ pub fn Felling.go_on(mut f: Felling, axe: Option<u32>) -> bool needs { marrow.Wo
     }
     f.wait = TICKS_PER_LOG - 1
     let (c, state): (Cell, u32) = f.logs.pop() catch { _ => return false }
-    if f.user.at(c) != state || !f.user.may(c) { return true }
-    f.user.mine(c, state, cost)
+    if f.user.at(c) == state { let _ = f.user.break_later(c) }
+    true
 }

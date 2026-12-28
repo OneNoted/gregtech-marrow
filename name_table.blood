@@ -64,7 +64,6 @@ double_plate|Double % Sheet
 tiny_dust|Tiny Pile of % Pulp
 small_dust|Small Pile of % Pulp
 dust|% Pulp
-ingot|% Ingot
 """
 
 pub const OWN_TITLES: str = """

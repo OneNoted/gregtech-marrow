@@ -72,12 +72,6 @@ gem|quartz|flat|quartz/gem quartz/gem_secondary
 gem|certus|flat|certus/gem certus/gem_secondary certus/gem_overlay
 gem|lapis|flat|lapis/gem lapis/gem_secondary
 gem|radioactive|flat|dull/gem radioactive/gem_secondary dull/gem_overlay
-gem_chipped|dull|flat|dull/gem_chipped dull/gem_chipped_secondary dull/gem_chipped_overlay
-gem_chipped|magnetic|flat|dull/gem_chipped dull/gem_chipped_secondary dull/gem_chipped_overlay magnetic/magnetic_overlay
-gem_chipped|radioactive|flat|dull/gem_chipped radioactive/gem_chipped_secondary dull/gem_chipped_overlay
-gem_flawed|dull|flat|dull/gem_flawed dull/gem_flawed_secondary dull/gem_flawed_overlay
-gem_flawed|magnetic|flat|dull/gem_flawed dull/gem_flawed_secondary dull/gem_flawed_overlay magnetic/magnetic_overlay
-gem_flawed|radioactive|flat|dull/gem_flawed radioactive/gem_flawed_secondary dull/gem_flawed_overlay
 gem_flawless|dull|flat|dull/gem_flawless dull/gem_flawless_secondary dull/gem_flawless_overlay
 gem_flawless|magnetic|flat|dull/gem_flawless dull/gem_flawless_secondary dull/gem_flawless_overlay magnetic/magnetic_overlay
 gem_flawless|radioactive|flat|dull/gem_flawless radioactive/gem_flawless_secondary dull/gem_flawless_overlay

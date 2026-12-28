@@ -11,13 +11,6 @@ priv const QUIETLY: u32 = 18
 @derive(Copy, Eq)
 pub enum Tissue { Other, Leaf, Log }
 
-pub struct Dice { pub seed: u64 }
-
-pub fn Dice.roll(mut d: Dice, sides: u64) -> u64 {
-    d.seed = std.u64.wrapping_add(d.seed, 0x9e3779b97f4a7c15)
-    mix(d.seed) % sides
-}
-
 pub fn hangs_on(cells: [Tissue]) -> bool {
     let middle: i32 = LEAF_REACH * (BOX * BOX + BOX + 1)
     let steps: [i32; 6] = [1, -1, BOX, -BOX, BOX * BOX, -BOX * BOX]
@@ -97,7 +90,7 @@ pub fn Mod.drop_leaves(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow
     let i: u64 = 0
     while i < m.leaves.len() {
         let (dim, c): (i32, Cell) = m.leaves.all[i]
-        if m.dice.roll(FALL_ODDS) != 0 || !marrow.WorldRead.is_loaded(dim, c.x >> 4, c.z >> 4) {
+        if m.dice.next_u64() % FALL_ODDS != 0 || !marrow.WorldRead.is_loaded(dim, c.x >> 4, c.z >> 4) {
             i += 1
             continue
         }
@@ -139,9 +132,9 @@ priv fn light_over(dim: i32, x: i32, y: i32, z: i32) -> u8 needs { marrow.WorldR
 
 pub fn Mod.on_sapling(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
     if ev.kind == marrow.BEV_RANDOM_TICK {
-        if light_over(ev.dim, ev.x, ev.y, ev.z) >= GROWTH_LIGHT && m.dice.roll(GROWTH_ODDS) == 0 { grow(ev) }
+        if light_over(ev.dim, ev.x, ev.y, ev.z) >= GROWTH_LIGHT && m.dice.next_u64() % GROWTH_ODDS == 0 { grow(ev) }
     }
-    if ev.kind == marrow.BEV_BONEMEAL_APPLY && m.dice.roll(100) < BONEMEAL_WORKS { grow(ev) }
+    if ev.kind == marrow.BEV_BONEMEAL_APPLY && m.dice.next_u64() % 100 < BONEMEAL_WORKS { grow(ev) }
 }
 
 priv fn grow(ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {

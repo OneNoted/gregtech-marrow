@@ -15,15 +15,9 @@ pub struct Blob {
 }
 
 pub fn Blob.around(x: i32, y: i32, z: i32, seed: u64) -> Blob {
-    let size: i32 = (SMALLEST_BLOB + mix(seed) % (LARGEST_BLOB - SMALLEST_BLOB + 1)).to_i32()
+    let size: i32 = (SMALLEST_BLOB + noise.mix_stafford_13(seed) % (LARGEST_BLOB - SMALLEST_BLOB + 1)).to_i32()
     let half: i32 = (size + 1) / 2
     Blob { x: x - half, y: y - half, z: z - half, size }
-}
-
-pub fn mix(seed: u64) -> u64 {
-    let z: u64 = std.u64.wrapping_mul(seed ^ seed >> 30, 0xbf58476d1ce4e5b9)
-    z = std.u64.wrapping_mul(z ^ z >> 27, 0x94d049bb133111eb)
-    z ^ z >> 31
 }
 
 priv fn Blob.off(b: Blob, step: i32) -> f64 {

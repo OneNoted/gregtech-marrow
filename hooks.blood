@@ -18,7 +18,7 @@ pub struct Mod {
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
     pub leaves: Canopy = Canopy { all: [], known: Set.new() }
-    pub dice: Dice = Dice { seed: 0 }
+    pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
 }
 
 pub struct Anchor {
@@ -225,7 +225,7 @@ pub fn on_world_load() needs { marrow.Core } {
     all[0].loose.clear()
     all[0].dry.clear()
     all[0].leaves = Canopy { all: [], known: Set.new() }
-    all[0].dice.seed = marrow.Core.rng_seed()
+    all[0].dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
     all[0].fellings.clear()
 }
 

@@ -42,13 +42,6 @@ test "every stone and wood block has its own name and a place in the lists" {
     assert ids.len() == 56 + 15
 }
 
-test "all dice sides come up" {
-    let d: Dice = Dice { seed: 7 }
-    let seen: [u32; 7] = [0; 7]
-    for _ in 0u64..7000 { seen[d.roll(7)] += 1 }
-    for n in seen { assert n > 800 && n < 1200 }
-}
-
 test "nobody knows whether a leaf hangs on a log in land that is not loaded" {
     let sim = marrow.sim_new()
     defer marrow.sim_close(move sim)

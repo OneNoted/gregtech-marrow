@@ -1,0 +1,25 @@
+namespace gregtech
+
+test "a rock without ground crumbles on the next tick, unless the world was left, and on a click" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let (rock, name): (u32, str) = (50, "gtceu:copper_indicator")
+    marrow.sim_register_block_state(sim, rock, "$name[facing=down]", true, marrow.BLOCK_KNOWN, 0.25, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 5.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    marrow.sim_set_block_event(sim, .Some(marrow.BlockHookEvent { kind: marrow.BEV_NEIGHBOR_CHANGED, x: 5, y: 64, z: 5, state: rock, block_hash: id_of(name), ..marrow.block_hook_event_empty() }))
+    marrow.sim_set_event_context(sim, marrow.EventContext { player_id: 7, x: 5, y: 64, z: 5, block_hash: id_of(name), ..marrow.event_context_empty() })
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 5, 64, 5, rock)
+        on_block_event()
+        on_world_load()
+        on_server_tick()
+        assert marrow.WorldRead.get_block(0, 5, 64, 5) == rock
+        on_block_event()
+        on_server_tick()
+        assert marrow.WorldRead.get_block(0, 5, 64, 5) == 0
+        marrow.WorldWrite.set_block(0, 5, 64, 5, rock)
+        on_block_interact()
+        assert marrow.WorldRead.get_block(0, 5, 64, 5) == 0 && marrow.sim_event_cancelled(sim)
+    }
+}

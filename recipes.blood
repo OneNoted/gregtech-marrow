@@ -108,9 +108,7 @@ priv fn Book.resolve(book: Book, word: str, s: Scene) -> Option<str> {
     if name == "base" { name = if mat.gem { "gem" } else { "ingot" } }
     let .Some(at) = book.at(name, m) else { return .None }
     let form: view Form = book.forms[at / book.materials.all.len()]
-    if tag {
-        if form.tags.find_index({ t => t.contains("%") }) is .Some(i) { return .Some("#${form.tags[i].replace("%", mat.name)}") }
-    }
+    if tag && form.tags.find_index({ t => t.contains("%") }) is .Some(i) { return .Some("#${form.tags[i].replace("%", mat.name)}") }
     .Some(book.ids[at].clone())
 }
 

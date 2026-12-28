@@ -193,7 +193,7 @@ pub fn Veins.hearts(v: Veins, layers: [u8], cx: i32, cz: i32) -> Vec<Heart> {
     let out: Vec<Heart> = []
     if cx % GRID_CHUNKS != 0 || cz % GRID_CHUNKS != 0 { return move out }
     let r: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(v.seed, cx, cz))
-    let fresh: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(v.seed, cx, cz))
+    let fresh: noise.Xoroshiro128pp = r
     let shape_seed: u64 = fresh.next_u64()
     let _ = between(mut r, -CENTER_SPREAD, CENTER_SPREAD)
     let _ = between(mut r, -CENTER_SPREAD, CENTER_SPREAD)

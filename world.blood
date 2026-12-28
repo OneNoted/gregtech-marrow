@@ -64,7 +64,7 @@ pub struct World {
 }
 
 pub fn block_of(id: str) -> u32 needs { marrow.Data } {
-    match marrow.Data.find_def_id(content.TBL_BLOCK.to_u8(), content.id_hash_full(id)) {
+    match marrow.Data.find_def_id(content.TBL_BLOCK.to_u8(), id_of(id)) {
         .Some(def) => marrow.mod_block_state(def),
         .None => 0,
     }
@@ -109,11 +109,12 @@ priv fn cell_of(cx: i32, cz: i32, x: i32, z: i32) -> Option<u64> {
     .Some((oz * SIDE + ox).to_u64())
 }
 
-priv fn starts_near(cx: i32, cz: i32) -> Vec<(i32, i32)> {
-    let out: Vec<(i32, i32)> = []
+priv fn starts_near(cx: i32, cz: i32) -> Vec<(i32, i32, u64)> {
+    let out: Vec<(i32, i32, u64)> = []
     for ox in (cx - REACH_CHUNKS)..(cx + REACH_CHUNKS + 1) {
         for oz in (cz - REACH_CHUNKS)..(cz + REACH_CHUNKS + 1) {
-            if ox % GRID_CHUNKS == 0 && oz % GRID_CHUNKS == 0 { out.push((ox, oz)) }
+            if ox % GRID_CHUNKS != 0 || oz % GRID_CHUNKS != 0 { continue }
+            if cell_of(ox, oz, cx * 16, cz * 16) is .Some(cell) { out.push((ox, oz, cell)) }
         }
     }
     move out
@@ -189,9 +190,8 @@ priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marro
     let low: i32 = 1000
     let high: i32 = -1000
     let picked: Vec<Mark> = []
-    for (ox, oz) in starts_near(cx, cz) {
+    for (ox, oz, cell) in starts_near(cx, cz) {
         let at: u64 = w.node(dim, ox, oz)
-        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
         for m in w.nodes[at].marks[cell] {
             low = std.num.min(low, m.spot.y)
             high = std.num.max(high, m.spot.y)
@@ -221,9 +221,8 @@ priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marro
 
 priv fn World.survey(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead } {
     let heights: Vec<i32> = []
-    for (ox, oz) in starts_near(cx, cz) {
+    for (ox, oz, cell) in starts_near(cx, cz) {
         let at: u64 = w.node(dim, ox, oz)
-        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
         for h in w.nodes[at].hints[cell] {
             if h.place == .Surface { heights.push(Column.whole(dim, h.x, h.z).ground()) }
         }
@@ -242,9 +241,8 @@ priv fn World.place_rocks(mut w: World, dim: i32, cx: i32, cz: i32) needs { marr
     let heights: Vec<i32> = w.take_survey(dim, cx, cz)
     let surveyed: u64 = 0
     let found: Vec<(i32, i32, i32, u32)> = []
-    for (ox, oz) in starts_near(cx, cz) {
+    for (ox, oz, cell) in starts_near(cx, cz) {
         let at: u64 = w.node(dim, ox, oz)
-        let .Some(cell) = cell_of(ox, oz, cx * 16, cz * 16) else { continue }
         let stopped: Option<u8> = .None
         for h in w.nodes[at].hints[cell] {
             let start: i32 = h.y

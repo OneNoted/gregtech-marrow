@@ -105,13 +105,9 @@ priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Cor
     true
 }
 
-priv fn setting(meta: u32, key: str, mut out: [u8]) -> bool needs { marrow.WorldRead } {
-    meta != 0 && marrow.WorldRead.component_read(meta, id_of(key), mut out) == out.len().to_i64()
-}
-
 priv fn keeps_trees(meta: u32) -> bool needs { marrow.WorldRead } {
     let on: [u8; 1] = [0]
-    setting(meta, KEEPS_TREES, mut on) && on[0] != 0
+    meta != 0 && marrow.WorldRead.component_read(meta, id_of(KEEPS_TREES), mut on) == 1 && on[0] != 0
 }
 
 pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {

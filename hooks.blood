@@ -67,7 +67,7 @@ pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, m
 priv fn Mod.decorate(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let seed: u64 = marrow.Core.rng_seed()
     if m.worlds.is_empty() || m.worlds[0].veins.seed != seed {
-        let w: World = World.open(m.materials, seed) catch { _ => return }
+        let w: World = World.open(m.materials, seed) catch { BadMaterial { .. } => return }
         m.worlds = [move w]
     }
     m.worlds[0].decorate(marrow.chunk_gen_stage(ev), ev.dim, ev.cx, ev.cz)
@@ -77,7 +77,7 @@ pub fn on_feature_place(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, 
     if ev.feature_hash == id_of(BLOB_FEATURE) { place_blob(ev) }
 }
 
-pub fn on_block_event() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldWrite.block_event() else { return }
     with_mod { m => m.on_change(ev) }
 }
@@ -96,7 +96,7 @@ pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.WorldRead, m
     with_mod { m => if m.on_click(ev) { marrow.Core.cancel_event() } }
 }
 
-priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let u: User = user_of(ev)
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
     if u.strip(c) { return true }

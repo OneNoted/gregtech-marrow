@@ -27,9 +27,7 @@ pub struct Anchor {
 
 pub fn Mod.load() -> Mod fails { BadMaterial } {
     let materials: Materials = Materials.load()?
-    let kinds: Vec<ToolType> = []
-    let types: Map<str, ToolType> = read_tool_types()?
-    for name in types.keys_view() { kinds.push(types.lookup(name) ?? continue) }
+    let kinds: Vec<ToolType> = read_tool_types()?.values()
     let tools: Map<u64, HeldTool> = Map.new()
     let rocks: Set<u64> = Set.new()
     for m in materials.all {
@@ -54,23 +52,25 @@ priv fn user_of(ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
     }
 }
 
-pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let ev: marrow.EventContext = marrow.Core.event_context()
-    if layers_of(ev.dim).is_empty() { return }
+priv fn with_mod(work: (mut Mod) -> ()) needs { marrow.Core } {
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
+    work(mut all[0])
+}
+
+pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if !layers_of(ev.dim).is_empty() { with_mod { m => m.decorate(ev) } }
+}
+
+priv fn Mod.decorate(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let seed: u64 = marrow.Core.rng_seed()
-    if all[0].worlds.is_empty() || all[0].worlds[0].veins.seed != seed {
-        all[0].worlds.clear()
-        try {
-            let w: World = World.open(all[0].materials, seed)?
-            all[0].worlds.push(move w)
-        } catch {
-            BadMaterial { .. } => return,
-        }
+    if m.worlds.is_empty() || m.worlds[0].veins.seed != seed {
+        let w: World = World.open(m.materials, seed) catch { _ => return }
+        m.worlds = [move w]
     }
-    all[0].worlds[0].decorate(marrow.chunk_gen_stage(ev), ev.dim, ev.cx, ev.cz)
+    m.worlds[0].decorate(marrow.chunk_gen_stage(ev), ev.dim, ev.cx, ev.cz)
 }
 
 pub fn on_feature_place(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -79,30 +79,30 @@ pub fn on_feature_place(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, 
 
 pub fn on_block_event() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldWrite.block_event() else { return }
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    if ev.block_hash == id_of(RUBBER_LEAVES) { return all[0].watch_leaf(ev) }
-    if ev.block_hash == id_of(RUBBER_SAPLING) { return all[0].on_sapling(ev) }
-    if !all[0].rocks.contains(ev.block_hash) || ev.kind != marrow.BEV_PLACE_CHECK && ev.kind != marrow.BEV_NEIGHBOR_CHANGED { return }
-    if ev.kind == marrow.BEV_PLACE_CHECK {
-        refuse_bad_place(ev)
-        return
-    }
+    with_mod { m => m.on_change(ev) }
+}
+
+priv fn Mod.on_change(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.block_hash == id_of(RUBBER_LEAVES) { return m.watch_leaf(ev) }
+    if ev.block_hash == id_of(RUBBER_SAPLING) { return m.on_sapling(ev) }
+    if !m.rocks.contains(ev.block_hash) { return }
+    if ev.kind == marrow.BEV_PLACE_CHECK { return refuse_bad_place(ev) }
     let at: (i32, Cell) = (ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z })
-    if !all[0].loose.contains(at) { all[0].loose.push(at) }
+    if ev.kind == marrow.BEV_NEIGHBOR_CHANGED && !m.loose.contains(at) { m.loose.push(at) }
 }
 
 pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    if user_of(ev).strip(Cell { x: ev.x, y: ev.y, z: ev.z }) { return marrow.Core.cancel_event() }
-    if all[0].rocks.contains(ev.block_hash) && user_of(ev).may(Cell { x: ev.x, y: ev.y, z: ev.z }) {
-        crumble(ev.dim, ev.x, ev.y, ev.z)
-        marrow.Core.cancel_event()
-    }
+    with_mod { m => if m.on_click(ev) { marrow.Core.cancel_event() } }
+}
+
+priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let u: User = user_of(ev)
+    let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
+    if u.strip(c) { return true }
+    if !m.rocks.contains(ev.block_hash) || !u.may(c) { return false }
+    crumble(ev.dim, c)
+    true
 }
 
 priv fn setting(meta: u32, key: str, mut out: [u8]) -> bool needs { marrow.WorldRead } {
@@ -136,7 +136,7 @@ pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, ma
             u.drop(c, item, count)
         }
     }
-    if !u.creative && !t.digs() && facts_of(state).hardness > 0.0 { let _ = u.wear(t.cost_per_block().to_u32()) }
+    if !t.digs() && facts_of(state).hardness > 0.0 { let _ = u.wear(t.cost_per_block().to_u32()) }
     if queued || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return }
     if !t.reach.is_one() && u.fits_tool(state) { u.mine_around(t, t.reach, c, state) }
     if t.can(.Fell) && is_log(ev.block_hash) && u.fits_tool(state) && !keeps_trees(marrow.event_item_meta_id(ev)) {
@@ -147,10 +147,7 @@ pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, ma
 pub fn on_block_break() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     if ev.player_id == 0 || ev.flags & marrow.EV_FLAG_COMMITTED != 0 { return }
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    all[0].on_break(ev)
+    with_mod { m => m.on_break(ev) }
 }
 
 pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
@@ -198,20 +195,18 @@ priv fn User.switch_felling(u: User) -> bool needs { marrow.WorldRead, marrow.Wo
 pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     if ev.player_id == 0 || !marrow.event_is_plain_item_use(ev) && ev.flags & marrow.EV_FLAG_USE_FIRST == 0 { return }
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    if all[0].on_use(ev) { marrow.Core.cancel_event() }
+    with_mod { m => if m.on_use(ev) { marrow.Core.cancel_event() } }
 }
 
 pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
     if info.flags & marrow.LOOT_FLAG_HAS_TOOL == 0 || info.stack_count == 0 { return }
     let .Some(actors) = marrow.WorldWrite.loot_actors() else { return }
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    let .Some(held) = all[0].tools.lookup(info.tool_hash) else { return }
+    with_mod { m => m.on_loot(info, actors) }
+}
+
+priv fn Mod.on_loot(m: Mod, info: marrow.LootContextInfo, actors: marrow.LootActors) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(info.tool_hash) else { return }
     if !held.magnetic { return }
     let mines: bool = info.flags & marrow.LOOT_FLAG_HAS_BLOCK != 0
     let who: u64 = if mines { actors.this_entity.bits } else { actors.attacker_entity.bits }
@@ -219,30 +214,32 @@ pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 }
 
 pub fn on_world_load() needs { marrow.Core } {
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    all[0].loose.clear()
-    all[0].dry.clear()
-    all[0].leaves = Canopy {}
-    all[0].dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
-    all[0].fellings.clear()
+    with_mod { m => m.forget() }
+}
+
+priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
+    m.loose.clear()
+    m.dry.clear()
+    m.fellings.clear()
+    m.leaves = Canopy {}
+    m.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
 }
 
 pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
-    defer marrow.state_release<Anchor>(move lease)
-    let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
-    if !all[0].loose.is_empty() { all[0].drop_loose_rocks() }
-    if !all[0].dry.is_empty() { all[0].dry_up() }
-    if !all[0].fellings.is_empty() { all[0].fell_on() }
-    if all[0].leaves.len() > 0 { all[0].drop_leaves() }
+    with_mod { m => m.tick() }
+}
+
+priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    if !m.loose.is_empty() { m.drop_loose_rocks() }
+    if !m.dry.is_empty() { m.dry_up() }
+    if !m.fellings.is_empty() { m.fell_on() }
+    if m.leaves.len() > 0 { m.drop_leaves() }
 }
 
 priv fn Mod.drop_loose_rocks(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
     for (dim, c) in m.loose {
         let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
-        if m.rocks.contains(id_of(block_name(state))) && !rock_holds(dim, c, state) { crumble(dim, c.x, c.y, c.z) }
+        if m.rocks.contains(id_of(block_name(state))) && !rock_holds(dim, c, state) { crumble(dim, c) }
     }
     m.loose.clear()
 }

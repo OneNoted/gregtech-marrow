@@ -97,24 +97,24 @@ priv fn facing_of(state: u32) -> Option<u64> needs { marrow.WorldRead } {
     .None
 }
 
-priv fn holds(dim: i32, x: i32, y: i32, z: i32, face: u64) -> bool needs { marrow.WorldRead } {
-    let c: Cell = Cell { x, y, z }.step(face, 1)
+priv fn holds(dim: i32, rock: Cell, face: u64) -> bool needs { marrow.WorldRead } {
+    let c: Cell = rock.step(face, 1)
     marrow.block_face_sturdy(facts_of(marrow.WorldRead.get_block(dim, c.x, c.y, c.z)).flags, opposite(face).to_u8())
 }
 
-pub fn crumble(dim: i32, x: i32, y: i32, z: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let state: u32 = marrow.WorldRead.get_block(dim, x, y, z)
-    let _ = marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, 0, marrow.TOOL_SLOT_NONE, 0, 0, 0)
-    let _ = marrow.WorldWrite.level_event(dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, x, y, z, state)
-    marrow.WorldWrite.set_block(dim, x, y, z, 0)
+pub fn crumble(dim: i32, c: Cell) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
+    let _ = marrow.WorldWrite.drop_block_loot(dim, c.x, c.y, c.z, state, 0, marrow.TOOL_SLOT_NONE, 0, 0, 0)
+    let _ = marrow.WorldWrite.level_event(dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, c.x, c.y, c.z, state)
+    marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, 0)
 }
 
 pub fn rock_holds(dim: i32, c: Cell, state: u32) -> bool needs { marrow.WorldRead } {
     let .Some(face) = facing_of(state) else { return true }
-    holds(dim, c.x, c.y, c.z, face)
+    holds(dim, c, face)
 }
 
 pub fn refuse_bad_place(ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(face) = facing_of(ev.state) else { return }
-    if face != DOWN && face != UP || !holds(ev.dim, ev.x, ev.y, ev.z, face) { let _ = marrow.WorldWrite.block_event_reply(marrow.BEV_REPLY_CANCEL, 0, 0) }
+    if face != DOWN && face != UP || !holds(ev.dim, Cell { x: ev.x, y: ev.y, z: ev.z }, face) { let _ = marrow.WorldWrite.block_event_reply(marrow.BEV_REPLY_CANCEL, 0, 0) }
 }

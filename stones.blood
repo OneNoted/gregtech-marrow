@@ -115,11 +115,11 @@ pub fn Writer.write_stones(mut w: Writer, mut clot: pack.ClotBuilder) {
         clot.add_asset("assets/gtceu/items/${s.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\"}}")
         w.lang.push("\"block.gtceu.${s.id}\":\"${s.title}\"")
         let table: str = if s.shape == "stone" {
-            "{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"conditions\":[$SILK]")},${drop("${id}_cobblestone", ",\"conditions\":[$SURVIVES]")}]}]}"
+            loot("{\"rolls\":1,\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[${drop(id, ",\"conditions\":[$SILK]")},${drop("${id}_cobblestone", ",\"conditions\":[$SURVIVES]")}]}]}")
         } else {
-            "{\"rolls\":1,\"entries\":[${drop(id, "")}],\"conditions\":[$SURVIVES]}"
+            drops_itself(id)
         }
-        clot.add_asset("data/gtceu/loot_table/blocks/${s.id}.json", loot(table))
+        clot.add_asset("data/gtceu/loot_table/blocks/${s.id}.json", table)
         w.stone_tags(s, id)
     }
 }

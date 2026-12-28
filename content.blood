@@ -56,37 +56,24 @@ pub fn Material.tool_level(m: Material) -> u8 {
     if d.harvest_level == 0 { 0 } else { d.harvest_level - 1 }
 }
 
-priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.BlockDef {
-    let hardness: f32 = 5.0
-    let resistance: f32 = 6.0
-    let mask: u16 = content.TOOL_PICKAXE
-    if stone is .Some(s) {
-        hardness = s.hardness
-        resistance = s.resistance
-        if s.shovel { mask = content.TOOL_SHOVEL }
-    }
-    let rock: bool = kind is .Rock
-    if rock {
-        hardness = 0.25
-        resistance = 0.25
-    }
-    let full: bool = kind is .Block | .Ore
-    let level: u8 = m.tool_level() + content.TOOL_TIER_WOOD
+priv fn rock_def(m: Material) -> content.BlockDef {
     content.BlockDef {
-        id_hash: 0
-        name_off: 0
-        name_len: 0
-        hardness
-        blast_res: resistance
-        light_level: 0
-        min_tool_tier: if rock { 0 } else { std.num.min(level, content.TOOL_TIER_MAX) }
-        tool_kind_mask: if rock { 0 } else { mask }
         render_layer: content.RENDER_CUTOUT
-        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if rock { ROCK_FLAGS } else { 0 }) | (if rock || mask == content.TOOL_SHOVEL { 0 } else { content.BLK_REQUIRES_TOOL })
-        state_bits: if rock { content.STATE_FACING_6 } else { 0 }
-        model_id: 0
-        loot_table_id: 0
-        map_color: 0xff000000 | m.rgb
+        flags: content.BLK_TICKLESS | ROCK_FLAGS
+        state_bits: content.STATE_FACING_6
+        ..plain_block(0.25, 0.25, m.rgb)
+    }
+}
+
+priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.BlockDef {
+    let (hardness, resistance, shovel): (f32, f32, bool) = if stone is .Some(s) { (s.hardness, s.resistance, s.shovel) } else { (5.0, 6.0, false) }
+    let full: bool = kind is .Block | .Ore
+    content.BlockDef {
+        min_tool_tier: std.num.min(m.tool_level() + content.TOOL_TIER_WOOD, content.TOOL_TIER_MAX)
+        tool_kind_mask: if shovel { content.TOOL_SHOVEL } else { content.TOOL_PICKAXE }
+        render_layer: content.RENDER_CUTOUT
+        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if shovel { 0 } else { content.BLK_REQUIRES_TOOL })
+        ..plain_block(hardness, resistance, m.rgb)
     }
 }
 
@@ -191,6 +178,32 @@ priv fn armor_def(form: str, a: Armor) -> content.ItemDef {
     }
 }
 
+priv fn register_block(mut b: content.ContentPackBuilder, path: str, kind: Kind, m: Material, stone: Option<Stone>) {
+    if kind is .Rock {
+        b.add_block(NS, path, rock_def(m))
+        shape_rock(mut b, path)
+    } else {
+        b.add_block(NS, path, block_def(kind, m, stone))
+    }
+    let colours: Vec<u32> = block_colours(kind, m)
+    for n in 0..colours.len() { b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n]) }
+}
+
+priv fn register_tool(mut b: content.ContentPackBuilder, path: str, t: ToolType, m: Material) fails { BadMaterial } {
+    let .Some(stuff) = m.tool else { fail BadMaterial { line: path.clone(), why: "is a tool of a material without tool facts" } }
+    b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
+    b.set_item_extras(NS, path, tool_extras(t, m.name))
+    let works_like: str = if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else if t.can(.Fell) { "minecraft:axe" } else { "" }
+    if !works_like.is_empty() { b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: works_like, ..content.item_ext2_empty() }) }
+    let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8())
+}
+
+priv fn register_armor(mut b: content.ContentPackBuilder, path: str, form: str, m: Material) fails { BadMaterial } {
+    let .Some(a) = m.armor else { fail BadMaterial { line: path.clone(), why: "is armour of a material without armour facts" } }
+    b.add_item_in_tab(NS, path, armor_def(form, a), NS, TAB_TOOLS)
+    let _ = b.set_item_armor_material(NS, path, "$NS:${m.name}", "minecraft:item.armor.equip_iron", "#c:plates/${m.name}")
+}
+
 pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadMaterial } {
     tab(mut b, TAB_MATERIALS, "GregTech Materials", "copper_plate")
     tab(mut b, TAB_ORES, "GregTech Ores", "cassiterite_ore")
@@ -205,37 +218,18 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     }
     let ground: Map<str, Stone> = stones()?
     let tools: Map<str, ToolType> = read_tool_types()?
-    let count: u64 = book.materials.all.len()
-    for f in 0..book.forms.len() {
-        let form: view Form = book.forms[f]
-        for i in 0..count {
-            if !book.own[f * count + i] { continue }
-            let m: view Material = book.materials.all[i]
-            let path: str = book.ids[f * count + i].replace("$NS:", "")
-            let block: bool = form.kind.is_block()
-            if block {
-                b.add_block(NS, path, block_def(form.kind, m, ground.lookup(form.name)))
-                if form.kind is .Rock { shape_rock(mut b, path) }
-                let colours: Vec<u32> = block_colours(form.kind, m)
-                for n in 0..colours.len() {
-                    b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n])
-                }
-            }
-            if tools.get_view(form.name) is .Some(t) {
-                let .Some(stuff) = m.tool else { fail BadMaterial { line: path, why: "is a tool of a material without tool facts" } }
-                b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
-                b.set_item_extras(NS, path, tool_extras(t, m.name))
-                if t.can(.Path) || t.can(.Till) || t.can(.Fell) {
-                    b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else { "minecraft:axe" }, ..content.item_ext2_empty() })
-                }
-                let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8())
-            } else if form.kind is .Armor {
-                let .Some(a) = m.armor else { fail BadMaterial { line: path, why: "is armour of a material without armour facts" } }
-                b.add_item_in_tab(NS, path, armor_def(form.name, a), NS, TAB_TOOLS)
-                let _ = b.set_item_armor_material(NS, path, "$NS:${m.name}", "minecraft:item.armor.equip_iron", "#c:plates/${m.name}")
-            } else {
-                b.add_item_in_tab(NS, path, item_def(form.stack, 0, block), NS, form.kind.tab())
-            }
+    for at in 0..book.ids.len() {
+        if !book.own[at] { continue }
+        let (form, m): (view Form, view Material) = book.pair(at)
+        let path: str = book.ids[at].replace("$NS:", "")
+        let block: bool = form.kind.is_block()
+        if block { register_block(mut b, path, form.kind, m, ground.lookup(form.name)) }
+        if tools.get_view(form.name) is .Some(t) {
+            register_tool(mut b, path, t, m)?
+        } else if form.kind is .Armor {
+            register_armor(mut b, path, form.name, m)?
+        } else {
+            b.add_item_in_tab(NS, path, item_def(form.stack, 0, block), NS, form.kind.tab())
         }
     }
 }

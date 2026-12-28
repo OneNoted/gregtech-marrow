@@ -107,3 +107,8 @@ pub fn Book.at(book: Book, form: str, material: u64) -> Option<u64> {
     if book.ids[at].is_empty() { return .None }
     .Some(at)
 }
+
+pub fn Book.pair(book: Book, at: u64) -> (view Form, view Material) {
+    let count: u64 = book.materials.all.len()
+    (book.forms[at / count], book.materials.all[at % count])
+}

@@ -6,14 +6,14 @@ shaped/stick_%|shaped|ingot rod|f./.X|X=#ingot|rod~
 shaped/plate_%|shaped|ingot plate !no_working !no_smashing|h/I/I|I=#ingot|plate~
 shaped/frame_%|shaped|dust frame !wood|SSS/SwS/SSS|S=#rod|frame*2
 shaped/frame_%|shaped|dust frame wood|SSS/SsS/SSS|S=#rod|frame*2
-smelting/dust_%_ingot|smelt|dust gem smelts|X|X=#dust|ingot>
-smelting/smelt_dust_%_to_ingot|smelt|dust ingot !flammable !no_smelting !blast !is_magnetic|X|X=#dust|ingot
-smelting/smelt_dust_%_to_ingot|smelt|dust !gem !ingot smelts|X|X=#dust|ingot>
-shaped/small_dust_disassembling_%|corner|dust|.X/..|X=#dust|small_dust*4
-shaped/small_dust_disassembling_3x3_%|corner|dust|.X./.../...|X=#dust|small_dust*4
+smelting/dust_%_ingot|smelting|dust gem smelts|X|X=#dust|ingot>
+smelting/smelt_dust_%_to_ingot|smelting|dust ingot !flammable !no_smelting !blast !is_magnetic|X|X=#dust|ingot
+smelting/smelt_dust_%_to_ingot|smelting|dust !gem !ingot smelts|X|X=#dust|ingot>
+shaped/small_dust_disassembling_%|shaped|dust|.X/..|X=#dust|small_dust*4
+shaped/small_dust_disassembling_3x3_%|shaped|dust|.X./.../...|X=#dust|small_dust*4
 shaped/small_dust_assembling_%|shaped|dust|XX/XX|X=#small_dust|dust
-shaped/tiny_dust_disassembling_%|corner|dust|X./..|X=#dust|tiny_dust*9
-shaped/tiny_dust_disassembling_3x3_%|corner|dust|X../.../...|X=#dust|tiny_dust*9
+shaped/tiny_dust_disassembling_%|shaped|dust|X./..|X=#dust|tiny_dust*9
+shaped/tiny_dust_disassembling_3x3_%|shaped|dust|X../.../...|X=#dust|tiny_dust*9
 shaped/tiny_dust_assembling_%|shaped|dust|XXX/XXX/XXX|X=#tiny_dust|dust
 shaped/gem_to_dust_%_gem|shaped|gem mortar_grindable|X/m|X=#gem|dust
 shaped/gem_to_dust_%_flawless_gem|shaped|gem mortar_grindable|X/m|X=#flawless_gem|dust*2
@@ -21,22 +21,7 @@ shaped/gem_to_dust_%_exquisite_gem|shaped|gem mortar_grindable|X/m|X=#exquisite_
 shapeless/gem_to_gem_gem_%|shapeless|gem|hX|X=#flawless_gem|gem*2
 shapeless/gem_to_gem_flawless_gem_%|shapeless|gem|hX|X=#exquisite_gem|flawless_gem*2
 shaped/%_surface_indicator|shaped|ore|DDD/DGD/DDD|D=small_dust G=minecraft:gravel|surface_rock*2
-smelt_%_ore_to_ingot|cook 700|ore >!blast|X|X=stone|best>*ore
-smelt_granite_%_ore_to_ingot|cook 700|ore >!blast|X|X=granite|best>*ore
-smelt_diorite_%_ore_to_ingot|cook 700|ore >!blast|X|X=diorite|best>*ore
-smelt_andesite_%_ore_to_ingot|cook 700|ore >!blast|X|X=andesite|best>*ore
-smelt_red_granite_%_ore_to_ingot|cook 700|ore >!blast|X|X=red_granite|best>*ore
-smelt_marble_%_ore_to_ingot|cook 700|ore >!blast|X|X=marble|best>*ore
-smelt_deepslate_%_ore_to_ingot|cook 700|ore >!blast|X|X=deepslate|best>*ore
-smelt_tuff_%_ore_to_ingot|cook 700|ore >!blast|X|X=tuff|best>*ore
-smelt_sand_%_ore_to_ingot|cook 700|ore >!blast|X|X=sand|best>*ore
-smelt_red_sand_%_ore_to_ingot|cook 700|ore >!blast|X|X=red_sand|best>*ore
-smelt_gravel_%_ore_to_ingot|cook 700|ore >!blast|X|X=gravel|best>*ore
-smelt_basalt_%_ore_to_ingot|cook 1000|ore >!blast|X|X=basalt|best>*2ore
-smelt_netherrack_%_ore_to_ingot|cook 1000|ore >!blast|X|X=netherrack|best>*2ore
-smelt_blackstone_%_ore_to_ingot|cook 1000|ore >!blast|X|X=blackstone|best>*2ore
-smelt_endstone_%_ore_to_ingot|cook 1000|ore >!blast|X|X=endstone|best>*2ore
-smelt_raw_%_ore_to_ingot|cook 700|ore >!blast =raw|X|X=#raw|best>*ore
+smelt_raw_%_ore_to_ingot|cook 700|ore >!blast =raw|X|X=#raw|best>*1ore
 shapeless/crushed_ore_to_dust_%|shapeless|ore|hX|X=#crushed_ore|impure_dust
 smelt_crushed_ore_%_to_ingot|cook 500|ore >ingot >!blast|X|X=#crushed_ore|ingot>
 shapeless/purified_ore_to_dust_%|shapeless|ore|hX|X=#purified_ore|pure_dust
@@ -78,25 +63,7 @@ shaped/pipe_small_restrictive_%|shaped|item_pipe|PR/Rh|P=small_item_pipe R=ring@
 shaped/pipe_normal_restrictive_%|shaped|item_pipe|PR/Rh|P=normal_item_pipe R=ring@iron|normal_restrictive_pipe
 shaped/pipe_large_restrictive_%|shaped|item_pipe|PR/Rh|P=large_item_pipe R=ring@iron|large_restrictive_pipe
 shaped/pipe_huge_restrictive_%|shaped|item_pipe|PR/Rh|P=huge_item_pipe R=ring@iron|huge_restrictive_pipe
-smelting/demagnetize_^_rod|smelt|ingot|X|X=#rod^|rod
-smelting/demagnetize_^_long_rod|smelt|ingot|X|X=#long_rod^|long_rod
-smelting/demagnetize_^_plate|smelt|ingot|X|X=#plate^|plate
-smelting/demagnetize_^_ingot|smelt|ingot|X|X=#ingot^|ingot
-smelting/demagnetize_^_dense_plate|smelt|ingot|X|X=#dense_plate^|dense_plate
-smelting/demagnetize_^_double_plate|smelt|ingot|X|X=#double_plate^|double_plate
-smelting/demagnetize_^_rotor|smelt|ingot|X|X=#rotor^|rotor
-smelting/demagnetize_^_bolt|smelt|ingot|X|X=#bolt^|bolt
-smelting/demagnetize_^_screw|smelt|ingot|X|X=#screw^|screw
-smelting/demagnetize_^_fine_wire|smelt|ingot|X|X=#fine_wire^|fine_wire
-smelting/demagnetize_^_foil|smelt|ingot|X|X=#foil^|foil
-smelting/demagnetize_^_ring|smelt|ingot|X|X=#ring^|ring
-smelting/demagnetize_^_dust|smelt|ingot|X|X=#dust^|dust
-smelting/demagnetize_^_nugget|smelt|ingot|X|X=#nugget^|nugget
-smelting/demagnetize_^_block|smelt|ingot|X|X=#block^|block
-smelting/demagnetize_^_tiny_dust|smelt|ingot|X|X=#tiny_dust^|tiny_dust
-smelting/demagnetize_^_small_dust|smelt|ingot|X|X=#small_dust^|small_dust
-shaped/mortar_%|shaped|gem|.I./SIS/SSS|I=#gem S=minecraft:stone|mortar
-shaped/mortar_%|shaped|!gem|.I./SIS/SSS|I=#ingot S=minecraft:stone|mortar
+shaped/mortar_%|shaped||.I./SIS/SSS|I=#base S=minecraft:stone|mortar
 shaped/mining_hammer_%|shaped|plate|PPf/PPS/PPh|P=#plate S=minecraft:stick|mining_hammer
 shaped/spade_%|shaped|plate|fPh/PSP/.S.|P=#plate S=minecraft:stick|spade
 shaped/saw_%|shaped|plate|PPS/fhS|P=#plate S=minecraft:stick|saw

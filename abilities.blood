@@ -106,7 +106,7 @@ priv fn User.uses_left(u: User) -> u32 needs { marrow.WorldRead } {
 }
 
 pub fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
-    !marrow.WorldWrite.damage_player_item(u.player, u.hand(), cost).broke
+    u.creative || !marrow.WorldWrite.damage_player_item(u.player, u.hand(), cost).broke
 }
 
 pub fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
@@ -212,7 +212,7 @@ pub fn User.work_around(u: User, act: Act, reach: Reach, center: Cell, face: u64
         if !u.may(c) { continue }
         if block_name(u.at(c)) == "minecraft:rooted_dirt" { u.drop(c.step(face, 1), id_of("minecraft:hanging_roots"), 1) }
         u.put(c, next)
-        if !u.creative && !u.wear(1) { return }
+        if !u.wear(1) { return }
     }
 }
 
@@ -235,7 +235,7 @@ pub fn User.reap_around(u: User, reach: Reach, center: Cell, face: u64) -> bool 
     for c in all {
         if !u.reap(c) { continue }
         any = true
-        if !u.creative && !u.wear(1) { break }
+        if !u.wear(1) { break }
     }
     if any { let _ = marrow.WorldWrite.level_event(u.dim, marrow.LEVEL_EVENT_DESTROY_BLOCK, center.x, center.y, center.z, state) }
     any
@@ -273,7 +273,7 @@ pub fn User.place_torch(u: User, clicked: Cell, face: u64, hit: marrow.EventHit)
 priv fn User.turn_to(u: User, c: Cell, from: u32, to: u32, sound: str) -> bool needs { marrow.WorldWrite } {
     if to == 0 || to == from { return false }
     u.put(c, to)
-    if !u.creative { let _ = u.wear(1) }
+    let _ = u.wear(1)
     u.sound(sound, c)
     true
 }

@@ -156,6 +156,6 @@ pub fn User.strip(u: User, c: Cell) -> bool needs { marrow.Data, marrow.WorldRea
     let .Some(to) = marrow.WorldRead.block_state_id("$bare[axis=${prop_of(state, "axis")}]") else { return false }
     u.put(c, to)
     u.sound("minecraft:item.axe.strip", c)
-    if !u.creative { let _ = u.wear(1) }
+    let _ = u.wear(1)
     true
 }

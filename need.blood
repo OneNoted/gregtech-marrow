@@ -56,15 +56,14 @@ pub fn Material.traits(m: Material) -> u64 {
     bits
 }
 
-pub fn read_need(words: str) -> Need fails { BadMaterial } {
+pub fn read_need(text: str) -> Need fails { BadMaterial } {
     let need: Need = Need {}
-    if words.is_empty() { return move need }
-    for word in words.split(" ") {
+    for word in words(text) {
         let name: str = word.replace("!", "")
         let bits: u64 = 0
         for one in name.split("/") {
             let bit: u64 = trait_bit(one)
-            if bit == 0 { fail BadMaterial { line: words.clone(), why: "$one is no flag and no trait" } }
+            if bit == 0 { fail BadMaterial { line: text.clone(), why: "$one is no flag and no trait" } }
             bits |= bit
         }
         if word.starts_with("!") { need.none |= bits } else if name.contains("/") { need.any.push(bits) } else { need.all |= bits }

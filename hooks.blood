@@ -17,7 +17,7 @@ pub struct Mod {
     pub fellings: Vec<Felling> = []
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
-    pub leaves: Canopy = Canopy { all: [], known: Set.new() }
+    pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
 }
 
@@ -224,7 +224,7 @@ pub fn on_world_load() needs { marrow.Core } {
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)
     all[0].loose.clear()
     all[0].dry.clear()
-    all[0].leaves = Canopy { all: [], known: Set.new() }
+    all[0].leaves = Canopy {}
     all[0].dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
     all[0].fellings.clear()
 }

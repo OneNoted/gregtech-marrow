@@ -55,7 +55,7 @@ test "nobody knows whether a leaf hangs on a log in land that is not loaded" {
 }
 
 test "the canopy knows each leaf once and stays small" {
-    let k: Canopy = Canopy { all: [], known: Set.new() }
+    let k: Canopy = Canopy {}
     for x in 0..20_000i32 {
         k.add(0, Cell { x, y: 70, z: 0 })
         k.add(0, Cell { x, y: 70, z: 0 })

@@ -6,7 +6,6 @@ pub const TAB_PIPES: str = "pipes"
 pub const TAB_TOOLS: str = "tools"
 
 priv struct Stone {
-    form: str
     base: str
     hardness: f32
     resistance: f32
@@ -39,11 +38,8 @@ pub fn real(s: str) -> f32 {
 
 priv fn stones() -> Map<str, Stone> fails { BadMaterial } {
     let out: Map<str, Stone> = Map.new()
-    for line in STONES.lines() {
-        if line.is_empty() { continue }
-        let c: Vec<str> = line.split("|")
+    for c in rows(STONES) {
         out.insert(c[0].clone(), Stone {
-            form: c[0].clone()
             base: c[1].clone()
             hardness: real(c[2])
             resistance: real(c[3])

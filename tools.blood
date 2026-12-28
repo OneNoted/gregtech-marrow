@@ -84,15 +84,12 @@ pub fn ToolType.can(t: ToolType, act: Act) -> bool {
 
 pub fn read_tool_types() -> Map<str, ToolType> fails { BadMaterial } {
     let out: Map<str, ToolType> = Map.new()
-    for line in TOOLS.lines() {
-        if line.is_empty() { continue }
-        let c: Vec<str> = line.split("|")
-        if c.len() != 13 { fail BadMaterial { line: line.clone(), why: "needs 13 columns" } }
+    for c in rows(TOOLS) {
         let reach: Reach = Reach {}
         let acts: Vec<Act> = []
-        for word in c[11].split(" ") {
+        for word in words(c[11]) {
             let p: Vec<str> = word.split(":")
-            if p.len() == 4 { reach = Reach { columns: signed(p[1])?, rows: signed(p[2])?, layers: signed(p[3])? } } else if !word.is_empty() { acts.push(read_act(word)?) }
+            if p.len() == 4 { reach = Reach { columns: signed(p[1])?, rows: signed(p[2])?, layers: signed(p[3])? } } else { acts.push(read_act(word)?) }
         }
         out.insert(c[0].clone(), ToolType {
             name: c[0].clone()

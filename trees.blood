@@ -64,10 +64,9 @@ pub fn held_by_a_log(dim: i32, c: Cell) -> Option<bool> needs { marrow.Data, mar
 
 pub const MOST_LEAVES: u64 = 16_384
 
-@derive(Default)
 pub struct Canopy {
-    all: Vec<(i32, Cell)>
-    known: Set<(i32, Cell)>
+    all: Vec<(i32, Cell)> = []
+    known: Set<(i32, Cell)> = Set.new()
 }
 
 pub fn Canopy.len(k: Canopy) -> u64 {

@@ -37,12 +37,8 @@ pub struct StoneBlock {
 
 pub fn stone_blocks() -> Vec<StoneBlock> {
     let out: Vec<StoneBlock> = []
-    for line in STONE_TYPES.lines() {
-        let t: Vec<str> = line.split("|")
-        if t.len() != 3 { continue }
-        for row in STONE_SHAPES.lines() {
-            let c: Vec<str> = row.split("|")
-            if c.len() != 4 { continue }
+    for t in rows(STONE_TYPES) {
+        for c in rows(STONE_SHAPES) {
             out.push(StoneBlock {
                 id: c[0].replace("%", t[0])
                 title: c[1].replace("%", t[1])

@@ -46,11 +46,6 @@ priv fn read_kind(s: str) -> Kind fails { BadMaterial } {
     }
 }
 
-priv fn words(s: str) -> Vec<str> {
-    if s.is_empty() { return [] }
-    s.split(" ")
-}
-
 priv fn read_amount(s: str) -> (u32, u32) fails { BadMaterial } {
     let p: Vec<str> = s.split("/")
     (number(p[0])?, if p.len() == 2 { number(p[1])? } else { 1 })
@@ -93,14 +88,11 @@ pub fn Book.load() -> Book fails { BadMaterial } {
             ids.push(if there { "$NS:${f.id.replace("%", materials.all[i].name)}" } else { "" })
         }
     }
-    for line in FORM_CHANGES.lines() {
-        if line.is_empty() { continue }
-        let c: Vec<str> = line.split("|")
-        if c.len() != 3 { fail BadMaterial { line: line.clone(), why: "needs 3 columns" } }
-        let .Some(f) = form_by_name.lookup(c[0]) else { fail BadMaterial { line: line.clone(), why: "names an unknown form" } }
+    for c in rows(FORM_CHANGES) {
+        let .Some(f) = form_by_name.lookup(c[0]) else { fail BadMaterial { line: c[0].clone(), why: "is an unknown form" } }
         for pair in c[2].split(" ") {
             let p: Vec<str> = pair.split("=")
-            let .Some(m) = materials.by_name.lookup(p[0]) else { fail BadMaterial { line: line.clone(), why: "names the unknown material ${p[0]}" } }
+            let .Some(m) = materials.by_name.lookup(p[0]) else { fail BadMaterial { line: p[0].clone(), why: "is an unknown material" } }
             let at: u64 = f.to_u64() * materials.all.len() + m.to_u64()
             own[at] = false
             ids[at] = if p.len() == 2 { "${c[1]}${p[1]}" } else { "" }

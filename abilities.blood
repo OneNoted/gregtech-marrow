@@ -33,10 +33,7 @@ priv const TURNS_FLAT: str = "minecraft:furnace minecraft:carved_pumpkin minecra
 
 pub fn read_crushed() -> Map<u64, (u64, i64)> {
     let out: Map<u64, (u64, i64)> = Map.new()
-    for line in CRUSHED.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() == 3 { out.insert(content.id_hash("minecraft", c[0]), (content.id_hash("minecraft", c[1]), (std.num.parse_i32(c[2]) ?? 1).to_i64())) }
-    }
+    for c in rows(CRUSHED) { out.insert(content.id_hash("minecraft", c[0]), (content.id_hash("minecraft", c[1]), (std.num.parse_i32(c[2]) ?? 1).to_i64())) }
     move out
 }
 

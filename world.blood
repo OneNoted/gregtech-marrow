@@ -48,7 +48,6 @@ priv struct Ground {
     ores: Vec<u32>
 }
 
-@derive(Default)
 pub struct Survey {
     dim: i32
     cx: i32
@@ -73,14 +72,11 @@ pub fn block_of(id: str) -> u32 needs { marrow.Data } {
 
 pub fn World.open(ms: Materials, seed: u64) -> World needs { marrow.Data, marrow.WorldRead } fails { BadMaterial } {
     let forms: Map<str, str> = Map.new()
-    for line in FORMS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() == 9 && c[3] == "ore" { forms.insert(c[0].clone(), c[1].clone()) }
+    for c in rows(FORMS) {
+        if c[3] == "ore" { forms.insert(c[0].clone(), c[1].clone()) }
     }
     let grounds: Vec<Ground> = []
-    for line in GROUNDS.lines() {
-        if line.is_empty() { continue }
-        let c: Vec<str> = line.split("|")
+    for c in rows(GROUNDS) {
         let layers: u8 = 0
         for i in 0..LAYER_NAMES.len() {
             if c[2].split(" ").contains(LAYER_NAMES[i]) { layers |= 1u8 << i.to_u8() }

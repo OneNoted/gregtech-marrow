@@ -35,9 +35,8 @@ pub fn Book.hand_recipes(book: Book, mut out: Vec<Recipe>) fails { BadMaterial }
     for line in HAND_RECIPES.lines() {
         if !line.is_empty() { read_rule(line)?.expand(book, any, mut out)? }
     }
-    for line in STONE_TYPES.lines() {
-        let name: str = line.split("|")[0].clone()
-        if name.is_empty() { continue }
+    for c in rows(STONE_TYPES) {
+        let name: view str = c[0]
         out.push(Recipe { id: "smelting/smelt_$name", json: cooking("smelting", 200, "\"$NS:${name}_cobblestone\"", "{\"id\":\"$NS:$name\"}", 100) })
         out.push(Recipe { id: "smelting/smelt_polished_$name", json: cooking("smelting", 200, "\"$NS:$name\"", "{\"id\":\"$NS:polished_$name\"}", 100) })
     }

@@ -1,6 +1,5 @@
 namespace gregtech
 
-
 priv fn cube(texture: str, tint: str, from: str, to: str, whole: bool, glow: bool) -> str {
     let faces: Vec<str> = []
     for f in FACES {
@@ -285,9 +284,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
             }
         }
     }
-    for line in EXTRA_TAGS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() != 3 { continue }
+    for c in rows(EXTRA_TAGS) {
         let .Some(m) = book.materials.by_name.lookup(c[1]) else { continue }
         let .Some(at) = book.at(c[0], m.to_u64()) else { continue }
         for t in c[2].split(" ") { put_tag(mut w.item_tags, t, book.ids[at]) }
@@ -299,10 +296,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
         let layer: str = "[{\"texture\":\"gtceu:metal\",\"dyeable\":{\"color_when_undyed\":-${0x1000000 - m.rgb.to_u64()}}}]"
         clot.add_asset("assets/gtceu/equipment/${m.name}.json", "{\"layers\":{\"humanoid\":$layer,\"humanoid_leggings\":$layer}}")
     }
-    for line in TEXTS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() == 2 { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
-    }
+    for c in rows(TEXTS) { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
     let sounds: Vec<str> = []
     for name in SOUNDS { sounds.push("\"$name\":{\"sounds\":[\"$NS:$name\"],\"subtitle\":\"gtceu.subtitle.$name\"}") }
     clot.add_asset("assets/gtceu/sounds.json", "{${std.text.join(sounds, ",")}}")

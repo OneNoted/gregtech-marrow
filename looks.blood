@@ -15,14 +15,8 @@ pub struct Looks {
 pub fn Looks.load() -> Looks {
     let items: Map<str, Look> = Map.new()
     let blocks: Map<str, Look> = Map.new()
-    for line in ITEM_LOOKS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() == 4 { items.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: c[2] == "held", layers: c[3].split(" ") }) }
-    }
-    for line in BLOCK_LOOKS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() == 3 { blocks.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: false, layers: c[2].split(" ") }) }
-    }
+    for c in rows(ITEM_LOOKS) { items.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: c[2] == "held", layers: c[3].split(" ") }) }
+    for c in rows(BLOCK_LOOKS) { blocks.insert("${c[0]}|${c[1]}", Look { set: c[1].clone(), held: false, layers: c[2].split(" ") }) }
     Looks { parents: pairs(ICON_PARENTS), items: move items, blocks: move blocks }
 }
 

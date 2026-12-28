@@ -1,0 +1,22 @@
+namespace gregtech
+
+pub fn rows(table: str) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    for line in table.lines() {
+        if !line.is_empty() { out.push(line.split("|")) }
+    }
+    move out
+}
+
+pub fn pairs(table: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for c in rows(table) {
+        if c.len() == 3 { out.insert("${c[0]}|${c[1]}", c[2].clone()) } else { out.insert(c[0].clone(), c[1].clone()) }
+    }
+    move out
+}
+
+pub fn words(s: str) -> Vec<str> {
+    if s.is_empty() { return [] }
+    s.split(" ")
+}

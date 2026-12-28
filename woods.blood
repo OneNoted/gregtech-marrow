@@ -40,9 +40,7 @@ pub struct Wood {
 
 pub fn woods() -> Vec<Wood> {
     let out: Vec<Wood> = []
-    for line in WOODS.lines() {
-        let c: Vec<str> = line.split("|")
-        if c.len() != 8 { continue }
+    for c in rows(WOODS) {
         out.push(Wood { id: c[0].clone(), title: c[1].clone(), kind: c[2].clone(), hardness: real(c[3]), resistance: real(c[4]), fuel: std.num.parse_u32(c[5]) ?? 0, model: c[6].clone(), tags: c[7].split(" ") })
     }
     move out

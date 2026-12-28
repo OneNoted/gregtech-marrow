@@ -285,23 +285,17 @@ pub fn read_material(line: str) -> Material fails { BadMaterial } {
         mass: number(c[4])?
         parts: []
     }
-    if !c[5].is_empty() {
-        for p in c[5].split(" ") {
-            let f: Vec<str> = p.split(":")
-            if f.len() != 2 { fail BadMaterial { line: line.clone(), why: "has a part without a count" } }
-            m.parts.push(Part { material: f[0].clone(), count: number(f[1])? })
-        }
+    for p in words(c[5]) {
+        let f: Vec<str> = p.split(":")
+        if f.len() != 2 { fail BadMaterial { line: line.clone(), why: "has a part without a count" } }
+        m.parts.push(Part { material: f[0].clone(), count: number(f[1])? })
     }
-    if !c[6].is_empty() {
-        for name in c[6].split(" ") {
-            let bit: u64 = flag(name)
-            if bit == 0 { fail BadMaterial { line: line.clone(), why: "has the unknown flag $name" } }
-            m.flags |= bit
-        }
+    for name in words(c[6]) {
+        let bit: u64 = flag(name)
+        if bit == 0 { fail BadMaterial { line: line.clone(), why: "has the unknown flag $name" } }
+        m.flags |= bit
     }
-    if !c[7].is_empty() {
-        for fact in c[7].split(" ") { read_fact(mut m, fact)? }
-    }
+    for fact in words(c[7]) { read_fact(mut m, fact)? }
     move m
 }
 

@@ -76,6 +76,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub patients: Map<(u64, u64), Health> = Map.new()
     pub covers: Covers = Covers {}
     pub paths: Map<u32, Paths> = Map.new()
     pub ores: OreList = OreList {}
@@ -157,6 +158,7 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.forget(mut p: Plant) {
+    p.patients.clear()
     p.structures = Structures {}
     p.machines.clear()
     p.free.clear()

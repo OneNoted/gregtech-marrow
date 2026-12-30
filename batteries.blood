@@ -104,6 +104,13 @@ pub fn Stack.mark(mut s: Stack, key: str, value: Vec<u8>) -> bool needs { marrow
     true
 }
 
+pub fn Stack.unmark(mut s: Stack, key: str) needs { marrow.WorldWrite } {
+    let patch: component.ComponentPatch = component.ComponentPatch.new()
+    component.ComponentPatch.remove_key(mut patch, key)
+    let meta: u32 = marrow.WorldWrite.component_merge(s.meta, component.encode_patch(patch))
+    if meta != marrow.META_ID_INVALID { s.meta = meta }
+}
+
 pub fn charge_of(meta: u32) -> i64 needs { marrow.WorldRead } {
     noted(meta, CHARGE) ?? 0
 }

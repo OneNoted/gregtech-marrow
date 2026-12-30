@@ -56,6 +56,7 @@ pub struct Suit {
     pub slot: u8
     pub use_eu: i64
     pub cover: u8
+    pub advanced: bool = false
 }
 
 @derive(Copy)
@@ -83,7 +84,7 @@ priv fn suits() -> Map<u64, Suit> {
     let out: Map<u64, Suit> = Map.new()
     for c in rows(SUITS) {
         let kind: SuitKind = match c[2] { "goggles" => .Goggles, "jetpack" => .Jetpack, "nano" => .Nano, _ => .Quark }
-        out.insert(content.id_hash(NS, c[0]), Suit { kind, slot: body_slot(c[1]), use_eu: std.num.parse_i64(c[3]) ?? 0, cover: (std.num.parse_u32(c[4]) ?? 0).to_u8() })
+        out.insert(content.id_hash(NS, c[0]), Suit { kind, slot: body_slot(c[1]), use_eu: std.num.parse_i64(c[3]) ?? 0, cover: (std.num.parse_u32(c[4]) ?? 0).to_u8(), advanced: c[0].starts_with("advanced_") })
     }
     move out
 }

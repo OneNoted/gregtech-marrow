@@ -77,8 +77,24 @@ pub fn Mod.hear_flight(mut m: Mod, player: u32, what: u8) needs { marrow.WorldRe
     m.flyers[n].fast = what & 2 != 0
 }
 
+priv fn Mod.match_suit(m: Mod, player: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let lead: Option<SuitKind> = if m.worn_at(player, CHEST_SLOT) is .Some((_, chest)) { if chest.advanced { .Some(chest.kind) } else { .None } } else { .None }
+    for slot in [HEAD_SLOT, FEET_SLOT + 1, FEET_SLOT] {
+        let .Some((s, suit)) = m.worn_at(player, slot) else { continue }
+        let follows: bool = lead == .Some(suit.kind)
+        if follows != component_bytes(s.meta, marrow.ARMOR_LAYERS_KEY).is_empty() { continue }
+        if follows {
+            let look: str = if suit.kind == .Quark { "$NS:advanced_quark_tech_suite" } else { "$NS:advanced_nano_muscle_suite" }
+            let layer: marrow.ArmorLayerSpec = if slot == FEET_SLOT + 1 { marrow.ArmorLayerSpec.new("humanoid_leggings", "${look}_2") } else { marrow.ArmorLayerSpec.new("humanoid", "${look}_1") }
+            if !s.mark(marrow.ARMOR_LAYERS_KEY, marrow.encode_armor_layers_text([layer])) { continue }
+        } else { s.unmark(marrow.ARMOR_LAYERS_KEY) }
+        wear_again(player, slot, s)
+    }
+}
+
 pub fn Mod.mind_suits(mut m: Mod, player: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    m.match_suit(player)
     if m.worn_at(player, HEAD_SLOT) is .Some((s, suit)) { m.mind_helmet(player, v, s, suit) }
     let traits: u32 = 0
     if m.worn_at(player, CHEST_SLOT) is .Some((s, suit)) {

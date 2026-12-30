@@ -105,3 +105,26 @@ test "an empty jetpack does not hover" {
         assert !allow_float
     }
 }
+
+priv fn worn_look(slot: u16) -> str needs { marrow.WorldRead } {
+    std.text.from_utf8_lossy(component_bytes(from_handle(marrow.WorldRead.player_slot_get(7, slot)).meta, marrow.ARMOR_LAYERS_KEY))
+}
+
+test "nano armour takes the look of an advanced chestplate and gives it back" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let legs: u16 = FEET_SLOT + 1
+        for (slot, name) in [(CHEST_SLOT, "advanced_nanomuscle_chestplate"), (HEAD_SLOT, "quarktech_helmet"), (legs, "nanomuscle_leggings")] {
+            assert marrow.WorldWrite.set_player_slot(7, slot, to_handle(charged(name, 1000)))
+        }
+        m.mind_suits(7)
+        assert worn_look(legs) == "humanoid_leggings,gtceu:advanced_nano_muscle_suite_2\n"
+        assert worn_look(HEAD_SLOT).is_empty()
+        assert marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(charged("nanomuscle_chestplate", 1000)))
+        m.mind_suits(7)
+        assert worn_look(legs).is_empty()
+    }
+}

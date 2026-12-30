@@ -10,8 +10,8 @@ The numbers come from the running original, not from its source.
 | Blocks | 3,920 | 2,828 |
 | Fluids of its own | 435 | 0 |
 | Recipes by hand and in furnaces | 10,783 | 9,173 |
-| Recipes in machines | 28,127 | 0 |
-| Kinds of machine recipes | 56 | 0 |
+| [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
+| Kinds of machine recipes | 56 | 56 |
 | Machines | 829 in 220 families | 0 |
 | Covers | 67 | 0 |
 | Sounds | 39 | 3 |

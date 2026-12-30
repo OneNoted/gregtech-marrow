@@ -62,6 +62,7 @@ pub struct Rig {
 }
 
 pub struct Rigs {
+    pub wheels: Map<u64, Wheel> = Map.new()
     pub buckets: Buckets = Buckets {}
     pub vessels: Vessels = Vessels {}
     pub scraps: Map<u64, Scrap> = Map.new()
@@ -176,7 +177,7 @@ priv fn Rig.stock(mut rig: Rig, materials: Materials) {
 }
 
 pub fn Rigs.load(materials: Materials) -> Rigs {
-    let rigs: Rigs = Rigs { buckets: Buckets.load(materials), vessels: Vessels.load(materials), cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
+    let rigs: Rigs = Rigs { wheels: wheels(materials), buckets: Buckets.load(materials), vessels: Vessels.load(materials), cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
     for m in read_machines() {
         let rig: Rig = Rig {
             id: content.id_hash(NS, m.id)

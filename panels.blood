@@ -21,7 +21,8 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
                 l.bar_at = (77.0, 39.0)
             }
         },
-        .Large | .Parallel => {
+        .Rotor => l.slots = [(79.0, 34.0, "overlay/turbine_overlay")],
+        .Large | .Parallel | .Turbine | .Engine => {
             l.background = "base/background"
             l.size = (176.0, 216.0)
             l.bag = (7.0, 134.0)
@@ -119,7 +120,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
             p.machines[n].multi.voiding ^= 1
         },
         4 => {
-            if role != .Parallel { return }
+            if !(role is .Parallel | .Turbine | .Engine) { return }
             p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
         },
         _ => return,
@@ -184,7 +185,9 @@ priv fn Window.display(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Ass
 }
 
 pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
-    if r.role == .Large || r.role == .Parallel {
+    if r.role is .Turbine | .Engine {
+        w.generator_panel(r, x, y)
+    } else if r.role == .Large || r.role == .Parallel {
         w.display(r, x, y)
     } else {
         let (dx, dy): (f32, f32) = if r.role == .Coke || r.role == .Furnace { (5.0, 5.0) } else if r.name.ends_with("_bus") { (10.0, 5.0) } else { (6.0, 6.0) }

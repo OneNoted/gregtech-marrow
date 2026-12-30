@@ -98,6 +98,7 @@ pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
 priv fn Plant.batch_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<(Order, u32)> {
     let role: Role = p.rig(i).role
     let m: view Machine = p.machines[i.to_u64()]
+    if role is .Turbine | .Engine { return p.generator_order(i, r, fluids) }
     if p.rig(i).job == .Grid { return p.grid_order(i, r, items, fluids) }
     if p.rig(i).job == .Electric { return p.electric_order(i, r) }
     let o: Order = Order { ticks: r.ticks, eu: 0, outputs: (r.outputs, r.conditions) }
@@ -239,7 +240,7 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) needs { marrow.W
 
 priv fn product(s: Stuff, count: u32) -> Stack needs { marrow.WorldWrite } {
     let made: Stack = s.pile(count)
-    if s.kind != EXACT && s.data > UNUSED { let _ = made.note(STUDIED, s.data.to_i64()) }
+    if s.kind != EXACT && s.data > UNUSED { let _ = made.note(if s.what == pattern_id("turbine_rotor") { BLADE } else { STUDIED }, s.data.to_i64()) }
     made
 }
 
@@ -274,6 +275,7 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marr
 pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
+    let generator: bool = role is .Turbine | .Engine
     p.recall(i)
     if p.machines[n].work.status == .Paused { return false }
     if p.machines[n].work.status == .Idle && !p.machines[n].multi.search { return false }
@@ -291,6 +293,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             }
             p.machines[n].energy -= cost
         }
+        if generator && !p.generate(i) { return p.machines[n].work.status == .Waiting }
         if p.rig(i).job == .Grid && !p.draw_grid(i, p.machines[n].work.eu) {
             p.machines[n].work.wait(false)
             if p.machines[n].work.attempts < MOST_ATTEMPTS { return true }
@@ -316,7 +319,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         }
         p.machines[n].work.status = .Working
         p.machines[n].work.progress += 1
-        if role == .Large || p.rig(i).job == .Grid { p.service_boiler(i) }
+        if generator || role == .Large || p.rig(i).job == .Grid { p.service_boiler(i) }
         if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
         if p.machines[n].work.recipe is .Some(recipe) {
             let r: MachineRecipe = p.book.table.recipes[recipe]
@@ -337,13 +340,14 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
                 } else if made > 0 { p.distribute(i, s, made * s.amount) }
             }
         }
-        if role == .Large || p.rig(i).name is "electric_blast_furnace" | "multi_smelter" { p.recover_ash(i) }
+        if generator || role == .Large || p.rig(i).name is "electric_blast_furnace" | "multi_smelter" { p.recover_ash(i) }
         p.machines[n].work.rest()
         p.machines[n].work.attempts = 0
         if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
     }
     p.machines[n].multi.search = false
-    if (role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }
+    if (generator || role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }
+    if generator && !p.generator_ready(i) { return false }
     let .Some(batch) = p.batch(i) else { return false }
     if (p.rig(i).job is .Electric | .Grid) && !p.right_place(i, p.book.table.recipes[batch.recipe]) {
         p.machines[n].multi.search = true

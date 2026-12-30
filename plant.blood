@@ -216,7 +216,13 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     if p.rig(i).power.kind != .None {
         let before: i64 = p.machines[i.to_u64()].energy
         busy = p.emit(i) || busy
-        if p.rig(i).power.kind == .Outlet && p.machines[i.to_u64()].energy < before { p.wake(i) }
+        if p.machines[i.to_u64()].energy < before {
+            if p.rig(i).power.kind == .Outlet { p.wake(i) }
+            if p.rig(i).power.kind == .Generator && p.machines[i.to_u64()].work.status == .Idle {
+                p.machines[i.to_u64()].multi.search = true
+                busy = true
+            }
+        }
         p.indicate(i)
     }
     if p.machines[i.to_u64()].alive { p.show(i) }

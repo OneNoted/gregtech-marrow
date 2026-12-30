@@ -1,0 +1,126 @@
+namespace gregtech
+
+priv fn build_room(mut p: Plant, sterile: bool, radius: i32, depth: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let _ = plant_at(mut p, "cleanroom", BASE)
+    let b: Bounds = Bounds.between(BASE.step(4, radius).step(2, radius).step(DOWN, depth), BASE.step(5, radius).step(3, radius))
+    for (state, name) in [(300u32, "plascrete"), (301, "filter_casing"), (302, "sterilizing_filter_casing"), (303, "lv_energy_input_hatch"), (304, "auto_maintenance_hatch"), (305, "cleanroom")] {
+        p.structures.names.insert(state, pattern_id(name))
+    }
+    for j in 0..b.volume() {
+        let c: Cell = b.cell(j.to_u32())
+        if inside(b, c) { continue }
+        let state: u32 = if c == BASE { 305 }
+            else if c == b.low { 303 }
+            else if c == b.low.step(5, 1) { 304 }
+            else if c.y == BASE.y && inside(b, c.step(DOWN, 1)) { if sterile { 302 } else { 301 } }
+            else { 300 }
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, state)
+    }
+    p.inspect_changes()
+}
+
+test "cleanroom spends 30 then 8 EU, remembers progress and stops a circuit when the wall breaks" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        build_room(mut p, false, 2, 4)
+        assert p.machines[0].multi.formed && p.machines[0].multi.required.len() == 98
+        let h: u64 = named_part(p, "lv_energy_input_hatch")
+        let m: u32 = plant_at(mut p, "hv_circuit_assembler", BASE.step(DOWN, 2))
+        p.recheck(0)
+        p.inspect_changes()
+        let .Some(k) = p.book.table.recipes.find_index({ r => r.id == pattern_id("circuit_assembler/mainframe_iv_asmd") }) else { assert false; return }
+        assert !p.permitted(m, p.book.table.recipes[k])
+        for t in 0..1919 {
+            p.machines[h].energy = 1024
+            assert p.clean_air(0) && p.machines[h].energy == 994
+            if t == 108 { restore(mut p)?; assert p.machines[0].work.progress == 8 && p.machines[0].multi.purity == 5 }
+        }
+        assert p.machines[0].multi.purity == 95 && p.permitted(m, p.book.table.recipes[k])
+        assert p.clean_air(0) && p.machines[h].energy == 986
+        p.machines[h].energy = 0
+        p.clock = 100
+        p.machines[0].offset = 0
+        assert p.clean_air(0) && p.machines[0].multi.purity == 90
+        p.machines[0].multi.purity = 100
+        let c: Cell = BASE.step(4, 2).step(DOWN, 1)
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, 0)
+        p.changed(Place { dim: 0, cell: c }, true)
+        assert !p.permitted(m, p.book.table.recipes[k]) && p.machines[0].multi.purity == 0
+    }
+}
+
+test "sterile cleanroom checks its shell once, rejects mixed filters and bans generators inside" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for z in [-1i32, 0] { marrow.sim_set_chunk_loaded(sim, 0, 0, z, true) }
+    provide { marrow.SimHost(sim) } {
+        build_room(mut p, true, 7, 14)
+        assert p.machines[0].multi.formed && p.machines[0].multi.sterile
+        assert p.machines[0].multi.required.len() == 3375 - 2197
+        assert p.machines[0].work.ticks == 1142
+        let h: u64 = named_part(p, "lv_energy_input_hatch")
+        p.machines[h].energy = 1000000
+        let now: u64 = std.perf.now_ns()
+        for _ in 0..10000 { let _ = p.clean_air(0) }
+        let _ = dbg("Cleanroom, ns per powered tick ${(std.perf.now_ns() - now) / 10000}")
+        let c: Cell = BASE.step(3, 1)
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, 301)
+        p.check_room(0)
+        assert !p.machines[0].multi.formed
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, 302)
+        let g: u32 = plant_at(mut p, "lv_combustion", BASE.step(DOWN, 2))
+        p.check_room(0)
+        assert !p.machines[0].multi.formed
+        p.remove(g)
+        p.check_room(0)
+        assert p.machines[0].multi.formed
+    }
+}
+
+test "cleanroom walls allow four doors, two energy hatches and one service hatch" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        build_room(mut p, false, 2, 4)
+        p.structures.names.insert(306, id_of("minecraft:iron_door"))
+        let a: Cell = BASE.step(2, 2).step(DOWN, 3).step(4, 2)
+        for x in 0i32..4 {
+            for y in 0i32..2 { marrow.WorldWrite.set_block(0, a.x + x, a.y + y, a.z, 306) }
+        }
+        let b: Cell = a.step(5, 4)
+        marrow.WorldWrite.set_block(0, b.x, b.y, b.z, 303)
+        p.check_room(0)
+        assert p.machines[0].multi.formed
+        for state in [306u32, 303, 304] {
+            marrow.WorldWrite.set_block(0, b.x, b.y + 1, b.z, state)
+            p.check_room(0)
+            assert !p.machines[0].multi.formed
+        }
+    }
+}
+
+test "cleanroom keeps a diesel generator running after both energy buffers fill" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        build_room(mut p, false, 2, 4)
+        let h: u64 = named_part(p, "lv_energy_input_hatch")
+        p.book.tags.fluids.add(id_of("c:diesel"), pattern_id("diesel"))
+        p.machines[h].facing = 2
+        let g: u32 = plant_at(mut p, "lv_combustion", p.machines[h].spot.cell.step(2, 1))
+        p.machines[g.to_u64()].facing = 3
+        p.machines[g.to_u64()].tanks[0] = Tank { fluid: pattern_id("diesel"), amount: 1000, size: 16000 }
+        p.wake(g)
+        for _ in 0..4000 { p.tick() }
+        assert p.machines[0].multi.purity == 100
+        assert p.machines[g.to_u64()].tanks[0].amount > 0
+    }
+}

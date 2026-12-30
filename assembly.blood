@@ -23,6 +23,7 @@ pub enum Role {
     Rotor
     Substation
     ActiveTransformer
+    Cleanroom
     LaserPipe
     LaserSource
     LaserTarget
@@ -45,6 +46,9 @@ pub struct Assembly {
     pub rate: u32 = 0
     pub biome: i32 = 0
     pub automatic: bool = true
+    pub provider: Option<u32> = .None
+    pub purity: u8 = 0
+    pub sterile: bool = false
     pub rpm: u32 = 0
     pub running: u32 = 0
     pub boost: bool = false
@@ -70,6 +74,7 @@ pub struct Structures {
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
+        "Cleanroom" => .Cleanroom,
         "PowerSubstation" => .Substation, "ActiveTransformer" => .ActiveTransformer,
         "LargeTurbine" => .Turbine, "LargeCombustionEngine" => .Engine, "RotorHolderPart" => .Rotor,
         "ParallelHatchPart" => .ParallelHatch,
@@ -183,6 +188,7 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     p.machines[n].multi.formed = false
     if reset {
         p.machines[n].work = Work {}
+        p.machines[n].multi.purity = 0
         p.machines[n].multi.rate = 0
         p.queue(i)
     }
@@ -273,6 +279,7 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
     p.machines[n].multi.pending = false
     if p.machines[n].away { return p.unlink(i, false) }
     p.machines[n].multi.fault = .None
+    if p.rig(i).role == .Cleanroom { return p.check_room(i) }
     if p.rig(i).role == .Pile { return p.scan_pile(i) }
     let (front, roll): (u64, u64) = (p.machines[n].facing.to_u64(), p.machines[n].roll.to_u64())
     let pattern: view Pattern = p.rigs.patterns[k]
@@ -366,6 +373,7 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
         b.push_u32_le(stored.high.to_u32())
         b.push_u64_le(stored.low.to_u64())
     }
+    b.push_byte(m.multi.purity)
     b.push_u32_le(m.multi.rpm)
     b.push_u32_le(m.multi.running)
     b.push_byte(if m.multi.boost { 1 } else { 0 })
@@ -394,6 +402,7 @@ priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails
         if low < 0 || low >= TRILLION { fail BadSave {} }
         m.current.grid.bank.stored = Charge { high, low }
     }
+    m.multi.purity = std.num.min(100, small(mut r)?)
     m.multi.rpm = std.num.min(10000, word(mut r)?)
     m.multi.running = word(mut r)? % 72000
     m.multi.boost = small(mut r)? != 0

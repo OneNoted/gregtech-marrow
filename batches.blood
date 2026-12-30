@@ -285,7 +285,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         if p.rig(i).job == .Electric {
             let .Some(recipe) = p.machines[n].work.recipe else { p.machines[n].work.rest(); return true }
             let r: MachineRecipe = p.book.table.recipes[recipe]
-            if r.conditions < r.end && !p.right_place(i, r) { p.machines[n].work.wait(true); return true }
+            if r.conditions < r.end && !p.permitted(i, r) { p.machines[n].work.wait(true); return true }
             let cost: i64 = p.machines[n].work.eu
             if p.machines[n].energy < cost { p.machines[n].work.wait(false); return true }
             if p.machines[n].energy - cost > p.rig(i).power.capacity {
@@ -293,6 +293,9 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
                 return true
             }
             p.machines[n].energy -= cost
+        }
+        if p.rig(i).job == .Grid && p.machines[n].work.recipe is .Some(recipe) {
+            if !p.permitted(i, p.book.table.recipes[recipe]) { p.machines[n].work.wait(true); return true }
         }
         if generator && !p.generate(i) { return p.machines[n].work.status == .Waiting }
         if p.rig(i).job == .Grid && !p.draw_grid(i, p.machines[n].work.eu) {
@@ -350,7 +353,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     if (generator || role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }
     if generator && !p.generator_ready(i) { return false }
     let .Some(batch) = p.batch(i) else { return false }
-    if (p.rig(i).job is .Electric | .Grid) && !p.right_place(i, p.book.table.recipes[batch.recipe]) {
+    if (p.rig(i).job is .Electric | .Grid) && !p.permitted(i, p.book.table.recipes[batch.recipe]) {
         p.machines[n].multi.search = true
         return true
     }

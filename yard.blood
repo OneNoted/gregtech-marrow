@@ -147,7 +147,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
     }
 }
 
-pub fn on_hud_2d() needs { marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
         m.ears.keep()

@@ -1,6 +1,16 @@
 namespace gregtech
 
 pub struct View {
+    pub energy: i64 = 0
+    pub capacity: i64 = 0
+    pub eu: i64 = 0
+    pub tier: u8 = 0
+    pub circuit: u8 = 255
+    pub stop_after: bool = false
+    pub outputs: u8 = 0
+    pub parallel: u32 = 1
+    pub batch: bool = false
+    pub recipe_type: u8 = 0
     pub formed: bool = false
     pub automatic: bool = true
     pub throttle: u32 = 100
@@ -28,6 +38,7 @@ pub struct Layout {
     pub bag: (f32, f32)
     pub slots: Vec<(f32, f32, str)> = []
     pub tanks: Vec<(f32, f32)> = []
+    pub tank_icons: Vec<str> = []
     pub heat: Option<(f32, f32)> = .None
     pub bar: str = ""
     pub bar_at: (f32, f32)
@@ -37,7 +48,7 @@ pub struct Layout {
     pub warning: Option<(f32, f32, str)> = .None
 }
 
-priv const VIEW_MARK: u8 = 1
+priv const VIEW_MARK: u8 = 2
 priv const STEAM_WINDOW: (f32, f32) = (176.0, 166.0)
 priv const STEAM_BAG: (f32, f32) = (7.0, 84.0)
 
@@ -45,7 +56,17 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let m: view Machine = p.machines[i.to_u64()]
     let stored: u32 = if m.multi.steam is .Some(h) { p.machines[h.to_u64()].tanks[0].amount } else { 0 }
     let issue: str = if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
+    let energy: i64 = m.energy
+    let capacity: i64 = p.rig(i).power.capacity
+    if p.rig(i).job == .Grid && m.multi.formed {
+        for h in m.current.grid.hatches {
+            energy += p.machines[h.to_u64()].energy
+            capacity += p.rig(h).power.capacity
+        }
+    }
     View {
+        energy, capacity, eu: m.work.eu, tier: if p.rig(i).job == .Grid { m.current.grid.tier } else { p.rig(i).tier }
+        stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, parallel: m.work.parallel, batch: m.current.batch, recipe_type: m.current.recipe_type
         formed: m.multi.formed, automatic: m.multi.automatic, throttle: m.multi.throttle, rate: m.multi.rate, stored
         fixed: m.multi.fixed, duration: m.multi.duration, voiding: m.multi.voiding, issue: move issue
         rig: m.rig
@@ -64,6 +85,9 @@ pub fn View.encode(v: View) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_byte(VIEW_MARK)
     b.push_u16_le(v.rig)
+    for n in [v.energy, v.capacity, v.eu] { b.push_u64_le(n.to_u64()) }
+    b.push_u32_le(v.parallel)
+    for n in [v.tier, v.circuit, v.outputs, v.recipe_type, (if v.batch { 1 } else { 0 }) + (if v.stop_after { 2 } else { 0 })] { b.push_byte(n) }
     for n in [v.place.dim, v.place.cell.x, v.place.cell.y, v.place.cell.z] { b.push_u32_le(n.to_u32()) }
     b.push_byte(v.status)
     for n in [v.progress, v.ticks, v.heat] { b.push_u32_le(n) }
@@ -95,6 +119,17 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if small(mut r)? != VIEW_MARK { fail BadSave {} }
     let v: View = View { rig: r.u16_le() ?? fail BadSave {} }
+    v.energy = long(mut r)?.to_i64()
+    v.capacity = long(mut r)?.to_i64()
+    v.eu = long(mut r)?.to_i64()
+    v.parallel = word(mut r)?
+    v.tier = small(mut r)?
+    v.circuit = small(mut r)?
+    v.outputs = small(mut r)?
+    v.recipe_type = small(mut r)?
+    let flags: u8 = small(mut r)?
+    v.batch = flags & 1 != 0
+    v.stop_after = flags & 2 != 0
     v.place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }
     v.status = small(mut r)?
     v.progress = word(mut r)?
@@ -205,14 +240,61 @@ priv fn crate_layout(slots: u64) -> Layout {
 pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     let r: view Rig = rigs.all[rig.to_u64()]
     if r.role != .None { return multiblock_layout(r) }
+    if r.power.kind is .Buffer | .Charger { return .Some(cell_layout(r.batteries)) }
+    if r.job == .Grid || r.power.kind is .Inlet | .Outlet { return .Some(cell_layout(0)) }
     let metal: str = if r.steel { "steel" } else { "bronze" }
     match r.job {
+        .Electric => {
+            let .Some(kind) = rigs.kind(r.recipes[0]) else { return .None }
+            .Some(electric_layout(r, kind))
+        },
         .Steam => {
             let .Some(kind) = rigs.kind(r.recipes[0]) else { return .None }
             .Some(steam_layout(r, kind, metal))
         },
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => .Some(boiler_layout(r.job, metal)),
         .Crate => .Some(crate_layout(r.items_in)),
-        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Electric | .Drum => .None,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Drum => .None,
     }
+}
+
+priv fn electric_layout(r: Rig, kind: RecipeKind) -> Layout {
+    let (a, h): (f32, f32) = block_size(r.items_in, r.fluids_in)
+    let (b, j): (f32, f32) = block_size(r.items_out, kind.fluids_out)
+    let (wide, high): (f32, f32) = (std.num.max(a, b), std.num.max(h, j))
+    let page: f32 = std.num.max(78.0, high)
+    let x: f32 = 86.0 - wide - 20.0
+    let y: f32 = 4.0 + (page - high) / 2.0
+    let l: Layout = Layout {
+        background: "base/background", slot: "base/slot", size: (172.0, page + 94.0), bag: (5.0, page + 13.0)
+        bar: "progress_bar/progress_bar_${kind.progress}", bar_at: (76.0, y + high / 2.0 - 10.0), bar_way: kind.direction.clone()
+        warning: .Some((77.0, y + high / 2.0 - 9.0, "base/indicator_no_energy"))
+    }
+    if r.power.kind == .Generator { l.warning = .None }
+    for output in [false, true] {
+        let left: f32 = if output { x + wide + 40.0 + (wide - b) / 2.0 } else { x + (wide - a) / 2.0 }
+        let top: f32 = y + (high - (if output { j } else { h })) / 2.0
+        let count: u64 = if output { r.items_out } else { r.items_in }
+        let fluids: u64 = if output { kind.fluids_out } else { r.fluids_in }
+        let first: u64 = if output { r.items_in + r.fluids_in } else { 0 }
+        l.add_slots(count, left, top, kind.overlays, first, "")
+        for k in 0..fluids {
+            let tx: f32 = left + 4.0 + (k % 3 * 18).to_f32()
+            let ty: f32 = top + 4.0 + (((count + 2) / 3 + k / 3) * 18).to_f32()
+            l.tanks.push((tx, ty))
+            let icon: u64 = first + count + k
+            l.tank_icons.push(if icon < kind.overlays.len() && kind.overlays[icon] != "-" { "overlay/${kind.overlays[icon]}" } else { "" })
+        }
+    }
+    if r.batteries == 1 { l.slots.push((77.0, page - 14.0, "overlay/charger_slot_overlay")) }
+    move l
+}
+
+priv fn cell_layout(slots: u64) -> Layout {
+    let rows: u64 = (slots + 3) / 4
+    let l: Layout = Layout { background: "base/background", slot: "base/slot", size: (172.0, 172.0), bag: (5.0, 91.0), bar_at: (0.0, 0.0) }
+    for j in 0..slots {
+        l.slots.push((50.0 + (j % 4 * 18).to_f32(), 43.0 - (rows * 9).to_f32() + (j / 4 * 18).to_f32(), "overlay/charger_slot_overlay"))
+    }
+    move l
 }

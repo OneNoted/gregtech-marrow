@@ -1,6 +1,8 @@
 namespace gregtech
 
 pub struct Window {
+    pub labels: Labels = Labels {}
+    pub choosing: bool = false
     pub view: View = View {}
     pub open: bool = false
     pub seen: bool = false
@@ -55,7 +57,7 @@ priv fn Window.ask_drag(mut w: Window, right: bool) needs { marrow.Ui } {
     w.asks.push(b.into_vec())
 }
 
-priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: str, over: str) needs { marrow.Ui, marrow.Input } {
+priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: str, over: str, cells: Map<u64, Battery>) needs { marrow.Ui, marrow.Input, marrow.WorldRead } {
     picture_at(looks, (18.0, 18.0), at)
     if s.is_empty() && !over.is_empty() { picture_at(over, (18.0, 18.0), at) }
     let area: marrow.Rect = marrow.rect(at.0, at.1, 18.0, 18.0)
@@ -69,7 +71,14 @@ priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: s
         b.push_byte(more)
         w.asks.push(b.into_vec())
     }
-    if !s.is_empty() && marrow.Ui.hit_test(area) {
+    if !s.is_empty() && cells.lookup(s.item) is .Some(b) {
+        let eu: i64 = b.charge(s)
+        solid(marrow.rect(at.0 + 2.0, at.1 + 14.0, 13.0, 2.0), 0x000000ff)
+        if eu > 0 { solid(marrow.rect(at.0 + 2.0, at.1 + 14.0, 13.0 * eu.to_f32() / b.capacity.to_f32(), 1.0), 0x50cdefff) }
+        if marrow.Ui.hit_test(area) {
+            kit_vanilla.mc_tooltip_sdk("gt.cell", w.labels.fill("metaitem.generic.electric_item.stored", ["$eu", "${b.capacity}", voltage_name(b.tier)]), [])
+        }
+    } else if !s.is_empty() && marrow.Ui.hit_test(area) {
         let (x, y): (f32, f32) = marrow.Input.mouse_pos()
         let _ = marrow.Ui.tooltip_show_item(s.item, s.meta, s.count, x.to_i32(), y.to_i32())
     }
@@ -107,7 +116,7 @@ priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str, role: 
     if role == .Coke { picture_at("primitive/primitive_large_fluid_tank_overlay", (20.0, 58.0), at) }
     if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { w.asks.push([ASK_TANK, n.to_u8()]) }
     if marrow.Ui.hit_test(area) {
-        let name: str = if t.amount == 0 { "Empty" } else { w.fluids.lookup(t.fluid) ?? "?" }
+        let name: str = if t.amount == 0 { w.labels.get("gtceu.fluid.empty") } else { w.fluids.lookup(t.fluid) ?? "?" }
         kit_vanilla.mc_tooltip_sdk("gt.tank", name, ["${t.amount} / ${t.size} mB"])
     }
 }
@@ -144,7 +153,7 @@ priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs 
     picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
     let _ = marrow.Ui.sprite(gui("progress_bar/progress_bar_boiler_heat"), marrow.rect(0.0, TANK_SIZE.1 - part, TANK_SIZE.0, part), marrow.rect(at.0, at.1 + TANK_SIZE.1 - part, TANK_SIZE.0, part), WHITE_INK)
     if marrow.Ui.hit_test(marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)) {
-        kit_vanilla.mc_tooltip_sdk("gt.heat", "Temperature: ${w.view.heat + KELVIN}K / ${most + KELVIN}K", [])
+        kit_vanilla.mc_tooltip_sdk("gt.heat", w.labels.fill("gtceu.multiblock.large_boiler.temperature", ["${w.view.heat + KELVIN}", "${most + KELVIN}"]), [])
     }
 }
 
@@ -155,20 +164,28 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, 
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { picture_at(l.background, l.size, (x, y)) }
-    w.panel(rig, l, x, y)
-    for n in 0..l.tanks.len() { if n < w.view.tanks.len() { w.tank_at(n, (x + l.tanks[n].0, y + l.tanks[n].1), metal, rig.role) } }
+    if rig.job is .Electric | .Grid || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
+        w.electric_panel(rig, l, x, y, rigs.cells)
+    } else { w.panel(rig, l, x, y) }
+    for n in 0..l.tanks.len() {
+        if n >= w.view.tanks.len() { break }
+        let at: (f32, f32) = (x + l.tanks[n].0, y + l.tanks[n].1)
+        w.tank_at(n, at, metal, if rig.job == .Electric { .Input } else { rig.role })
+        if w.view.tanks[n].amount == 0 && n < l.tank_icons.len() && !l.tank_icons[n].is_empty() { picture_at(l.tank_icons[n], (18.0, 18.0), at) }
+    }
+    if l.bar == "progress_bar/progress_bar_hammer" { picture_at("progress_bar/progress_bar_hammer_base", (20.0, 6.0), (x + l.bar_at.0, y + l.bar_at.1 + 16.0)) }
     if l.heat is .Some(at) { w.draw_heat(rig, (x + at.0, y + at.1), metal) }
     for m in l.marks { picture_at(m.3, (m.2, m.2), (x + m.0, y + m.1)) }
     if !l.bar.is_empty() { bar(l.bar, l.bar_size, l.bar_way, w.view.done(rig.job), (x + l.bar_at.0, y + l.bar_at.1)) }
     if l.warning is .Some(at) { if w.view.status == Status.Waiting.number() { picture_at(at.2, (18.0, 18.0), (x + at.0, y + at.1)) } }
     for n in 0..l.slots.len() {
         let s: Stack = if n < w.view.items.len() { w.view.items[n] } else { Stack {} }
-        w.slot_at(n, s, (x + l.slots[n].0, y + l.slots[n].1), l.slot, l.slots[n].2)
+        w.slot_at(n, s, (x + l.slots[n].0, y + l.slots[n].1), l.slot, l.slots[n].2, rigs.cells)
     }
     for n in 0..36u64 {
         let own: u16 = (if n < 27 { n + 9 } else { n - 27 }).to_u16()
         let at: (f32, f32) = (x + l.bag.0 + (n % 9 * 18).to_f32(), y + l.bag.1 + (n / 9 * 18).to_f32() + (if n >= 27 { 4.0 } else { 0.0 }))
-        w.slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "")
+        w.slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "", rigs.cells)
     }
     if !w.view.carried.is_empty() {
         let (mx, my): (f32, f32) = marrow.Input.mouse_pos()
@@ -187,13 +204,15 @@ pub fn Window.hear(mut w: Window) needs { marrow.Net } {
     }
 }
 
-pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
+pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     if !w.open { return }
     if marrow.Ui.gui_screen_open() {
+        if !w.seen { w.labels.prepare(rigs.all[w.view.rig.to_u64()]) }
         w.seen = true
         w.me = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
         w.draw(rigs, w.me)
     } else if w.seen {
+        w.choosing = false
         w.open = false
         w.seen = false
         w.asks.push([ASK_CLOSE])

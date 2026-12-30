@@ -58,6 +58,26 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
 pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
+    if p.rig(i).job is .Electric | .Grid {
+        match action {
+            4 => {
+                if p.machines[n].work.status == .Paused && p.machines[n].work.ticks > 0 {
+                    p.machines[n].work.status = .Working
+                } else { let _ = p.machines[n].work.switch() }
+            },
+            6 | 7 => p.machines[n].current.automatic ^= 1u8 << (action - 6),
+            8 if p.rig(i).job == .Grid => p.machines[n].current.batch = !p.machines[n].current.batch,
+            9 if p.rig(i).recipes.len() > 1 && p.machines[n].work.ticks == 0 => {
+                p.machines[n].current.recipe_type = (p.machines[n].current.recipe_type + 1) % p.rig(i).recipes.len().to_u8()
+                p.machines[n].work.dirty = true
+            },
+            10 => p.machines[n].current.circuit = .None,
+            x if x >= 11 && x <= 43 => p.machines[n].current.circuit = .Some(x - 11),
+            _ => return,
+        }
+        p.wake(i)
+        return
+    }
     match action {
         0 => p.machines[n].multi.automatic = !p.machines[n].multi.automatic,
         1 | 2 => {
@@ -80,7 +100,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     p.wake(i)
 }
 
-priv fn Window.control(mut w: Window, x: f32, y: f32, action: u8, name: str) needs { marrow.Ui } {
+pub fn Window.control(mut w: Window, x: f32, y: f32, action: u8, name: str) needs { marrow.Ui } {
     let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
     if action == 0 {
         picture_at("widget/button_output", (18.0, 18.0), (x, y))
@@ -88,48 +108,52 @@ priv fn Window.control(mut w: Window, x: f32, y: f32, action: u8, name: str) nee
         let _ = marrow.Ui.sprite(gui("widget/button_${icon}_output_overlay"), marrow.rect(0.0, 0.0, 18.0, 18.0), area, if w.view.automatic { WHITE_INK } else { 0x606060ff })
     } else if action == 5 {
         picture_at("widget/button_maintenance", (18.0, 18.0), (x, y))
-        if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.fix", name, ["Use duct tape or tools from your inventory"]) }
+        if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.fix", name, [w.labels.get("gtceu.machine.maintenance_hatch_tool_slot.tooltip")]) }
     } else {
         marrow.Ui.glyph_run("gt.control.label.$action", name, x, y + 4.0, 0, 1.0, 0x66ffffff, 0)
     }
     if marrow.Ui.sense("gt.control.$action", marrow.UiRole.Button, name, area).clicked { w.asks.push([ASK_PANEL, action]) }
     if action == 0 && marrow.Ui.hit_test(area) {
-        kit_vanilla.mc_tooltip_sdk("gt.auto", name, [if w.view.automatic { "Enabled" } else { "Disabled" }])
+        kit_vanilla.mc_tooltip_sdk("gt.auto", name, [])
     }
 }
 
 priv fn seconds(t: u32) -> str {
-    let f: u32 = t % 20 * 5
-    "${t / 20}.${if f < 10 { "0" } else { "" }}$f"
+    factor(t * 5)
+}
+
+priv fn factor(t: u32) -> str {
+    let f: u32 = t % 100
+    "${t / 100}.${if f < 10 { "0" } else { "" }}$f"
 }
 
 priv fn Window.display(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Ui } {
     let boiler: bool = r.role == .Large
     let texture: str = if boiler && maximum(r) > 800 { "base/display_steel" } else { "base/display_bronze" }
     picture_at(texture, (162.0, 121.0), (x + 7.0, y + 4.0))
-    marrow.Ui.glyph_run("gt.title", r.title, x + 11.0, y + 9.0, 0, 1.0, WHITE_INK, 0)
+    marrow.Ui.glyph_run("gt.title", w.labels.get("block.gtceu.${r.name}"), x + 11.0, y + 9.0, 0, 1.0, WHITE_INK, 0)
     if !w.view.formed { return }
     let lines: Vec<str> = []
     if boiler {
-        lines.push("Temperature: ${w.view.heat + 274} / ${maximum(r) + 274} K")
-        lines.push("Steam output: ${w.view.rate} mB/t")
-        lines.push("Throttle: ${w.view.throttle}%")
-        lines.push("Adjust throttle")
+        lines.push(w.labels.fill("gtceu.multiblock.large_boiler.temperature", ["${w.view.heat + 274}", "${maximum(r) + 274}"]))
+        lines.push(w.labels.fill("gtceu.multiblock.large_boiler.steam_output", ["${w.view.rate}"]))
+        lines.push(w.labels.fill("gtceu.multiblock.large_boiler.throttle", ["${w.view.throttle}%"]))
+        lines.push(w.labels.get("gtceu.multiblock.large_boiler.throttle_modify"))
         w.control(x + 105.0, y + 53.0, 1, "[-]")
         w.control(x + 128.0, y + 53.0, 2, "[+]")
     } else {
-        lines.push("Steam: ${w.view.stored} / 64000 mB")
-        if w.view.status == Status.Paused.number() { lines.push("Work paused") } else if w.view.ticks == 0 { lines.push("Idling") } else {
-            lines.push("Running")
-            lines.push("Parallel: 8")
-            lines.push("${seconds(w.view.progress)} / ${seconds(w.view.ticks)} s  ${w.view.progress * 100 / w.view.ticks}%")
-            if w.view.status == Status.Waiting.number() { lines.push("Low steam") }
+        lines.push(w.labels.fill("gtceu.multiblock.steam.steam_stored", ["${w.view.stored}", "64000"]))
+        if w.view.status == Status.Paused.number() { lines.push(w.labels.get("gtceu.multiblock.work_paused")) } else if w.view.ticks == 0 { lines.push(w.labels.get("gtceu.multiblock.idling")) } else {
+            lines.push(w.labels.get("gtceu.multiblock.running"))
+            lines.push(w.labels.fill("gtceu.multiblock.parallel", ["8"]))
+            lines.push(w.labels.fill("gtceu.multiblock.progress", [seconds(w.view.progress), seconds(w.view.ticks), "${w.view.progress * 100 / w.view.ticks}"]))
+            if w.view.status == Status.Waiting.number() { lines.push(w.labels.get("gtceu.multiblock.steam.low_steam")) }
         }
         w.control(x + 14.0, y + 99.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
-        w.control(x + 42.0, y + 99.0, 3, if w.view.voiding == 0 { "[Keep]" } else { "[Void]" })
+        w.control(x + 42.0, y + 99.0, 3, if w.view.voiding == 0 { w.labels.get("gtceu.gui.no_voiding") } else { w.labels.get("gtceu.gui.all_voiding") })
     }
     for j in 0..lines.len() {
-        let color: u32 = if lines[j] == "Low steam" { 0xff5555ff } else if boiler && j == 2 { 0x55ffffff } else { WHITE_INK }
+        let color: u32 = if lines[j] == w.labels.get("gtceu.multiblock.steam.low_steam") { 0xff5555ff } else if boiler && j == 2 { 0x55ffffff } else { WHITE_INK }
         marrow.Ui.glyph_run("gt.line.$j", lines[j], x + 11.0, y + 21.0 + j.to_f32() * 12.0, 0, 0.94, color, 0)
     }
 }
@@ -139,25 +163,22 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
         w.display(r, x, y)
     } else {
         let (dx, dy): (f32, f32) = if r.role == .Coke || r.role == .Furnace { (5.0, 5.0) } else if r.name.ends_with("_bus") { (10.0, 5.0) } else { (6.0, 6.0) }
-        let title: str = r.title.clone()
-        if title.contains("§") {
-            for code in ["§r", "§8", "§7", "§b", "§6", "§5", "§9", "§d", "§c", "§3", "§4"] { title = title.replace(code, "") }
-        }
+        let title: str = w.labels.get("block.gtceu.${r.name}")
         marrow.Ui.glyph_run("gt.title", title, x + dx, y + dy, 0, 1.0, INK, 0)
     }
     if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
-        kit_vanilla.mc_tooltip_sdk("gt.issue", "Check the structure", [w.view.issue.clone()])
+        kit_vanilla.mc_tooltip_sdk("gt.issue", w.labels.get("gtceu.multiblock.invalid_structure"), [w.view.issue.clone()])
     }
     if r.role == .Maintenance {
         picture_at("base/display", (162.0, 55.0), (x + 7.0, y + 16.0))
         let names: Vec<str> = []
-        let tools: [str; 6] = ["Wrench", "Screwdriver", "Soft mallet", "Hammer", "Wire cutter", "Crowbar"]
+        let tools: [str; 6] = ["wrench", "screwdriver", "soft_mallet", "hard_hammer", "wire_cutter", "crowbar"]
         for j in 0..6u64 { if w.view.fixed & (1u8 << j.to_u8()) == 0 { names.push(tools[j].clone()) } }
-        marrow.Ui.glyph_run("gt.service", if names.is_empty() { "No problems" } else { "Needs ${names[0]}" }, x + 11.0, y + 23.0, 0, 0.9, WHITE_INK, 0)
-        if manual(r) { w.control(x + 144.0, y + 40.0, 5, "Repair") }
+        marrow.Ui.glyph_run("gt.service", if names.is_empty() { w.labels.get("gtceu.multiblock.universal.no_problems") } else { w.labels.get("gtceu.multiblock.universal.problem.${names[0]}") }, x + 11.0, y + 23.0, 0, 0.9, WHITE_INK, 0)
+        if manual(r) { w.control(x + 144.0, y + 40.0, 5, w.labels.get("gtceu.machine.maintenance_hatch_tool_slot.tooltip")) }
         if r.name == "configurable_maintenance_hatch" {
-            marrow.Ui.glyph_run("gt.duration", "Duration: ${w.view.duration}%", x + 11.0, y + 42.0, 0, 1.0, WHITE_INK, 0)
-            marrow.Ui.glyph_run("gt.frequency", "Wear: ${wear_rate(w.view.duration)}%", x + 11.0, y + 54.0, 0, 1.0, WHITE_INK, 0)
+            marrow.Ui.glyph_run("gt.duration", w.labels.fill("gtceu.maintenance.configurable_duration", [factor(w.view.duration)]), x + 11.0, y + 42.0, 0, 1.0, WHITE_INK, 0)
+            marrow.Ui.glyph_run("gt.frequency", w.labels.fill("gtceu.maintenance.configurable_time", [factor(wear_rate(w.view.duration))]), x + 11.0, y + 54.0, 0, 1.0, WHITE_INK, 0)
             w.control(x + 93.0, y + 38.0, 1, "[-]")
             w.control(x + 116.0, y + 38.0, 2, "[+]")
         }
@@ -170,11 +191,11 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
             let top: f32 = y + (if tank { 20.0 } else { 16.0 })
             let image: str = if r.role == .SteamHatch { "base/display_bronze" } else { "base/display" }
             let _ = marrow.Ui.sprite(gui(image), marrow.rect(0.0, 0.0, 162.0, 110.0), marrow.rect(left, top, 81.0, 55.0), WHITE_INK)
-            marrow.Ui.glyph_run("gt.amount", "Fluid amount", left + 4.0, top + 4.0, 0, 1.0, WHITE_INK, 0)
+            marrow.Ui.glyph_run("gt.amount", w.labels.get("gtceu.gui.fluid_amount"), left + 4.0, top + 4.0, 0, 1.0, WHITE_INK, 0)
             marrow.Ui.glyph_run("gt.amount.value", "${w.view.tanks[0].amount}", left + 4.0, top + 14.0, 0, 1.0, WHITE_INK, 1)
         }
         if !tank && r.role != .SteamHatch {
-            w.control(x + 7.0, y + (if w.view.items.is_empty() { 53.0 } else { l.bag.1 - 24.0 }), 0, if r.role == .Input { "Automatic input" } else { "Automatic output" })
+            w.control(x + 7.0, y + (if w.view.items.is_empty() { 53.0 } else { l.bag.1 - 24.0 }), 0, w.labels.get("gtceu.gui.${if w.view.items.is_empty() { "fluid" } else { "item" }}_auto_${if r.role == .Input { "input" } else { "output" }}.tooltip.${if w.view.automatic { "enabled" } else { "disabled" }}"))
         }
     }
 }

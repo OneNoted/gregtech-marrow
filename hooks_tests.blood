@@ -23,3 +23,23 @@ test "a rock without ground crumbles on the next tick, unless the world was left
         assert marrow.WorldRead.get_block(0, 5, 64, 5) == 0 && marrow.sim_event_cancelled(sim)
     }
 }
+
+test "a wrench does not turn a pipe like any other block" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let (state, turned, pipe): (u32, u32, str) = (60, 61, "gtceu:bronze_small_fluid_pipe")
+    marrow.sim_register_block_state(sim, state, "$pipe[east=false,west=true]", true, marrow.BLOCK_KNOWN, 5.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    marrow.sim_register_block_state(sim, turned, "$pipe[east=true,west=false]", true, marrow.BLOCK_KNOWN, 5.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    marrow.sim_set_block_state_transform(sim, state, marrow.BLOCK_ROT_CCW_90, marrow.BLOCK_MIRROR_NONE, turned)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 5.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    marrow.sim_set_event_context(sim, marrow.EventContext {
+        player_id: 7, x: 5, y: 64, z: 5, face: 5, item_hash: id_of("gtceu:steel_wrench"), block_hash: id_of(pipe), block_state_id: state, flags: marrow.EV_FLAG_USE_FIRST
+        ..marrow.event_context_empty()
+    })
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 5, 64, 5, state)
+        on_item_action()
+        assert marrow.WorldRead.get_block(0, 5, 64, 5) == state && !marrow.sim_event_cancelled(sim)
+    }
+}

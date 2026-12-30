@@ -180,7 +180,7 @@ pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, 
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
         if t.can(.Douse) { u.work_around(.Douse, t.reach, c, face) }
         if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
-        return t.can(.Turn) && !sneaks && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
+        return t.can(.Turn) && !sneaks && !m.plant.rigs.by_block.contains(ev.block_hash) && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
     }
     if t.can(.Fell) && u.strip(c) { return true }
     if t.can(.Prospect) {

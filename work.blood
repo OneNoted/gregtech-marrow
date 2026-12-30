@@ -1,0 +1,212 @@
+namespace gregtech
+
+priv const MOST_SLOTS: u64 = 16
+priv const NO_POWER_WAIT: u32 = 60
+priv const MOST_ATTEMPTS: u32 = 5
+priv const VENT_CHECK: u32 = 10
+
+@derive(Copy)
+priv struct Order {
+    ticks: u32
+    eu: i64
+    outputs: (u64, u64)
+}
+
+priv fn seen(slots: [Stack], mut out: [RecipeSlot]) -> u64 {
+    let n: u64 = std.num.min(slots.len(), MOST_SLOTS)
+    for i in 0..n { out[i] = RecipeSlot { what: slots[i].item, amount: slots[i].count, data: slots[i].meta.to_u64() } }
+    n
+}
+
+priv fn Plant.inputs(p: Plant, i: u32, mut out: [RecipeSlot]) -> u64 {
+    seen(p.machines[i.to_u64()].items.view_of()[..p.rig(i).items_in], mut out)
+}
+
+priv fn Plant.first_output(p: Plant, r: MachineRecipe) -> (u64, u64) {
+    for n in r.outputs..r.conditions {
+        if p.book.table.stuff[n].chance >= p.book.table.stuff[n].max_chance { return (n, n + 1) }
+    }
+    (r.outputs, std.num.min(r.outputs + 1, r.conditions))
+}
+
+priv fn Plant.order(p: Plant, i: u32, r: MachineRecipe) -> Option<Order> {
+    if r.eu > volts(1) { return .None }
+    .Some(Order {
+        ticks: if p.rig(i).steel { r.ticks } else { r.ticks * 2 }
+        eu: r.eu
+        outputs: if r.kind == id_of("$NS:macerator") { p.first_output(r) } else { (r.outputs, r.conditions) }
+    })
+}
+
+pub fn steam_for(eu: i64, steel: bool) -> u32 {
+    (if steel { eu * 2 } else { eu }).to_u32()
+}
+
+priv fn Plant.pay(mut p: Plant, i: u32, eu: i64) -> bool {
+    let steam: u32 = steam_for(eu, p.rig(i).steel)
+    if p.machines[i.to_u64()].tanks[0].amount < steam { return false }
+    let _ = p.machines[i.to_u64()].tanks[0].drain(steam)
+    true
+}
+
+priv fn Plant.may_run(p: Plant, i: u32, r: MachineRecipe) -> bool {
+    let .Some(o) = p.order(i, r) else { return false }
+    let m: view Machine = p.machines[i.to_u64()]
+    let rig: view Rig = p.rig(i)
+    if m.tanks[0].amount < steam_for(o.eu, rig.steel) { return false }
+    let slots: [Stack; 16] = [Stack {}; 16]
+    let count: u64 = std.num.min(rig.items_out, MOST_SLOTS)
+    for n in 0..count { slots[n] = m.items[rig.items_in + n] }
+    for n in o.outputs.0..o.outputs.1 {
+        let s: Stuff = p.book.table.stuff[n]
+        if s.kind != ITEM || !put_stack(mut slots[0..count], Stack { item: s.what, count: s.amount }, FULL_STACK).is_empty() { return false }
+    }
+    true
+}
+
+priv fn Plant.fits_still(p: Plant, i: u32, recipe: u64) -> bool {
+    let slots: [RecipeSlot; 16] = [RecipeSlot { what: 0, amount: 0 }; 16]
+    let n: u64 = p.inputs(i, mut slots)
+    let r: MachineRecipe = p.book.table.recipes[recipe]
+    p.book.matches(r, slots[..n], [], .None) && p.may_run(i, r)
+}
+
+priv fn Plant.look_up(p: Plant, i: u32) -> Option<u64> {
+    let slots: [RecipeSlot; 16] = [RecipeSlot { what: 0, amount: 0 }; 16]
+    let n: u64 = p.inputs(i, mut slots)
+    p.book.search(p.rig(i).recipes[0], slots[..n], [], .None, { r => p.may_run(i, r) })
+}
+
+priv fn Plant.takes(p: Plant, s: Stuff, item: u64) -> bool {
+    if s.kind == ITEM_TAG { p.book.tags.items.holds(s.what, item) } else { s.kind == ITEM && s.what == item }
+}
+
+priv fn Plant.use_inputs(mut p: Plant, i: u32, r: MachineRecipe) {
+    for n in r.start..r.outputs {
+        let s: Stuff = p.book.table.stuff[n]
+        if s.chance == 0 { continue }
+        let left: u32 = s.amount
+        for slot in 0..p.rig(i).items_in {
+            let here: Stack = p.machines[i.to_u64()].items[slot]
+            if left == 0 || here.is_empty() || !p.takes(s, here.item) { continue }
+            let used: u32 = std.num.min(here.count, left)
+            p.machines[i.to_u64()].items[slot] = here.of(here.count - used)
+            left -= used
+        }
+    }
+}
+
+priv fn Plant.times(mut p: Plant, i: u32, n: u64) -> u32 {
+    let s: Stuff = p.book.table.stuff[n]
+    let (chance, most): (i32, i32) = (s.chance.to_i32(), s.max_chance.to_i32())
+    if chance >= most { return 1 }
+    p.machines[i.to_u64()].work.roll(n, chance, most, (p.dice.next_u64() % most.to_u64()).to_i32())
+}
+
+priv fn Work.roll(mut w: Work, n: u64, chance: i32, most: i32, fresh: i32) -> u32 {
+    let at: u64 = w.chances.find_index({ c => c.0 == n }) ?? w.chances.len()
+    if at == w.chances.len() { w.chances.push((n, fresh)) }
+    let kept: i32 = w.chances[at].1
+    let hit: bool = chance + kept >= most
+    w.chances[at].1 = (if hit { chance - most } else { chance }) / 2 + kept
+    if hit { 1 } else { 0 }
+}
+
+priv fn Plant.make_outputs(mut p: Plant, i: u32, o: Order) {
+    let from: u64 = p.rig(i).items_in
+    for n in o.outputs.0..o.outputs.1 {
+        if p.times(i, n) == 0 { continue }
+        let s: Stuff = p.book.table.stuff[n]
+        let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
+        let _ = put_stack(mut slots[from..], Stack { item: s.what, count: s.amount }, FULL_STACK)
+    }
+}
+
+priv fn Plant.start(mut p: Plant, i: u32, recipe: u64) {
+    let r: MachineRecipe = p.book.table.recipes[recipe]
+    let .Some(o) = p.order(i, r) else { return }
+    p.use_inputs(i, r)
+    p.machines[i.to_u64()].work.begin(recipe, o)
+}
+
+priv fn Work.begin(mut w: Work, recipe: u64, o: Order) {
+    if w.recipe != .Some(recipe) { w.chances.clear() }
+    w.recipe = .Some(recipe)
+    w.dirty = false
+    w.status = .Working
+    w.progress = 0
+    w.ticks = std.num.max(o.ticks, 1)
+    w.eu = o.eu
+}
+
+pub fn Work.rest(mut w: Work) {
+    w.status = .Idle
+    w.progress = 0
+    w.ticks = 0
+}
+
+priv fn Plant.finish(mut p: Plant, i: u32, recipe: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let r: MachineRecipe = p.book.table.recipes[recipe]
+    p.machines[i.to_u64()].vent = true
+    p.let_off(i)
+    p.machines[i.to_u64()].work.attempts = 0
+    p.machines[i.to_u64()].work.delay = 0
+    if p.order(i, r) is .Some(o) { p.make_outputs(i, o) }
+    if p.machines[i.to_u64()].work.stop_after {
+        p.machines[i.to_u64()].work = Work { status: .Paused }
+    } else if !p.machines[i.to_u64()].vent && p.fits_still(i, recipe) {
+        p.start(i, recipe)
+    } else {
+        p.machines[i.to_u64()].work.rest()
+    }
+}
+
+priv fn Plant.step(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let eu: i64 = m.work.eu
+    let blocked: bool = m.vent && m.work.progress % VENT_CHECK == 0 && !p.let_off(i)
+    if !blocked && p.pay(i, eu) {
+        p.machines[i.to_u64()].work.status = .Working
+        p.machines[i.to_u64()].work.progress += 1
+        return
+    }
+    p.machines[i.to_u64()].work.wait(blocked)
+}
+
+priv fn Work.wait(mut w: Work, blocked: bool) {
+    w.status = .Waiting
+    if !blocked {
+        w.attempts = std.num.min(w.attempts + 1, MOST_ATTEMPTS)
+        w.delay = w.attempts * NO_POWER_WAIT
+    }
+    w.progress = std.num.min(w.progress, 1)
+}
+
+pub fn Plant.work(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status == .Paused { return false }
+    let last: Option<u64> = p.machines[n].work.recipe
+    if p.machines[n].work.status == .Idle {
+        let next: Option<u64> = .None
+        if !p.machines[n].vent || p.let_off(i) {
+            if last is .Some(recipe) { if !p.machines[n].work.dirty && p.fits_still(i, recipe) { next = last } }
+            if next is .None { next = p.look_up(i) }
+        }
+        p.machines[n].work.dirty = false
+        let .Some(recipe) = next else {
+            p.machines[n].work.recipe = .None
+            return p.machines[n].vent
+        }
+        p.start(i, recipe)
+        return true
+    }
+    let .Some(recipe) = last else {
+        p.machines[n].work.rest()
+        return true
+    }
+    if p.machines[n].work.progress < p.machines[n].work.ticks {
+        if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1 } else { p.step(i) }
+    }
+    if p.machines[n].work.progress >= p.machines[n].work.ticks { p.finish(i, recipe) }
+    true
+}

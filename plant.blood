@@ -1,0 +1,207 @@
+namespace gregtech
+
+@derive(Copy, Eq, Hash)
+pub struct Place {
+    pub dim: i32
+    pub cell: Cell
+}
+
+@derive(Copy, Eq)
+pub enum Status {
+    Idle
+    Working
+    Waiting
+    Paused
+}
+
+pub struct Work {
+    pub status: Status = .Idle
+    pub stop_after: bool = false
+    pub dirty: bool = false
+    pub recipe: Option<u64> = .None
+    pub ticks: u32 = 0
+    pub progress: u32 = 0
+    pub eu: i64 = 0
+    pub attempts: u32 = 0
+    pub delay: u32 = 0
+    pub chances: Vec<(u64, i32)> = []
+}
+
+pub struct Boiler {
+    pub heat: u32 = 0
+    pub cooling: u32 = 0
+    pub dry: bool = false
+    pub burns: u64 = 0
+}
+
+pub struct Machine {
+    pub spot: Place
+    pub rig: u16
+    pub facing: u8
+    pub roll: u8 = 0
+    pub side: u8
+    pub alive: bool = true
+    pub awake: bool = false
+    pub offset: u8 = 0
+    pub vent: bool = false
+    pub shown: u8 = 0
+    pub items: Vec<Stack>
+    pub tanks: Vec<Tank>
+    pub work: Work = Work {}
+    pub boiler: Boiler = Boiler {}
+    pub energy: i64 = 0
+}
+
+pub struct Plant {
+    pub rigs: Rigs
+    pub book: RecipeBook
+    pub machines: Vec<Machine> = []
+    pub free: Vec<u32> = []
+    pub at: Map<Place, u32> = Map.new()
+    pub awake: Vec<u32> = []
+    pub clock: u64 = 0
+    pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
+    pub states: Map<(u16, u32), u32> = Map.new()
+}
+
+pub fn Plant.new(move rigs: Rigs, move book: RecipeBook) -> Plant {
+    Plant { rigs: move rigs, book: move book }
+}
+
+pub fn Plant.rig(p: Plant, i: u32) -> view Rig {
+    p.rigs.all[p.machines[i.to_u64()].rig.to_u64()]
+}
+
+pub fn Plant.find(p: Plant, s: Place) -> Option<u32> {
+    p.at.lookup(s)
+}
+
+pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
+    let r: view Rig = p.rigs.all[rig.to_u64()]
+    let m: Machine = Machine {
+        spot: s
+        rig
+        facing
+        side: if r.turn is .Never { UP.to_u8() } else { opposite(facing.to_u64()).to_u8() }
+        items: Vec.filled(r.items_in + r.items_out, Stack {})
+        tanks: []
+        offset: (p.dice.next_u64() % 20).to_u8()
+    }
+    for size in r.tanks { m.tanks.push(Tank { size }) }
+    let i: u32 = p.machines.len().to_u32()
+    if (try p.free.pop()) is .Ok(old) {
+        i = old
+        m.awake = p.machines[i.to_u64()].awake
+        p.machines[i.to_u64()] = move m
+    } else {
+        p.machines.push(move m)
+    }
+    p.at.insert(s, i)
+    p.wake(i)
+    i
+}
+
+pub fn Plant.remove(mut p: Plant, i: u32) {
+    p.at.remove(p.machines[i.to_u64()].spot)
+    p.machines[i.to_u64()].alive = false
+    p.machines[i.to_u64()].items.clear()
+    p.free.push(i)
+}
+
+pub fn Plant.wake(mut p: Plant, i: u32) {
+    if p.machines[i.to_u64()].awake { return }
+    p.machines[i.to_u64()].awake = true
+    p.awake.push(i)
+}
+
+pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
+    p.clock += 1
+    let kept: u64 = 0
+    let at: u64 = 0
+    while at < p.awake.len() {
+        let i: u32 = p.awake[at]
+        at += 1
+        if p.machines[i.to_u64()].alive && p.run(i) {
+            p.awake[kept] = i
+            kept += 1
+        } else {
+            p.machines[i.to_u64()].awake = false
+        }
+    }
+    p.awake.truncate(kept)
+}
+
+priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let busy: bool = match p.rig(i).job {
+        .Steam => p.work(i),
+        .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
+        .Nothing => false,
+    }
+    p.show(i)
+    busy
+}
+
+priv fn Plant.show(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let now: u8 = match m.work.status { .Idle => IDLE, .Working | .Waiting => WORKING, .Paused => PAUSED }
+    if now == m.shown { return }
+    p.machines[i.to_u64()].shown = now
+    p.redraw(i)
+}
+
+pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12)
+    let s: Place = m.spot
+    let state: Option<u32> = p.states.lookup(key)
+    if state is .None {
+        state = marrow.WorldRead.block_state_id(p.state_name(i))
+        if state is .Some(id) { p.states.insert(key, id) }
+    }
+    if state is .Some(id) { marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, id) }
+}
+
+priv fn Plant.state_name(p: Plant, i: u32) -> str {
+    let m: view Machine = p.machines[i.to_u64()]
+    let rig: view Rig = p.rig(i)
+    let facts: Vec<str> = []
+    if rig.turn != .Never { facts.push("facing=${FACES[m.facing.to_u64()]}") }
+    if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
+    if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
+    if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
+    if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
+}
+
+pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
+    let holds: Tank = p.machines[i.to_u64()].tanks[tank]
+    if holds.amount > 0 { return holds.fluid == fluid }
+    let wanted: str = match p.rig(i).job {
+        .Steam => "c:steam",
+        .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
+        .Nothing => "",
+    }
+    if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
+}
+
+priv fn Plant.burns(p: Plant, i: u32, fluid: u64) -> bool {
+    p.book.find(p.rig(i).recipes[0], [], [RecipeSlot { what: fluid, amount: std.u32.MAX }], .None) is .Some(_)
+}
+
+pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
+    let .Some(i) = p.find(to) else { return 0 }
+    let n: u64 = i.to_u64()
+    for t in 0..p.machines[n].tanks.len() {
+        if p.gives_away(i, t) || !p.accepts_fluid(i, t, fluid) { continue }
+        let holds: Tank = p.machines[n].tanks[t]
+        let moved: u32 = std.num.min(holds.size - holds.amount, amount)
+        if moved == 0 { continue }
+        p.machines[n].tanks[t] = Tank { fluid, amount: holds.amount + moved, size: holds.size }
+        p.wake(i)
+        return moved
+    }
+    0
+}
+
+priv fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
+    match p.rig(i).job { .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => false }
+}

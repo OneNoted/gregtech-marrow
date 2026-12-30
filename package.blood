@@ -9,5 +9,6 @@ Package {
         Dep { name: "noise", caps: [] },
         Dep { name: "component", caps: [] },
         Dep { name: "resource", caps: [] },
+        Dep { name: "ai", caps: [] },
     ]
 }

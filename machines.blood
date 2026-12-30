@@ -16,7 +16,7 @@ pub const IDLE: u8 = 0
 pub const WORKING: u8 = 1
 pub const PAUSED: u8 = 2
 
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Turn {
     Never
     Around

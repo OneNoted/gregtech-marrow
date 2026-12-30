@@ -1,6 +1,6 @@
 namespace gregtech
 
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Job {
     Nothing
     Steam
@@ -46,6 +46,9 @@ pub struct Rigs {
 }
 
 pub const STEAM_TANK: u32 = 16000
+pub const WATER: u64 = 0
+pub const STEAM: u64 = 1
+pub const FUEL: u64 = 2
 
 pub fn read_recipe_kinds() -> Vec<RecipeKind> {
     let out: Vec<RecipeKind> = []
@@ -107,6 +110,15 @@ pub fn Rigs.load() -> Rigs {
             rig.items_in = kind.items_in
             rig.items_out = kind.items_out
             rig.tanks = [STEAM_TANK]
+        }
+        if rig.job is .SolidBoiler {
+            rig.items_in = 1
+            rig.items_out = 1
+        }
+        match rig.job {
+            .SolidBoiler | .SolarBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK],
+            .LiquidBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK, STEAM_TANK],
+            _ => {},
         }
         rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
         rigs.all.push(move rig)

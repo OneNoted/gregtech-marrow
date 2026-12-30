@@ -1,0 +1,133 @@
+namespace gregtech
+
+priv const HAMMERED: u64 = 7001
+priv const RAW: u64 = 7000
+
+priv fn tags() -> RecipeTags {
+    let t: RecipeTags = RecipeTags {}
+    t.fluids.add(id_of("c:steam"), id_of(STEAM_FLUID))
+    t.fluids.add(id_of("c:water"), id_of("minecraft:water"))
+    move t
+}
+
+priv fn small_plant(recipes: Vec<MachineRecipe>, stuff: Vec<Stuff>) -> Plant {
+    Plant.new(Rigs.load(), RecipeBook.index(MachineTable { recipes: recipes.clone(), stuff: stuff.clone() }, tags()))
+}
+
+priv fn hammer_plant(chance: u16) -> Plant {
+    small_plant(
+        [MachineRecipe { id: 1, kind: id_of("gtceu:forge_hammer"), category: 0, ticks: 10, eu: 16, start: 0, outputs: 1, conditions: 2, end: 2 }],
+        [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED, amount: 2, chance }],
+    )
+}
+
+priv fn Plant.place(mut p: Plant, name: str, x: i32) -> u64 {
+    p.add(Place { dim: 0, cell: Cell { x, y: 64, z: 0 } }, p.rigs.by_block.lookup(content.id_hash(NS, name)) ?? 0, 2).to_u64()
+}
+
+priv fn Plant.pass(mut p: Plant, ticks: u64) {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for _ in 0..ticks { p.tick() }
+    }
+}
+
+test "a steam hammer pays for each tick, takes twice as long at low pressure and rests afterwards" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("lp_steam_forge_hammer", 0)
+    p.machines[at].items[0] = Stack { item: RAW, count: 3 }
+    p.pass(5)
+    assert p.awake.is_empty() && p.machines[at].work.status == .Idle
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 16 * 20 * 3, size: STEAM_TANK }
+    p.wake(at.to_u32())
+    p.pass(1)
+    assert p.machines[at].items[0].count == 2 && p.machines[at].work.status == .Working
+    p.pass(20)
+    assert p.machines[at].items[1] == Stack { item: HAMMERED, count: 2 }
+    p.pass(41)
+    assert p.machines[at].items[1].count == 6 && p.machines[at].items[0].is_empty()
+    assert p.machines[at].tanks[0].amount == 0 && p.awake.is_empty()
+}
+
+test "a high pressure hammer is twice as fast and uses the same steam" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_forge_hammer", 0)
+    p.machines[at].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 1000, size: STEAM_TANK }
+    p.pass(11)
+    assert p.machines[at].items[1].count == 2 && p.machines[at].tanks[0].amount == 1000 - 320
+}
+
+test "without steam the work falls back to its first tick and waits longer each time" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_forge_hammer", 0)
+    p.machines[at].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 32 * 5, size: STEAM_TANK }
+    p.pass(6)
+    assert p.machines[at].work.progress == 5
+    p.pass(1)
+    assert p.machines[at].work.progress == 1 && p.machines[at].work.status == .Waiting && p.machines[at].work.delay == 60
+    p.pass(61)
+    assert p.machines[at].work.delay == 120
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 1000, size: STEAM_TANK }
+    p.pass(130)
+    assert p.machines[at].items[1].count == 2
+}
+
+test "a full output slot stops the machine and loses nothing" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_forge_hammer", 0)
+    p.machines[at].items[0] = Stack { item: RAW, count: 5 }
+    p.machines[at].items[1] = Stack { item: HAMMERED, count: 63 }
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 1000, size: STEAM_TANK }
+    p.pass(30)
+    assert p.machines[at].items[0].count == 5 && p.machines[at].items[1].count == 63 && p.awake.is_empty()
+}
+
+test "chances even out over many runs" {
+    let p: Plant = hammer_plant(2500)
+    let at: u64 = p.place("hp_steam_forge_hammer", 0)
+    let made: u32 = 0
+    for _ in 0..40 {
+        p.machines[at].items[0] = Stack { item: RAW, count: 10 }
+        p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 3200, size: STEAM_TANK }
+        p.wake(at.to_u32())
+        p.pass(102)
+        made += p.machines[at].items[1].count
+        p.machines[at].items[1] = Stack {}
+    }
+    assert made >= 180 && made <= 220
+}
+
+test "a boiler heats up, makes steam and feeds the machine beside it" {
+    let p: Plant = hammer_plant(10000)
+    let boiler: u64 = p.place("hp_steam_solid_boiler", 0)
+    let hammer: u64 = p.place("hp_steam_forge_hammer", 1)
+    p.machines[boiler].tanks[WATER] = Tank { fluid: id_of("minecraft:water"), amount: 1000, size: STEAM_TANK }
+    p.machines[boiler].work.status = .Working
+    p.machines[boiler].work.ticks = 1200
+    p.pass(1199)
+    let heat: u32 = p.machines[boiler].boiler.heat
+    assert heat == 100 || heat == 101
+    p.machines[boiler].boiler.heat = 1000
+    p.pass(100)
+    assert p.machines[hammer].tanks[0].amount >= 1000
+    assert p.machines[boiler].tanks[WATER].amount < 1000
+}
+
+test "the numbers of steam are those of the original" {
+    assert steam_made(.SolidBoiler, false, 500) == 60 && steam_made(.SolidBoiler, true, 1000) == 150
+    assert steam_made(.LiquidBoiler, false, 500) == 120 && steam_made(.LiquidBoiler, true, 1000) == 300
+    assert steam_made(.SolarBoiler, false, 500) == 60 && steam_made(.SolarBoiler, true, 1000) == 180
+}
+
+test "a place that is used again does not wake twice" {
+    let p: Plant = hammer_plant(10000)
+    let first: u64 = p.place("hp_steam_forge_hammer", 0)
+    p.remove(first.to_u32())
+    let second: u64 = p.place("lp_steam_forge_hammer", 5)
+    assert first == second && p.awake.len() == 1
+    p.pass(2)
+    assert p.awake.is_empty() && p.find(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 0 } }) is .None
+}

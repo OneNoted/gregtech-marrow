@@ -1,0 +1,203 @@
+namespace gregtech
+
+priv const BOILS_AT: u32 = 100
+priv const VENTED: u32 = 4000
+priv const ASHES: str = """
+minecraft:charcoal|gtceu:ash_dust|30
+minecraft:coal|gtceu:dark_ash_dust|35
+gtceu:coke_gem|gtceu:ash_dust|50
+"""
+
+pub fn most_heat(steel: bool) -> u32 {
+    if steel { 1000 } else { 500 }
+}
+
+priv fn strength(job: Job, steel: bool) -> u64 {
+    match job {
+        .LiquidBoiler => if steel { 600 } else { 240 },
+        .SolarBoiler => if steel { 360 } else { 120 },
+        _ => if steel { 300 } else { 120 },
+    }
+}
+
+pub fn steam_made(job: Job, steel: bool, heat: u32) -> u32 {
+    (strength(job, steel) * heat.to_u64() / most_heat(steel).to_u64() / 2).to_u32()
+}
+
+priv fn Boiler.warm(mut b: Boiler, tick: u64, steel: bool) {
+    b.heat = std.num.max(b.heat, 1)
+    if tick % (if steel { 12 } else { 24 }) == 0 && b.heat < most_heat(steel) { b.heat += 1 }
+}
+
+priv fn cooling_time(job: Job, steel: bool) -> u32 {
+    if !steel { 45 } else if job is .SolarBoiler { 50 } else { 40 }
+}
+
+priv fn Boiler.cool(mut b: Boiler, job: Job, steel: bool) {
+    if b.cooling > 0 {
+        b.cooling -= 1
+    } else if b.heat > 0 {
+        b.heat -= std.num.min(b.heat, if job is .SolarBoiler { 3 } else { 1 })
+        b.cooling = cooling_time(job, steel)
+    }
+}
+
+priv fn sun_shines(s: Place) -> bool needs { marrow.WorldRead } {
+    let c: Cell = s.cell.step(UP, 1)
+    if !marrow.WorldRead.sees_sky(s.dim, c.x, c.y, c.z) || !(marrow.WorldRead.dimension_is_day(s.dim) ?? false) { return false }
+    if marrow.WorldRead.weather_timers(s.dim) is .Some(w) {
+        if w.raining && marrow.WorldRead.biome_climate_at(s.dim, c.x, c.y, c.z) is .Some(b) { return b.precipitation == 0 }
+    }
+    true
+}
+
+priv fn Plant.light_fire(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let (steel, recipe): (bool, u64) = (p.rig(i).steel, p.rig(i).recipes[0])
+    let ticks: u32 = 0
+    if p.rig(i).job is .SolidBoiler {
+        let fuel: Stack = p.machines[n].items[0]
+        if fuel.is_empty() { return }
+        let .Some(f) = marrow.WorldRead.item_fuel_info(p.machines[n].spot.dim, fuel.item, fuel.meta) else { return }
+        ticks = f.burn_ticks.to_u32()
+        p.machines[n].items[0] = fuel.of(fuel.count - 1)
+        p.machines[n].boiler.burns = fuel.item
+    } else {
+        let t: Tank = p.machines[n].tanks[FUEL]
+        let .Some(found) = p.book.find(recipe, [], [RecipeSlot { what: t.fluid, amount: t.amount }], .None) else { return }
+        let r: MachineRecipe = p.book.table.recipes[found]
+        ticks = r.ticks
+        let used: u32 = p.book.table.stuff[r.start].amount
+        let _ = p.machines[n].tanks[FUEL].drain(used)
+    }
+    p.machines[n].work.burn(std.num.max(if steel { ticks / 2 } else { ticks }, 1))
+}
+
+priv fn Work.burn(mut w: Work, ticks: u32) {
+    w.status = .Working
+    w.ticks = ticks
+    w.progress = 0
+}
+
+priv fn Plant.leave_ash(mut p: Plant, i: u32) {
+    let burnt: u64 = p.machines[i.to_u64()].boiler.burns
+    for c in rows(ASHES) {
+        if id_of(c[0]) != burnt || p.dice.next_u64() % 100 >= (std.num.parse_u64(c[2]) ?? 0) { continue }
+        let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
+        let _ = put_stack(mut slots[1..], Stack { item: id_of(c[1]), count: 1 }, FULL_STACK)
+    }
+}
+
+priv fn Plant.burn(mut p: Plant, i: u32, tick: u64) needs { marrow.WorldRead } {
+    let (job, steel): (Job, bool) = (p.rig(i).job, p.rig(i).steel)
+    let n: u64 = i.to_u64()
+    if job is .SolarBoiler {
+        p.machines[n].work.status = if sun_shines(p.machines[n].spot) { .Working } else { .Idle }
+    } else {
+        if p.machines[n].work.status == .Idle { p.light_fire(i) }
+        if p.machines[n].work.status == .Working { p.machines[n].work.progress += 1 }
+    }
+    if p.machines[n].work.status == .Working { p.machines[n].boiler.warm(tick, steel) } else { p.machines[n].boiler.cool(job, steel) }
+    if job is .SolarBoiler || p.machines[n].work.status != .Working || p.machines[n].work.progress < p.machines[n].work.ticks { return }
+    if job is .SolidBoiler { p.leave_ash(i) }
+    p.machines[n].work.rest()
+    p.machines[n].boiler.cooling = cooling_time(job, steel)
+    p.light_fire(i)
+}
+
+priv fn Plant.make_steam(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (job, steel): (Job, bool) = (p.rig(i).job, p.rig(i).steel)
+    let n: u64 = i.to_u64()
+    let heat: u32 = p.machines[n].boiler.heat
+    if heat < BOILS_AT {
+        p.machines[n].boiler.dry = false
+        return true
+    }
+    if p.machines[n].tanks[WATER].drain(1) == 0 {
+        p.machines[n].boiler.dry = true
+        return true
+    }
+    if p.machines[n].boiler.dry {
+        p.burst(i, 2.0)
+        return false
+    }
+    let made: u32 = steam_made(job, steel, heat)
+    let slots: [Tank] = p.machines[n].tanks.view_of_mut()
+    if pour(mut slots[STEAM..FUEL], id_of(STEAM_FLUID), made) == made && made > 0 {
+        puff(p.machines[n].spot, p.machines[n].facing.to_u64())
+        let _ = p.machines[n].tanks[STEAM].drain(VENTED)
+    }
+    true
+}
+
+pub const STEAM_FLUID: str = "gtceu:steam"
+
+priv fn Plant.burst(mut p: Plant, i: u32, power: f32) needs { marrow.WorldWrite } {
+    let s: Place = p.machines[i.to_u64()].spot
+    p.remove(i)
+    let at: marrow.Vec3d = s.cell.middle()
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, 0)
+    let _ = marrow.WorldWrite.explode(s.dim, at.x, at.y, at.z, power, marrow.EXPLODE_BLOCKS, ai.EntityId.null())
+}
+
+priv fn Plant.send_steam(mut p: Plant, i: u32) {
+    let n: u64 = i.to_u64()
+    for side in 0..6u64 {
+        let t: Tank = p.machines[n].tanks[STEAM]
+        if t.amount == 0 { return }
+        if side == DOWN || side == p.machines[n].facing.to_u64() && p.rig(i).job != .SolarBoiler || side == UP && p.rig(i).job == .SolarBoiler { continue }
+        let s: Place = p.machines[n].spot
+        let moved: u32 = p.offer_fluid(Place { dim: s.dim, cell: s.cell.step(side, 1) }, opposite(side), t.fluid, t.amount)
+        let _ = p.machines[n].tanks[STEAM].drain(moved)
+    }
+}
+
+pub fn Plant.boil(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let tick: u64 = p.clock + p.machines[n].offset.to_u64()
+    p.burn(i, tick)
+    if tick % 10 == 0 && !p.make_steam(i) { return false }
+    if tick % 5 == 0 { p.send_steam(i) }
+    p.rig(i).job == .SolarBoiler || p.machines[n].work.status == .Working || p.machines[n].boiler.heat > 0 || p.machines[n].tanks[STEAM].amount > 0
+}
+
+pub fn puff(s: Place, side: u64) needs { marrow.WorldWrite } {
+    let c: Cell = s.cell
+    let step: (i32, i32, i32) = FACE_STEPS[side]
+    let at: marrow.Vec3d = marrow.Vec3d { x: c.x.to_f64() + 0.5 + step.0.to_f64() * 0.6, y: c.y.to_f64() + 0.5 + step.1.to_f64() * 0.6, z: c.z.to_f64() + 0.5 + step.2.to_f64() * 0.6 }
+    let _ = marrow.WorldWrite.spawn_particle(s.dim, id_of("minecraft:cloud"), at, marrow.Vec3d { x: step.0.to_f64() / 2.0, y: step.1.to_f64() / 2.0, z: step.2.to_f64() / 2.0 }, 0.1, 8, 0, 0)
+    marrow.WorldWrite.play_sound(id_of("minecraft:block.lava.extinguish"), 0, s.dim, at, 1.0, 1.0, 0)
+}
+
+priv fn clear_snow(dim: i32, c: Cell, state: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let text: [u8; 64] = [0; 64]
+    let size: i64 = marrow.WorldRead.block_state_name(state, mut text)
+    if size <= 0 || size > 64 { return }
+    let name: str = std.text.from_utf8_lossy(text[..size.to_u64()])
+    let left: str = if name == "minecraft:snow_block" { "minecraft:snow[layers=7]" } else if name.starts_with("minecraft:snow[layers=") {
+        let layers: u32 = std.num.parse_u32(name.replace("minecraft:snow[layers=", "").replace("]", "")) ?? 1
+        if layers > 1 { "minecraft:snow[layers=${layers - 1}]" } else { "minecraft:air" }
+    } else { return }
+    if marrow.WorldRead.block_state_id(left) is .Some(id) { marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, id) }
+}
+
+priv fn plugged(dim: i32, c: Cell) -> bool needs { marrow.WorldRead } {
+    let facts: [marrow.BlockFacts; 1] = [marrow.block_facts_empty()]
+    marrow.WorldRead.block_facts([marrow.WorldRead.get_block(dim, c.x, c.y, c.z)], mut facts) == 1 && facts[0].flags & (marrow.BLOCK_OCCLUDES | marrow.BLOCK_FULL_CUBE) != 0
+}
+
+pub fn Plant.let_off(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    if !m.vent { return true }
+    let (s, side): (Place, u64) = (m.spot, m.side.to_u64())
+    let c: Cell = s.cell.step(side, 1)
+    clear_snow(s.dim, c, marrow.WorldRead.get_block(s.dim, c.x, c.y, c.z))
+    if plugged(s.dim, c) { return false }
+    let near: [ai.EntityId; 16] = [ai.EntityId.null(); 16]
+    let low: marrow.Vec3d = marrow.Vec3d { x: c.x.to_f64(), y: c.y.to_f64(), z: c.z.to_f64() }
+    let count: u32 = marrow.WorldRead.entity_query_box(s.dim, low, marrow.Vec3d { x: low.x + 1.0, y: low.y + 1.0, z: low.z + 1.0 }, mut near)
+    for n in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[n], id_of("gtceu:heat"), if p.rig(i).steel { 12.0 } else { 6.0 }, ai.EntityId.null()) }
+    puff(s, side)
+    p.machines[i.to_u64()].vent = false
+    true
+}

@@ -187,7 +187,10 @@ priv fn register_block(mut b: content.ContentPackBuilder, path: str, form: Form,
         b.add_block(NS, path, block_def(form.kind, m, stone))
         if form.kind is .Cable | .Pipe { shape_pipe(mut b, path, form) }
     }
-    let colours: Vec<u32> = block_colours(form, m)
+    tint_block(mut b, path, block_colours(form, m))
+}
+
+pub fn tint_block(mut b: content.ContentPackBuilder, path: str, colours: [u32]) {
     for n in 0..colours.len() { b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n]) }
 }
 

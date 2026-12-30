@@ -227,10 +227,10 @@ priv fn Writer.write_forms(mut w: Writer, mut clot: pack.ClotBuilder, book: Book
         let block: bool = form.kind.is_block()
         let (states, model, colours): (str, str, str) = if form.kind is .Cable | .Pipe {
             let (states, item): (str, str) = w.pipe_models(mut clot, form, m.wood)
-            (move states, move item, block_tints(form, m))
+            (move states, move item, tint_list(block_colours(form, m)))
         } else if block {
             let model: str = w.block_model(mut clot, form, m)?
-            ("{\"variants\":{${if form.kind is .Rock { rock_states(model) } else { "\"\":{\"model\":\"$model\"}" }}}}", model.clone(), block_tints(form, m))
+            ("{\"variants\":{${if form.kind is .Rock { rock_states(model) } else { "\"\":{\"model\":\"$model\"}" }}}}", model.clone(), tint_list(block_colours(form, m)))
         } else {
             let (model, colours): (str, str) = w.item_model(mut clot, form, m)?
             ("", move model, move colours)

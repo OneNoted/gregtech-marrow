@@ -79,6 +79,7 @@ pub fn register_parts(mut b: content.ContentPackBuilder) fails { BadMaterial } {
     for p in read_parts()? {
         let def: content.ItemDef = content.ItemDef { rarity: p.rarity, ..item_def(p.stack, p.durability, false) }
         if food_of(p.id) is .Some(f) { def = content.ItemDef { category: content.ITEM_FOOD, nutrition: f.0, saturation: f.1, ..def } }
+        if p.id.ends_with("_spray_can") || lighter_of(content.id_hash(NS, p.id)) is .Some(_) { def.flags |= content.ITEM_USE_FIRST }
         b.add_item_in_tab(NS, p.id, def, NS, TAB_ITEMS)
     }
     for name in ["active", "lit", "powered", "inverted", "bloom"] { state(mut b, name, "false,true", content.PROP_BOOL, if name == "bloom" { 1 } else { 0 }) }

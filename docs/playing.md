@@ -11,3 +11,13 @@
 7. Put an ingot above the mortar to grind it. Mix three copper dust and one tin dust in any arrangement. You get three bronze dust. Smelt those for your first bronze ingots.
 
 Keep your tools handy. They wear as you craft. To make several plates at once, split the ingots evenly between the two cells below the hammer and shift-click the result.
+
+## Coke and steam
+
+1. Make a flint knife with flint over a stick. Put a plank in the centre of the crafting table and a saw at bottom left. Cut the empty form with the knife diagonally above and to its left. Keep the brick form for the whole oven.
+2. Put three clay balls across the top, the form in the middle and sand in all five remaining cells. Make 39 batches, using 117 clay balls and 195 sand. Smelt the compressed clay and craft the bricks in squares of four. You need 29 blocks.
+3. Put four of those blocks in the corners, a wrench in the centre and iron plates in the gaps. Place the resulting coke oven in the centre of the front face of a hollow 3 by 3 by 3 cube. The other 25 blocks make the shell. Feed coal through the front. Each piece gives one coke and 500 mB of creosote. Take creosote out with a bucket.
+4. Hammer 44 bronze ingots into 22 plates. Set aside five for the small coal boiler, eight for a bronze machine casing, six for small fluid pipes and three for a normal fluid pipe. A small pipe takes one plate between a wrench and a hammer. For a normal pipe put three plates across the top and the tools at opposite ends of the next row.
+5. For the boiler put a wrench between the side plates, three plates above, and a furnace between two blocks of ordinary bricks below. The compressor takes two pistons either side of the casing, with three small pipes above and three below.
+6. Clear the grass first. Leave a one-block gap between boiler and compressor. Sneak and place the normal pipe against the side of the boiler. Use a wrench on the edge of the pipe nearest the compressor to connect that end. Keep the compressor exhaust clear.
+7. Fill the boiler with water before adding coal. If it runs dry, let it cool before refilling. A hot dry boiler can explode when water goes in.

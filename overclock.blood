@@ -1,0 +1,48 @@
+namespace gregtech
+
+@derive(Copy)
+pub struct Speed {
+    pub voltage: i64
+    pub perfect: u32 = 0
+    pub parallel: u32 = 1
+    pub discount: u32 = 0
+    pub factor: i64 = 4
+}
+
+pub fn Speed.apply(speed: Speed, mut o: Order) -> u32 {
+    if o.eu <= 0 { return 1 }
+    let base: u8 = std.num.max(1, voltage_tier(o.eu))
+    let maximum: u8 = voltage_tier(speed.voltage)
+    let cost: i64 = o.eu
+    let copies: u32 = 1
+    if speed.discount > 0 { o.eu = (cost.to_f64() * std.f64.pow(0.95, speed.discount.to_f64())).to_i64() }
+    for level in base..maximum {
+        if cost > speed.voltage / speed.factor { break }
+        let by: u32 = if (level - base).to_u32() < speed.perfect { 4 } else { 2 }
+        if copies > 1 || o.ticks < by {
+            if copies > speed.parallel / by { break }
+            copies *= by
+        } else {
+            o.ticks /= by
+        }
+        cost *= speed.factor
+        o.eu *= speed.factor
+    }
+    copies
+}
+
+priv fn blast_speed(voltage: i64, heat: u32, required: u32, parallel: u32) -> Speed {
+    let extra: u32 = (heat - required) / 900
+    Speed { voltage, perfect: extra / 2, parallel, discount: if required < 900 { 0 } else { extra } }
+}
+
+priv fn smelter_order(mut o: Order, coil: u64, runs: u32, voltage: i64) {
+    let max_runs: u32 = 32 << ((coil.to_u32() + 1) / 2)
+    o.ticks = std.num.max(1, 256 * runs / max_runs)
+    o.eu = (max_runs / (2 << (coil.to_u32() / 2))).to_i64()
+    let _ = Speed { voltage }.apply(mut o)
+}
+
+priv fn batch_count(ticks: u32, available: u32) -> u32 {
+    std.num.max(1, std.num.min(100 / ticks, available))
+}

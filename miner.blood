@@ -239,6 +239,7 @@ pub fn read_drill(mut r: std.bytes.Reader) -> Drill fails { BadSave } {
 }
 
 pub fn register_miner_pipe(mut b: content.ContentPackBuilder) {
+    register_laser_pipe(mut b)
     b.add_block(NS, "miner_pipe", content.BlockDef {
         render_layer: content.RENDER_CUTOUT
         flags: content.BLK_TICKLESS | content.BLK_SUB_BOX_SHAPE
@@ -248,6 +249,7 @@ pub fn register_miner_pipe(mut b: content.ContentPackBuilder) {
 }
 
 pub fn Writer.write_miner_pipe(mut w: Writer, mut clot: pack.ClotBuilder) {
+    w.write_laser_pipe(mut clot)
     let faces: Vec<str> = []
     for f in FACES { faces.push("\"$f\":{\"texture\":\"${if f == "up" || f == "down" { "#end" } else { "#side" }}\"}") }
     clot.add_asset("assets/$NS/models/block/miner_pipe.json", "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#side\",\"side\":\"$NS:block/pipe/miner_pipe\",\"end\":\"$NS:block/pipe/pipe_normal_in\"},\"elements\":[{\"from\":[4,0,4],\"to\":[12,16,12],\"faces\":{${std.text.join(faces, ",")}}}]}")

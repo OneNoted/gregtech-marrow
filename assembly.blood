@@ -23,6 +23,9 @@ pub enum Role {
     Rotor
     Substation
     ActiveTransformer
+    LaserPipe
+    LaserSource
+    LaserTarget
 }
 
 pub struct Assembly {
@@ -66,6 +69,7 @@ pub struct Structures {
 
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
+        "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
         "PowerSubstation" => .Substation, "ActiveTransformer" => .ActiveTransformer,
         "LargeTurbine" => .Turbine, "LargeCombustionEngine" => .Engine, "RotorHolderPart" => .Rotor,
         "ParallelHatchPart" => .ParallelHatch,
@@ -92,6 +96,11 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         .Furnace => { r.items_in = 3; r.items_out = 3 },
         .Turbine | .Engine => r.tier = match m.id {
             "steam_large_turbine" => 3, "gas_large_turbine" | "large_combustion_engine" => 4, _ => 5,
+        },
+        .LaserSource | .LaserTarget => {
+            let amps: i64 = if m.id.contains("_256a_") { 256 } else if m.id.contains("_1024a_") { 1024 } else { 4096 }
+            let voltage: i64 = volts(m.tier)
+            r.power = Power { voltage, amps, capacity: voltage * amps * 64 }
         },
         .Rotor => r.items_in = 1,
         .SteamHatch => r.tanks = [64000],

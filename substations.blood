@@ -45,12 +45,12 @@ pub fn Plant.connect_bank(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
     let g: Grid = Grid {}
     for h in parts {
         if p.rig(h).role == .Maintenance { g.bank.maintenance = .Some(h) }
-        if p.rig(h).power.kind == .Inlet { g.hatches.push(h) }
+        if p.rig(h).power.kind == .Inlet || p.rig(h).role == .LaserTarget { g.hatches.push(h) }
     }
     for rank in [0i64, 1, 2] {
         for h in parts {
             let e: Power = p.rig(h).power
-            if e.kind != .Outlet { continue }
+            if e.kind != .Outlet && p.rig(h).role != .LaserSource { continue }
             let priority: i64 = if e.amps > 64 { 2 } else if e.amps == 64 { 1 } else { 0 }
             if rank == priority { g.bank.outlets.push(h) }
         }

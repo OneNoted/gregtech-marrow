@@ -38,6 +38,10 @@ pub struct Wiring {
 }
 
 pub fn Rigs.add_cables(mut rigs: Rigs, materials: Materials) {
+    rigs.push(Rig {
+        id: pattern_id(LASER_PIPE), title: "Laser Pipe", name: LASER_PIPE, job: .Cable, tier: 0, role: .LaserPipe
+        steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING
+    })
     for m in materials.all {
         let .Some(w) = m.wire else { continue }
         for k in 0..SIZES.len() {
@@ -71,7 +75,7 @@ priv fn Plant.disconnect(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.rewire(mut p: Plant, i: u32) {
-    if p.rig(i).job != .Cable && p.rig(i).power.kind == .None { return }
+    if p.rig(i).job != .Cable && p.rig(i).power.kind == .None && !(p.rig(i).role is .LaserSource | .LaserTarget) { return }
     p.disconnect(i)
     for side in 0..6u64 {
         if p.find(neighbour(p.machines[i.to_u64()].spot, side)) is .Some(j) { p.disconnect(j) }
@@ -79,18 +83,23 @@ pub fn Plant.rewire(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.cut(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if open && !p.can_join(i, side) { return }
     p.rewire(i)
     let n: u64 = i.to_u64()
     let bit: u8 = 1 << side.to_u8()
     p.machines[n].open = if open { p.machines[n].open | bit } else { p.machines[n].open & (63 ^ bit) }
     p.redraw(i)
     let .Some(j) = p.find(neighbour(p.machines[n].spot, side)) else { return }
-    if p.rig(j).job == .Cable && p.machines[j.to_u64()].opens(opposite(side)) != open { p.cut(j, opposite(side), open) }
+    if p.rig(j).job == .Cable && p.rig(i).role == p.rig(j).role && p.machines[j.to_u64()].opens(opposite(side)) != open { p.cut(j, opposite(side), open) }
 }
 
 pub fn Plant.lay_cable(mut p: Plant, i: u32, clicked: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
     for side in 0..6u64 {
         let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        if p.rig(i).role == .LaserPipe && (p.rig(j).role is .LaserTarget | .LaserSource) && p.machines[j.to_u64()].facing.to_u64() == opposite(side) {
+            p.cut(i, side, true)
+            continue
+        }
         let cable: bool = p.rig(j).job == .Cable
         if cable && p.machines[j.to_u64()].opens(opposite(side)) || side == clicked && (cable || p.rig(j).power.kind != .None) { p.cut(i, side, true) }
     }
@@ -120,6 +129,7 @@ priv fn Plant.trace(mut p: Plant, start: u32) {
             let b: u64 = j.to_u64()
             if p.machines[b].away { continue }
             if p.rig(j).job == .Cable {
+                if p.rig(j).role != p.rig(here).role { continue }
                 if p.machines[b].wiring.visited == .Some(start) || !p.machines[b].opens(opposite(side)) { continue }
                 p.machines[b].wiring.visited = .Some(start)
                 let next: Link = links[head]
@@ -127,6 +137,8 @@ priv fn Plant.trace(mut p: Plant, start: u32) {
                 next.back = head
                 next.entry = opposite(side)
                 links.push(next)
+            } else if p.rig(here).role == .LaserPipe {
+                if p.rig(j).role == .LaserTarget { routes.push(Route { end: head, target: j, side: opposite(side) }) }
             } else if p.rig(j).power.kind != .None {
                 if p.rig(j).power.kind is .Generator | .Outlet | .Diode | .Transformer | .Hull | .Buffer { sources += 1 }
                 routes.push(Route { end: head, target: j, side: opposite(side) })
@@ -148,6 +160,12 @@ priv fn Plant.hot(mut p: Plant, i: u32, heat: u32) {
 
 pub fn Plant.cool(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
+    if p.rig(i).role == .LaserPipe {
+        if p.machines[n].work.delay == 0 { return false }
+        p.machines[n].work.delay -= 1
+        if p.machines[n].work.delay == 0 { p.machines[n].work.status = .Idle; return false }
+        return true
+    }
     let heat: u32 = std.mem.replace(mut p.machines[n].wiring.heat, 0)
     let t: u32 = p.machines[n].wiring.kelvin + heat
     if t >= 3000 {
@@ -190,7 +208,7 @@ priv fn Plant.load_wire(mut p: Plant, i: u32, voltage: i64, amps: i64) needs { m
 
 pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = start.to_u64()
-    if p.machines[n].away || !p.machines[n].opens(side) { return 0 }
+    if p.rig(start).role == .LaserPipe || p.machines[n].away || !p.machines[n].opens(side) { return 0 }
     if p.machines[n].wiring.links.is_empty() { p.trace(start) }
     let used: i64 = 0
     for k in 0..p.machines[n].wiring.routes.len() {
@@ -227,4 +245,67 @@ pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i6
         if used == amps { break }
     }
     used
+}
+
+priv fn Plant.can_join(p: Plant, i: u32, side: u64) -> bool {
+    let mask: u8 = 63 ^ (3u8 << (side.to_u8() & 6))
+    let laser: bool = p.rig(i).role == .LaserPipe
+    if laser && p.machines[i.to_u64()].open & mask != 0 { return false }
+    let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { return true }
+    if p.rig(j).job != .Cable { return true }
+    p.rig(i).role == p.rig(j).role && (!laser || p.machines[j.to_u64()].open & mask == 0)
+}
+
+priv fn Plant.laser_target(mut p: Plant, pipe: u32, side: u64) -> Option<u32> {
+    let n: u64 = pipe.to_u64()
+    if p.machines[n].away { return .None }
+    if p.rig(pipe).role == .LaserTarget { return .Some(pipe) }
+    if p.rig(pipe).role != .LaserPipe || !p.machines[n].opens(side) { return .None }
+    if p.machines[n].wiring.links.is_empty() { p.trace(pipe) }
+    for r in p.machines[n].wiring.routes {
+        if r.side == side { return .Some(r.target) }
+    }
+    .None
+}
+
+pub fn Plant.emit_laser(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let beam: Power = p.rig(i).power
+    let amps: i64 = std.num.min(beam.amps, p.machines[n].energy / beam.voltage)
+    if amps < 1 { return false }
+    let front: u64 = p.machines[n].facing.to_u64()
+    let .Some(pipe) = p.find(neighbour(p.machines[n].spot, front)) else { return true }
+    let .Some(h) = p.laser_target(pipe, opposite(front)) else { return true }
+    let at: u64 = h.to_u64()
+    if p.machines[at].facing.to_u64() != opposite(front) { return true }
+    let dest: Power = p.rig(h).power
+    let used: i64 = if p.machines[at].current.tick == p.clock { p.machines[at].current.received } else { 0 }
+    let sent: i64 = std.num.min(amps, dest.amps - used)
+    if sent <= 0 { return true }
+    if beam.voltage > dest.voltage {
+        let s: Place = p.machines[at].spot
+        let c: marrow.Vec3d = s.cell.middle()
+        p.remove(h)
+        marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, 0)
+        let _ = marrow.WorldWrite.explode(s.dim, c.x, c.y, c.z, (p.rig(i).tier + 1).to_f32(), 0, ai.EntityId.null())
+    } else {
+        sent = std.num.min(sent, (dest.capacity - p.machines[at].energy) / beam.voltage)
+        if sent == 0 { return true }
+        p.machines[at].energy += sent * beam.voltage
+        p.machines[at].current.tick = p.clock
+        p.machines[at].current.received = used + sent
+        p.wake(h)
+        let a: u64 = pipe.to_u64()
+        if p.machines[a].work.delay == 0 {
+            for j in 0..p.machines[a].wiring.links.len() {
+                let b: u32 = p.machines[a].wiring.links[j].at
+                p.machines[b.to_u64()].work.delay = 100
+                p.machines[b.to_u64()].work.status = .Working
+                p.queue(b)
+            }
+        }
+    }
+    p.machines[n].energy -= sent * beam.voltage
+    p.wake(i)
+    p.machines[n].energy >= beam.voltage
 }

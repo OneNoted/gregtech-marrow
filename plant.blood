@@ -249,6 +249,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     let m: view Machine = p.machines[i.to_u64()]
     let rig: view Rig = p.rig(i)
     let facts: Vec<str> = []
+    if rig.role == .LaserPipe { facts.push("active=${m.shown == WORKING}") }
     if rig.turn != .Never { facts.push("facing=${FACES[m.facing.to_u64()]}") }
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }

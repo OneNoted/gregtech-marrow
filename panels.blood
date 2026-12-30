@@ -58,15 +58,15 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
 pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
+    if p.rig(i).power.kind == .Buffer {
+        if action == 4 { let _ = p.machines[n].work.switch(); p.wake(i) }
+        return
+    }
     if p.rig(i).job is .Electric | .Grid | .Field {
         match action {
-            4 if p.rig(i).job == .Field => {
-                p.machines[n].work.status = if p.machines[n].work.status == .Paused { .Idle } else { .Paused }
-            },
             4 => {
-                if p.machines[n].work.status == .Paused && p.machines[n].work.ticks > 0 {
-                    p.machines[n].work.status = .Working
-                } else { let _ = p.machines[n].work.switch() }
+                p.machines[n].work.stop_after = false
+                p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
             },
             6 | 7 => p.machines[n].current.automatic ^= 1u8 << (action - 6),
             8 if p.rig(i).job == .Grid => p.machines[n].current.batch = !p.machines[n].current.batch,

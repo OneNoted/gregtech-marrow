@@ -20,6 +20,7 @@ pub struct Power {
     pub capacity: i64 = 0
     pub voltage: i64 = 0
     pub amps: i64 = 1
+    pub recipe: bool = false
 }
 
 pub struct Current {
@@ -64,7 +65,7 @@ priv fn power_of(m: MachineKind) -> Power {
         .Transformer | .Diode => 32,
         _ => 64,
     }
-    Power { kind, voltage: v, amps, capacity: v * packets * amps }
+    Power { kind, voltage: v, amps, capacity: v * packets * amps, recipe: m.kind is "SimpleTiered" | "RockCrusher" | "AirScrubber" | "Miner" }
 }
 
 pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
@@ -73,7 +74,7 @@ pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
     match e.kind {
         .Consumer => {
             let active: bool = m.work.status is .Working | .Waiting
-            (v, if active && e.amps == 1 && m.energy < e.capacity / 2 { 2 } else { e.amps })
+            (v, if e.recipe && active && e.amps == 1 && m.energy < e.capacity / 2 { 2 } else { e.amps })
         },
         .Inlet if front && m.work.status != .Paused => (v, e.amps),
         .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },

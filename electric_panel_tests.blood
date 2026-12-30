@@ -22,6 +22,14 @@ test "electric EU windows expose every item and tank and keep controls on the se
     p.control(0, 10)
     p.control(0, 4)
     assert p.machines[n].current.circuit is .None && p.machines[n].work.status == .Idle
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.pass(3)
+    p.control(0, 4)
+    p.pass(10)
+    assert p.machines[n].work.progress == 2 && p.machines[n].work.status == .Paused
+    p.control(0, 4)
+    p.pass(8)
+    assert p.machines[n].items[1].item == HAMMERED
 }
 
 test "electric EU translated progress consumes one argument per placeholder" {

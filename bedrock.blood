@@ -33,6 +33,10 @@ pub fn Deposit.fluid(d: Deposit) -> u64 {
     if d.kind == 6 { id_of("minecraft:lava") } else { pattern_id(DEPOSIT_FLUIDS[d.kind]) }
 }
 
+pub fn Deposit.percent(d: Deposit) -> u32 {
+    d.left * 100 / OPERATIONS
+}
+
 pub fn Deposit.production(d: Deposit, tier: u8, boosted: bool) -> u32 {
     let base: u32 = std.num.max(YIELDS[d.kind].2, d.amount * d.left / OPERATIONS)
     let flow: u32 = base * match tier { 3 => 16, 4 => 64, _ => 1 }
@@ -60,7 +64,7 @@ pub fn Bedrock.choose(b: Bedrock, dim: i32, x: i32, z: i32, biome: u64) -> Depos
     Deposit { kind, amount: low + local.next_i32_bound((high - low).to_i32()).to_u32() }
 }
 
-priv fn Plant.bedrock_deposit(mut p: Plant, key: (i32, i32, i32)) -> Option<Deposit> needs { marrow.WorldRead } {
+pub fn Plant.bedrock_deposit(mut p: Plant, key: (i32, i32, i32)) -> Option<Deposit> needs { marrow.WorldRead } {
     if p.bedrock.fluids.lookup(key) is .Some(known) { return .Some(known) }
     let (dim, cx, cz): (i32, i32, i32) = key
     if dim != 0 && dim != -1 { return .None }
@@ -72,7 +76,7 @@ priv fn Plant.bedrock_deposit(mut p: Plant, key: (i32, i32, i32)) -> Option<Depo
 
 pub fn Plant.fluid_vein(mut p: Plant, dim: i32, cx: i32, cz: i32) -> Option<(u64, u32, u32)> needs { marrow.WorldRead } {
     let .Some(d) = p.bedrock_deposit((dim, cx, cz)) else { return .None }
-    .Some((d.fluid(), d.amount, d.left * 100 / OPERATIONS))
+    .Some((d.fluid(), d.amount, d.percent()))
 }
 
 priv fn Plant.drill_output(p: Plant, i: u32) -> Option<u32> {
@@ -138,7 +142,7 @@ pub fn Plant.pump_bedrock(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead
 pub fn Plant.well_numbers(p: Plant, i: u32) -> Vec<i32> {
     let tier: u8 = p.drill_tier(i)
     let .Some(d) = p.bedrock.fluids.lookup(p.machines[i.to_u64()].spot.chunk()) else { return [tier.to_i32()] }
-    [tier.to_i32(), d.kind.to_i32(), d.production(p.rig(i).tier, tier > p.rig(i).tier).to_i32(), (d.left / 1000).to_i32()]
+    [tier.to_i32(), d.kind.to_i32(), d.production(p.rig(i).tier, tier > p.rig(i).tier).to_i32(), d.percent().to_i32()]
 }
 
 pub fn Window.well_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {

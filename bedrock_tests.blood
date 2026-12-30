@@ -69,3 +69,43 @@ test "bedrock depletion keeps residual yield and overclocking adds half after ti
     d.kind = 7
     assert d.production(2, false) == 40
 }
+
+test "bedrock prospection toggles the held item, reads one deposit per chunk and colours the whole square" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        for tier in ["hv", "luv"] {
+            let tool: Stack = Stack { item: pattern_id("prospector.$tier"), count: 1 }
+            assert tool.note(CHARGE, 100000)
+            put(0, tool)
+            assert u.switch_prospect() && mode_of(pocket(0).meta) == 1
+            assert charge_of(pocket(0).meta) == 100000
+            assert u.switch_prospect() && mode_of(pocket(0).meta) == 0
+        }
+        let c: Chart = Chart.opened([PROSPECT_MARK, 132, 0, 0, 0, 0, 0, 0, 0, 0, 2])?
+        assert c.cells.is_empty() && c.fluids.len() == 49 && c.wide() == 112
+        for kind in 0..8u64 {
+            let dim: i32 = if kind >= 6 { -1 } else { 0 }
+            let d: Deposit = Deposit { kind, amount: YIELDS[kind].0, left: 31789 }
+            m.plant.bedrock.fluids.insert((dim, -3, -3), d)
+            c.learn(m.fluid_sample(dim, -3, -3))?
+            let (id, amount, left): (u32, u32, u8) = c.fluids[0]
+            assert id > 0 && amount == d.amount && left == 31
+            assert m.materials.all[id.to_u64() - 1].name == DEPOSIT_FLUIDS[kind]
+        }
+        assert c.kinds.len() == 7
+        m.plant.bedrock.fluids.insert((-1, 0, 0), Deposit { kind: 6, amount: 130 })
+        c.learn(m.fluid_sample(-1, 0, 0))?
+        let pixels: Vec<u8> = c.pixels(m.materials)
+        for pos in [49u64, 63] {
+            let at: u64 = (pos * 112 + pos) * 4
+            assert pixels[at] == 255 && pixels[at + 1] == 112 && pixels[at + 2] == 0
+        }
+        c.chosen = c.fluids[0].0
+        assert c.pixels(m.materials)[(49 * 112 + 49) * 4 + 1] == 255
+        c.learn(m.fluid_sample(1, 0, 0))?
+        assert c.fluids[24].0 == 0
+    }
+}

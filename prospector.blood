@@ -11,6 +11,7 @@ pub struct Prospect {
     pub cx: i32
     pub cz: i32
     pub next: i32 = 0
+    pub fluid: bool = false
 }
 
 pub struct OreNames {
@@ -37,6 +38,15 @@ pub fn Materials.ore_named(all: Materials, block: str) -> Option<u32> {
     .None
 }
 
+pub fn User.switch_prospect(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let s: Stack = u.held()
+    let mode: u8 = 1 - mode_of(s.meta) % 2
+    if !s.mark(MODE, [mode]) || !u.hold(s) { return false }
+    let name: str = if mode == 1 { "fluid" } else { "ores" }
+    u.tell("{\"translate\":\"metaitem.prospector.mode.$name\"}")
+    true
+}
+
 pub fn Mod.open_prospector(mut m: Mod, u: User) -> bool needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let held: Stack = u.held()
     let .Some((ring, cost)) = prospector_of(held.item) else { return false }
@@ -45,12 +55,13 @@ pub fn Mod.open_prospector(mut m: Mod, u: User) -> bool needs { marrow.Net, marr
     let (x, z): (i32, i32) = (std.f64.floor(feet.x).to_i32(), std.f64.floor(feet.z).to_i32())
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_byte(PROSPECT_MARK)
-    b.push_byte(ring.to_u8())
+    let fluid: bool = ring > 3 && mode_of(held.meta) % 2 == 1
+    b.push_byte(ring.to_u8() | (if fluid { 128 } else { 0 }))
     for n in [x, z] { b.push_u32_le(n.to_u32()) }
     b.push_byte(face_of_yaw(yaw).to_u8())
     if !marrow.Net.send_player(u.player, id_of(TO_PLAYER), b.into_vec()) { return false }
     m.prospects.retain({ p => p.player != u.player })
-    m.prospects.push(Prospect { player: u.player, item: held.item, ring, cx: x >> 4, cz: z >> 4 })
+    m.prospects.push(Prospect { player: u.player, item: held.item, ring, fluid, cx: x >> 4, cz: z >> 4 })
     marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
 }
 
@@ -66,7 +77,10 @@ pub fn Mod.serve_prospects(mut m: Mod) needs { marrow.Net, marrow.WorldRead, mar
         let wide: i32 = p.ring * 2 - 1
         if p.next < wide * wide {
             m.prospects[n].next += 1
-            let _ = marrow.Net.send_player(p.player, id_of(TO_PLAYER), m.look_under(marrow.WorldRead.player_dim(p.player), p.cx + p.next % wide - p.ring + 1, p.cz + p.next / wide - p.ring + 1))
+            let dim: i32 = marrow.WorldRead.player_dim(p.player)
+            let (cx, cz): (i32, i32) = (p.cx + p.next % wide - p.ring + 1, p.cz + p.next / wide - p.ring + 1)
+            let data: Vec<u8> = if p.fluid { m.fluid_sample(dim, cx, cz) } else { m.look_under(dim, cx, cz) }
+            let _ = marrow.Net.send_player(p.player, id_of(TO_PLAYER), data)
         }
         n += 1
     }
@@ -89,6 +103,22 @@ priv fn Mod.ore_kind(mut m: Mod, state: u32) -> u32 needs { marrow.WorldRead } {
     if m.plant.ores.blocks.contains(m.plant.identify(state)) { kind = 1 + (m.materials.ore_named(block_name(state)) ?? FOREIGN - 1) }
     m.ore_names.kinds.insert(state, kind)
     kind
+}
+
+pub fn Mod.fluid_sample(mut m: Mod, dim: i32, cx: i32, cz: i32) -> Vec<u8> needs { marrow.WorldRead } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(CHUNK_MARK)
+    for n in [cx, cz] { b.push_u32_le(n.to_u32()) }
+    if m.plant.bedrock_deposit((dim, cx, cz)) is .Some(d) && m.materials.by_name.lookup(DEPOSIT_FLUIDS[d.kind]) is .Some(k) {
+        b.push_u32_le(k + 1)
+        b.push_u32_le(d.amount)
+        b.push_byte(d.percent().to_u8())
+        return b.into_vec()
+    }
+    b.push_u32_le(0)
+    b.push_u32_le(0)
+    b.push_byte(0)
+    b.into_vec()
 }
 
 pub fn Mod.look_under(mut m: Mod, dim: i32, cx: i32, cz: i32) -> Vec<u8> needs { marrow.WorldRead } {

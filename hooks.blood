@@ -193,6 +193,9 @@ pub fn Mod.on_use(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Co
         let u: User = m.user_of(ev)
         return m.plant.take_pill(u, ev.item_hash)
     }
+    if ev.flags & marrow.BEV_FLAG_SNEAKING != 0 && prospector_of(ev.item_hash) is .Some(spec) && spec.0 > 3 {
+        return m.user_of(ev).switch_prospect()
+    }
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return m.use_gadget(ev) }
     let t: view ToolType = m.kinds[held.kind]
     let u: User = m.user_of(ev)

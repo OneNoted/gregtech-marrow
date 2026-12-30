@@ -39,7 +39,10 @@ priv fn cover_title(c: Cover) -> str needs { marrow.Assets } {
 priv fn Window.cover_button(mut w: Window, x: f32, y: f32, action: u8, icon: str, label: str) needs { marrow.Ui } {
     let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
     picture_at("widget/toggle_button_background", (18.0, 18.0), (x, y))
-    if !icon.is_empty() { picture_at("icon/$icon", (18.0, 18.0), (x, y)) }
+    if !icon.is_empty() {
+        let size: f32 = if icon == "manual_io_mode/disabled" { 32.0 } else { 40.0 }
+        let _ = marrow.Ui.sprite(gui("icon/$icon"), marrow.rect(0.0, 0.0, size, size), area, WHITE_INK)
+    }
     if marrow.Ui.sense("gt.cover.$action", marrow.UiRole.Button, label, area).clicked { w.asks.push([ASK_COVER, action]) }
     if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.cover.tip", label, []) }
 }

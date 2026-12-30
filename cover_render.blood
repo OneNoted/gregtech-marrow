@@ -22,18 +22,48 @@ pub struct Faces {
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()
     epoch: u64 = 0
+    registered: bool = false
+    art: FaceArt = cover_art()
 }
 
-priv fn cover_sprite(c: Cover) -> str {
-    let name: str = match c.spec.kind {
-        .Arm => "arm", .Conveyor => "conveyor", .Pump | .Regulator => if c.inward { "pump_inverted" } else { "pump" },
+pub struct FaceArt {
+    sprites: Map<(u64, bool), (u64, u64)> = Map.new()
+    paths: Map<u64, str> = Map.new()
+}
+
+priv fn FaceArt.add(mut a: FaceArt, path: str) -> u64 {
+    let sprite: u64 = id_of(path)
+    a.paths.insert(sprite, path.clone())
+    sprite
+}
+
+priv fn cover_art() -> FaceArt {
+    let art: FaceArt = FaceArt {}
+    let types: Map<u64, CoverType> = cover_types()
+    for item in types.keys_view() {
+        let .Some(spec) = types.lookup(item) else { continue }
+        for inward in [false, true] {
+            let name: str = cover_sprite(spec, inward)
+            let sprite: u64 = art.add(if name.is_empty() { "minecraft:textures/block/stone.png" } else { "$NS:textures/block/cover/$name.png" })
+            let glow: bool = spec.kind is .Arm | .Conveyor | .Activity | .Water | .EnderSignal | .EnderItems | .EnderFluid || spec.advanced && spec.kind is .VoidItems | .VoidFluid
+            let overlay: u64 = if glow { art.add("$NS:textures/block/cover/${name}_emissive.png") } else { 0 }
+            art.sprites.insert((item, inward), (sprite, overlay))
+        }
+    }
+    move art
+}
+
+priv fn cover_sprite(spec: CoverType, inward: bool) -> str {
+    let name: str = match spec.kind {
+        .Arm => "arm", .Conveyor => "conveyor", .Pump | .Regulator => if inward { "pump_inverted" } else { "pump" },
         .ItemFilter => "item_filter", .FluidFilter => "fluid_filter", .Shutter => "shutter", .Storage => "storage",
         .VoidItems => "item_voiding", .VoidFluid => "fluid_voiding", .Controller => "machine_controller",
         .Items => "item_detector", .Fluid => "fluid_detector", .Energy => "energy_detector", .Activity => "activity_detector",
         .Maintenance => "maintenance_detector", .Solar => "solar_panel", .Water => "infinite_water", .Facade => "",
         .EnderSignal => "ender_redstone_link", .EnderItems => "ender_item_link", .EnderFluid => "ender_fluid_link",
     }
-    if c.spec.advanced { name.push("_advanced") }
+    if spec.advanced { name.push("_advanced") }
+    if inward && spec.kind is .Arm | .Conveyor { name.push("_inverted") }
     move name
 }
 
@@ -43,16 +73,6 @@ priv fn put_picture(mut b: std.bytes.Bytes, f: FacePicture) {
     b.push_byte(f.layer)
     b.push_u64_le(f.sprite)
     b.push_u32_le(f.count)
-}
-
-priv fn put_face(mut b: std.bytes.Bytes, cell: Cell, c: Cover) {
-    let name: str = cover_sprite(c)
-    let sprite: u64 = if name.is_empty() { id_of("minecraft:textures/block/stone.png") } else { id_of("$NS:textures/block/cover/$name.png") }
-    put_picture(mut b, FacePicture { cell, side: c.side, sprite })
-    if c.spec.kind is .Arm | .Conveyor | .Activity | .Water | .EnderSignal | .EnderItems | .EnderFluid || c.spec.advanced && c.spec.kind is .VoidItems | .VoidFluid {
-        let suffix: str = if c.inward && c.spec.kind is .Arm | .Conveyor { "_inverted" } else { "" }
-        put_picture(mut b, FacePicture { cell, side: c.side, sprite: id_of("$NS:textures/block/cover/$name${suffix}_emissive.png"), layer: 1 })
-    }
 }
 
 pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -> Vec<u8> {
@@ -73,7 +93,9 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -
                         put_picture(mut b, FacePicture { cell: m.spot.cell, side: m.facing.to_u64(), sprite: item, count: s.count, layer: 2 })
                     }
                 }
-                for c in m.covers { put_face(mut b, m.spot.cell, c) }
+                for c in m.covers {
+                    put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.item.item, layer: if c.inward { 1 } else { 0 } })
+                }
             }
         }
     }
@@ -89,7 +111,9 @@ pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
         if bytes.is_empty() && !m.faces.sent.contains(who) { continue }
         let sum: u64 = std.hash.xxh64(bytes, 1)
         if m.faces.sent.lookup(who) == .Some(sum) { continue }
-        if marrow.Net.send_player(who, id_of(TO_FACES), bytes) { m.faces.sent.insert(who, sum) }
+        if bytes.is_empty() {
+            if marrow.Net.send_player(who, id_of(TO_FACES), [0]) { let _ = m.faces.sent.remove(who) }
+        } else if marrow.Net.send_player(who, id_of(TO_FACES), bytes) { m.faces.sent.insert(who, sum) }
     }
 }
 
@@ -100,16 +124,28 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
         let cell: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
         let side: u64 = small(mut r)?.to_u64()
         if side >= 6 { fail BadSave {} }
-        f.visible.push(FacePicture { cell, side, layer: small(mut r)?, sprite: long(mut r)?, count: word(mut r)? })
+        let layer: u8 = small(mut r)?
+        let item: u64 = long(mut r)?
+        let count: u32 = word(mut r)?
+        if layer == 2 {
+            f.visible.push(FacePicture { cell, side, layer, sprite: item, count })
+        } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
+            f.visible.push(FacePicture { cell, side, sprite: pair.0 })
+            if pair.1 != 0 { f.visible.push(FacePicture { cell, side, sprite: pair.1, layer: 1 }) }
+        }
     }
 }
 
-pub fn Faces.hear(mut f: Faces) needs { marrow.Net } {
+pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
     let none: [u8; 0] = []
     while marrow.Net.peek(id_of(TO_FACES), mut none) is .Some(next) {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
         f.read(bytes) catch { _ => f.visible.clear() }
+        if !f.registered {
+            for path in f.art.paths.values_view() { let _ = marrow.Ui.sprite_require(path) }
+            f.registered = true
+        }
     }
 }
 
@@ -129,6 +165,7 @@ priv fn Faces.mesh(mut f: Faces, sprite: u64) -> u32 needs { marrow.Gpu } {
     }
     let id: u32 = marrow.Gpu.mesh_upload_v32(sprite, b.view_of(), [0, 1, 2, 0, 2, 3], marrow.MESH_FLAG_CUTOUT.to_u32())
     if !marrow.Gpu.mesh_set_texture(id, texture) {
+        if id != 0 { let _ = marrow.Gpu.mesh_unregister(id) }
         let _ = marrow.Gpu.tex_destroy(texture)
         return 0
     }
@@ -152,7 +189,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
         let pic: FacePicture = f.visible[k]
         let c: marrow.Vec3d = pic.cell.middle()
         let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[pic.side]
-        let distance: f64 = 0.502 + pic.layer.to_f64() * 0.001
+        let distance: f64 = 0.504 + pic.layer.to_f64() * 0.002
         let x: f64 = c.x + distance * dx.to_f64()
         let y: f64 = c.y + distance * dy.to_f64()
         let z: f64 = c.z + distance * dz.to_f64()
@@ -170,8 +207,9 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
 }
 
 pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
-    with_mod { m => m.faces.draw() }
-    0
+    let count: u32 = 0
+    with_mod { m => m.faces.draw(); count = m.faces.visible.len().to_u32() }
+    count
 }
 
 priv fn draw_stock(pic: FacePicture, x: f64, y: f64, z: f64) needs { marrow.Gpu } {

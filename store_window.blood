@@ -25,7 +25,8 @@ priv fn Window.store_button(mut w: Window, x: f32, y: f32, action: u8, name: str
     let rect: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
     let label: str = localized("gtceu.gui.$key.tooltip.${if enabled { "enabled" } else { "disabled" }}")
     picture_at("widget/toggle_button_background", (18.0, 18.0), (x, y))
-    let _ = marrow.Ui.sprite(gui("widget/button_$name"), marrow.rect(0.0, if enabled { 18.0 } else { 0.0 }, 18.0, 18.0), rect, WHITE_INK)
+    let size: f32 = if name == "lock" { 16.0 } else { 18.0 }
+    let _ = marrow.Ui.sprite(gui("widget/button_$name"), marrow.rect(0.0, 0.0, size, size), rect, if enabled { WHITE_INK } else { 0x909090ff })
     if marrow.Ui.sense("gt.store.$action", marrow.UiRole.Button, label, rect).clicked { w.asks.push([ASK_COVER, action]) }
     if marrow.Ui.hit_test(rect) { kit_vanilla.mc_tooltip_sdk("gt.store.tip", label, []) }
 }

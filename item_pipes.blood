@@ -101,6 +101,7 @@ priv fn Plant.deliver(mut p: Plant, source: u32, dest: Place, face: u64, s: Stac
         let c: Cell = dest.cell
         return marrow.WorldWrite.storage_transfer_ex(dest.dim, c.x, c.y, c.z, face.to_u8(), marrow.STORAGE_SLOT_ANY, s.item, s.meta, s.count.to_i64(), 0, preview).moved.to_u32()
     }
+    if !p.allows(target, face, s, false, true) { return 0 }
     let .Some(b) = p.proxy(target) else { return 0 }
     let n: u64 = b.to_u64()
     if b == source || p.machines[n].away || blocked_side(p.machines[n], p.rig(b), face, 1) { return 0 }
@@ -118,11 +119,18 @@ priv fn Plant.deliver(mut p: Plant, source: u32, dest: Place, face: u64, s: Stac
     moved
 }
 
-priv fn Plant.path_limit(p: Plant, paths: Paths, last: u64, amount: u32) -> u32 {
+priv fn Plant.path_limit(p: Plant, paths: Paths, stop: Stop, s: Stack) -> u32 {
+    let last: u64 = stop.last
+    let exit: u64 = opposite(stop.face)
+    let amount: u32 = s.count
     let at: u64 = last
     let limit: u32 = amount
     loop {
         let link: Segment = paths.links[at]
+        if !p.machines[link.pipe.to_u64()].covers.is_empty() {
+            if !p.allows(link.pipe, exit, s, false, false) || link.entry != 6 && !p.allows(link.pipe, link.entry, s, false, true) { return 0 }
+        }
+        exit = opposite(link.entry)
         let load: Shipment = p.machines[link.pipe.to_u64()].shipped
         let sent: u32 = if p.clock >= load.since + 20 { 0 } else { load.sent }
         limit = std.num.min(limit, p.rig(link.pipe).freight.rate - sent)
@@ -148,12 +156,12 @@ priv fn Plant.record_delivery(mut p: Plant, paths: Paths, last: u64, amount: u32
 pub fn Plant.push_items(mut p: Plant, source: u32, dest: Place, face: u64, s: Stack, preview: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(start) = p.find(dest) else { return p.deliver(source, dest, face, s, preview) }
     if p.rig(start).freight.rate == 0 { return p.deliver(source, dest, face, s, preview) }
-    if !pipe_open(p.machines[start.to_u64()], face) { return 0 }
+    if !p.allows(start, face, s, false, true) || !pipe_open(p.machines[start.to_u64()], face) { return 0 }
     let paths: Paths = p.paths.remove(start) ?? p.paths_from(start)
     let moved: u32 = 0
     for stop in paths.stops {
         if stop.last == 0 && stop.face == opposite(face) { continue }
-        let limit: u32 = p.path_limit(paths, stop.last, s.count - moved)
+        let limit: u32 = p.path_limit(paths, stop, s.of(s.count - moved))
         if limit == 0 { continue }
         let sent: u32 = p.deliver(source, stop.place, stop.face, s.of(limit), preview)
         if sent > 0 && !preview { p.record_delivery(paths, stop.last, sent) }

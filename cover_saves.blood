@@ -1,0 +1,103 @@
+namespace gregtech
+
+priv fn put_cover_stack(mut b: std.bytes.Bytes, s: Stack) {
+    b.push_u64_le(s.item)
+    b.push_u32_le(s.count)
+    b.push_u32_le(s.meta)
+}
+
+priv fn cover_stack(mut r: std.bytes.Reader, metas: Map<u32, u32>) -> Stack fails { BadSave } {
+    let item: u64 = long(mut r)?
+    let count: u32 = word(mut r)?
+    let meta: u32 = word(mut r)?
+    Stack { item, count, meta: metas.lookup(meta) ?? 0 }
+}
+
+priv fn put_cover(mut b: std.bytes.Bytes, c: Cover) {
+    put_cover_stack(mut b, c.item)
+    put_cover_stack(mut b, c.filter)
+    for s in c.samples { put_cover_stack(mut b, s) }
+    b.push_u64_le(c.tag)
+    for n in [c.rate, c.amount, c.low, c.high, c.channel] { b.push_u32_le(n) }
+    for n in [c.side.to_u8(), c.mode, c.manual, c.distribution, c.smart] { b.push_byte(n) }
+    for on in [c.enabled, c.inward, c.inverted, c.latch, c.blacklist] { b.push_byte(if on { 1 } else { 0 }) }
+}
+
+priv fn read_cover(mut r: std.bytes.Reader, metas: Map<u32, u32>, types: Map<u64, CoverType>) -> Cover fails { BadSave } {
+    let item: Stack = cover_stack(mut r, metas)?
+    let spec: CoverType = types.lookup(item.item) ?? fail BadSave {}
+    let c: Cover = Cover { item, spec, side: 0, filter: cover_stack(mut r, metas)? }
+    for j in 0..9u64 { c.samples[j] = cover_stack(mut r, metas)? }
+    c.tag = long(mut r)?
+    c.rate = std.num.min(spec.rate, word(mut r)?)
+    c.left = c.rate
+    c.amount = std.num.clamp(word(mut r)?, 1, 1000000000)
+    c.low = word(mut r)?
+    c.high = word(mut r)?
+    c.channel = word(mut r)?
+    c.side = small(mut r)?.to_u64()
+    if c.low >= c.high || c.side >= 6 { fail BadSave {} }
+    c.mode = small(mut r)? % 7
+    c.manual = small(mut r)? % 3
+    c.distribution = small(mut r)? % 3
+    c.smart = small(mut r)? % 3
+    c.enabled = small(mut r)? != 0
+    c.inward = small(mut r)? != 0
+    c.inverted = small(mut r)? != 0
+    c.latch = small(mut r)? != 0
+    c.blacklist = small(mut r)? != 0
+    c
+}
+
+priv fn cover_meta(mut out: Vec<u32>, s: Stack) {
+    if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
+}
+
+priv fn cover_metas(mut out: Vec<u32>, m: Machine) {
+    for s in m.pocket { cover_meta(mut out, s) }
+    for c in m.covers {
+        cover_meta(mut out, c.item)
+        cover_meta(mut out, c.filter)
+        for s in c.samples { cover_meta(mut out, s) }
+    }
+}
+
+priv fn put_covers(mut b: std.bytes.Bytes, m: Machine) {
+    b.push_byte(m.covers.len().to_u8())
+    for c in m.covers { put_cover(mut b, c) }
+    for s in m.pocket { put_cover_stack(mut b, s) }
+}
+
+pub fn Plant.read_covers(mut p: Plant, i: u64, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+    let count: u8 = small(mut r)?
+    if count > 6 { fail BadSave {} }
+    for _ in 0..count {
+        let c: Cover = read_cover(mut r, metas, p.covers.types)?
+        if p.machines[i].cover_at(c.side).is_some() { fail BadSave {} }
+        if c.spec.period > 0 { p.covers.active.push((i.to_u32(), c.side)) }
+        if c.spec.kind == .Storage { p.machines[i].pocket = Vec.filled(18, Stack {}) }
+        p.machines[i].covers.push(c)
+    }
+    for j in 0..p.machines[i].pocket.len() { p.machines[i].pocket[j] = cover_stack(mut r, metas)? }
+}
+
+priv fn put_channels(mut b: std.bytes.Bytes, covers: Covers) {
+    b.push_u32_le(covers.channels.len().to_u32())
+    for key in covers.channels.keys_view() {
+        let channel: Ender = covers.channels.lookup(key) ?? Ender {}
+        b.push_u32_le(key)
+        put_cover_stack(mut b, channel.item)
+        b.push_u64_le(channel.tank.fluid)
+        b.push_u32_le(channel.tank.amount)
+    }
+}
+
+priv fn read_channels(mut r: std.bytes.Reader, mut covers: Covers, metas: Map<u32, u32>) fails { BadSave } {
+    for _ in 0..word(mut r)? {
+        let key: u32 = word(mut r)?
+        let item: Stack = cover_stack(mut r, metas)?
+        let tank: Tank = Tank { fluid: long(mut r)?, amount: word(mut r)?, size: 160000 }
+        if tank.amount > tank.size { fail BadSave {} }
+        covers.channels.insert(key, Ender { item, tank })
+    }
+}

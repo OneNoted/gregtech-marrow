@@ -106,6 +106,7 @@ priv fn Plant.spread(mut p: Plant, i: u32, n: u64) {
     for k in 0..6u64 {
         let side: u64 = (first + k) % 6
         if !p.machines[at].opens(side) || p.machines[at].came & 1u8 << side.to_u8() != 0 { continue }
+        if !p.allows(i, side, Stack { item: t.fluid, count: 1 }, true, false) { continue }
         room[side] = std.num.min(p.room_for(neighbour(s, side), opposite(side), t.fluid), t.amount)
         all += room[side].to_u64()
     }

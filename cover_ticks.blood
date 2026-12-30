@@ -1,0 +1,124 @@
+namespace gregtech
+
+priv fn input_signal(s: Place, side: u64) -> u8 needs { marrow.WorldRead } {
+    let c: Cell = s.cell.step(side, 1)
+    let (weak, strong): (u8, u8) = marrow.WorldRead.redstone_signal(s.dim, c.x, c.y, c.z, opposite(side).to_u8())
+    std.num.max(weak, strong)
+}
+
+pub fn Machine.send_signals(m: Machine) needs { marrow.WorldWrite } {
+    let signals: [u8; 6] = [0; 6]
+    for c in m.covers { signals[c.side] = c.signal }
+    let s: Place = m.spot
+    marrow.WorldWrite.redstone_set_sided(s.dim, s.cell.x, s.cell.y, s.cell.z, signals, [0; 6])
+}
+
+priv fn indicator(c: Cover, value: u64, capacity: u64) -> u8 {
+    if c.spec.advanced && c.spec.kind != .Activity {
+        let v: u64 = if c.spec.kind == .Energy && c.mode == 0 { (value.to_f64() * 100.0 / std.num.max(capacity, 1).to_f64()).to_u64() } else { value }
+        let a: u64 = c.low.to_u64()
+        let b: u64 = c.high.to_u64()
+        if c.latch {
+            if v > a && v < b { return c.signal }
+            return if (v <= a) != c.inverted { 15 } else { 0 }
+        }
+        let span: u64 = b - a
+        let up: u64 = std.num.clamp(v, a, b) - a
+        return ((15 * (if c.inverted { span - up } else { up }) + span / 2) / span).to_u8()
+    }
+    let power: u8 = if value == 0 || capacity == 0 { 0 } else { 1 + (14.0 * std.num.min(value, capacity).to_f64() / capacity.to_f64()).to_u8() }
+    if c.inverted { 15 - power } else { power }
+}
+
+priv fn Plant.detect(p: Plant, i: u32, c: Cover) -> u8 needs { marrow.WorldRead } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let (value, capacity): (u64, u64) = (0, 0)
+    match c.spec.kind {
+        .Activity => {
+            if !c.spec.advanced { return if (m.work.status == .Working) != c.inverted { 15 } else { 0 } }
+            if m.work.status != .Working { return 0 }
+            return indicator(c, m.work.progress.to_u64(), m.work.ticks.to_u64())
+        },
+        .Maintenance => return if (m.multi.fixed != 63) != c.inverted { 15 } else { 0 },
+        .Items => {
+            for s in m.items {
+                if !s.is_empty() && p.book.matches_filter(c, s, false) { value += s.count.to_u64() }
+                capacity += FULL_STACK.to_u64()
+            }
+        },
+        .Fluid => {
+            for t in m.tanks {
+                if p.book.matches_filter(c, Stack { item: t.fluid }, true) { value += t.amount.to_u64() }
+                capacity += t.size.to_u64()
+            }
+        },
+        .Energy => {
+            let r: view Rig = p.rig(i)
+            if r.power.kind is .Charger | .Buffer {
+                let (charge, max): (i64, i64) = battery_totals(m.items, p.rigs.cells)
+                return indicator(c, charge.to_u64(), max.to_u64())
+            }
+            value = std.num.max(m.energy, 0).to_u64()
+            capacity = r.power.capacity.to_u64()
+            for h in m.current.grid.hatches {
+                value += p.machines[h.to_u64()].energy.to_u64()
+                capacity += p.rig(h).power.capacity.to_u64()
+            }
+        },
+        _ => return 0,
+    }
+    indicator(c, value, capacity)
+}
+
+priv fn Plant.controller(mut p: Plant, i: u32, mode: u8) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let enabled: bool = true
+    for c in p.machines[n].covers {
+        if c.spec.kind != .Controller || c.mode != mode || !c.enabled { continue }
+        if (input_signal(p.machines[n].spot, c.side).to_u32() < c.amount) == c.inverted { enabled = false; break }
+    }
+    if mode > 0 {
+        if p.machines[n].cover_at(mode.to_u64() - 1) is .Some(k) && p.machines[n].covers[k].spec.kind != .Controller {
+            p.machines[n].covers[k].enabled = enabled
+        }
+        return
+    }
+    if p.machines[n].inhibited == enabled {
+        p.machines[n].inhibited = !enabled
+        p.wake(i)
+    }
+}
+
+pub fn Plant.run_covers(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let at: u64 = p.covers.active.len()
+    while at > 0 {
+        at -= 1
+        if at >= p.covers.active.len() { continue }
+        let (i, side): (u32, u64) = p.covers.active[at]
+        let n: u64 = i.to_u64()
+        if p.machines[n].away { continue }
+        let .Some(k) = p.machines[n].cover_at(side) else { continue }
+        let timer: u64 = p.clock + p.machines[n].offset.to_u64()
+        if timer % p.machines[n].covers[k].spec.period != 0 || !p.machines[n].covers[k].enabled { continue }
+        let c: Cover = p.machines[n].covers[k]
+        let s: Place = p.machines[n].spot
+        match c.spec.kind {
+            .Conveyor | .Arm => if c.left > 0 { p.move_items(i, mut c) },
+            .Pump | .Regulator => if c.left > 0 { p.move_fluid(i, mut c) },
+            .VoidItems | .VoidFluid => p.discard(i, c),
+            .Water => { let _ = p.offer_fluid(s, side, id_of("minecraft:water"), c.rate) },
+            .Solar => if sun_shines(s) { let _ = p.receive(i, UP, c.rate.to_i64(), 1) },
+            .Controller => p.controller(i, c.mode),
+            .EnderSignal | .EnderItems | .EnderFluid => p.link_ender(i, mut c),
+            .Activity | .Energy | .Items | .Fluid | .Maintenance => c.signal = p.detect(i, c),
+            _ => {},
+        }
+        if !p.machines[n].alive { continue }
+        if timer % 20 == 0 {
+            c.left = if c.mode == 1 && c.left < c.amount { c.left + c.rate } else { c.rate }
+        }
+        let changed: bool = c.signal != p.machines[n].covers[k].signal
+        p.machines[n].covers[k] = c
+        if changed { p.machines[n].send_signals() }
+    }
+}

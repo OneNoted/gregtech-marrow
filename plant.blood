@@ -59,6 +59,9 @@ pub struct Machine {
     pub multi: Assembly = Assembly {}
     pub drill: Drill = Drill {}
     pub energy: i64 = 0
+    pub inhibited: bool = false
+    pub covers: Vec<Cover> = []
+    pub pocket: Vec<Stack> = []
     pub shipped: Shipment = Shipment {}
     pub wiring: Wiring = Wiring {}
     pub current: Current = Current {}
@@ -70,6 +73,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub covers: Covers = Covers {}
     pub paths: Map<u32, Paths> = Map.new()
     pub ores: OreList = OreList {}
     pub rigs: Rigs
@@ -133,6 +137,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 pub fn Plant.remove(mut p: Plant, i: u32) {
     p.connections_changed(i)
     p.detach(i)
+    if !p.machines[i.to_u64()].covers.is_empty() { p.covers.active.retain({ pair => pair.0 != i }) }
     let s: Place = p.machines[i.to_u64()].spot
     p.at.remove(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
@@ -149,6 +154,7 @@ pub fn Plant.forget(mut p: Plant) {
     p.free.clear()
     p.at.clear()
     p.paths.clear()
+    p.covers = Covers {}
     p.by_chunk.clear()
     p.awake.clear()
 }
@@ -169,12 +175,13 @@ pub fn Plant.queue(mut p: Plant, i: u32) {
 pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     p.clock += 1
     p.inspect_changes()
+    p.run_covers()
     let kept: u64 = 0
     let at: u64 = 0
     while at < p.awake.len() {
         let i: u32 = p.awake[at]
         at += 1
-        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
+        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].inhibited && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
             p.awake[kept] = i
             kept += 1
         } else {
@@ -216,7 +223,7 @@ priv fn Plant.show(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldW
 
 pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let m: view Machine = p.machines[i.to_u64()]
-    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12 | m.open.to_u32() << 16)
+    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12 | m.drawn().to_u32() << 16)
     let s: Place = m.spot
     let state: Option<u32> = p.states.lookup(key)
     if state is .None {
@@ -236,7 +243,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
     if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
-    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
+    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.drawn() & (1 << side.to_u8()) != 0}") } }
     if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
 }
 
@@ -265,6 +272,7 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
+    if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
@@ -278,6 +286,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
+    if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }

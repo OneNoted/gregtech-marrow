@@ -1,0 +1,192 @@
+namespace gregtech
+
+priv fn Cover.request(c: Cover, available: u32, there: u64) -> u32 {
+    let limit: u32 = std.num.min(available, c.left)
+    match c.mode {
+        1 => if limit >= c.amount { c.amount } else { 0 },
+        2 => std.num.min(limit, c.amount - std.num.min(c.amount.to_u64(), there).to_u32()),
+        _ => limit,
+    }
+}
+
+priv fn Plant.count_at(p: Plant, dest: Place, s: Stack, fluid: bool) -> u64 needs { marrow.WorldRead } {
+    let total: u64 = 0
+    if p.find(dest) is .Some(i) {
+        let m: view Machine = p.machines[i.to_u64()]
+        if p.rig(i).freight.rate > 0 { return std.u64.MAX }
+        if fluid {
+            for t in m.tanks { if t.fluid == s.item { total += t.amount.to_u64() } }
+        } else {
+            for item in m.items { if item.same(s) { total += item.count.to_u64() } }
+        }
+    } else if !fluid {
+        let c: Cell = dest.cell
+        let text: [u8; 0] = []
+        let .Some(box) = marrow.WorldRead.container_info(dest.dim, c.x, c.y, c.z, 0, mut text) else { return 0 }
+        for j in 0..box.slot_count {
+            let item: Stack = from_handle(marrow.WorldRead.container_slot_get(dest.dim, c.x, c.y, c.z, j.to_u16()))
+            if item.same(s) { total += item.count.to_u64() }
+        }
+    }
+    total
+}
+
+priv fn output_range(r: Rig) -> (u64, u64) {
+    if r.job == .Crate { (0, r.items_in) } else { (r.items_in, r.items_in + r.items_out) }
+}
+
+pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let own: Place = p.machines[i.to_u64()].spot
+    let other: Place = neighbour(own, c.side)
+    let dest: Place = if c.inward { own } else { other }
+    let from: Place = if c.inward { other } else { own }
+    let face: u64 = if c.inward { c.side } else { opposite(c.side) }
+    let src: Option<u32> = p.find(from)
+    let pos: Cell = from.cell
+    let (begin, end): (u64, u64) = if src is .Some(j) {
+        if p.machines[j.to_u64()].away { return }
+        output_range(p.rig(j))
+    } else {
+        let text: [u8; 0] = []
+        let .Some(box) = marrow.WorldRead.container_info(from.dim, pos.x, pos.y, pos.z, 0, mut text) else { return }
+        (0, box.slot_count.to_u64())
+    }
+    for k in begin..end {
+        if c.left == 0 { break }
+        let s: Stack = if src is .Some(j) { p.machines[j.to_u64()].items[k] } else { from_handle(marrow.WorldRead.container_slot_get(from.dim, pos.x, pos.y, pos.z, k.to_u16())) }
+        if s.is_empty() || !p.book.matches_filter(c, s, false) { continue }
+        if src is .Some(j) && !p.allows(j, opposite(face), s, false, false) { continue }
+        let there: u64 = if c.mode == 2 { p.count_at(dest, s, false) } else { 0 }
+        let available: u32 = s.count
+        if c.mode == 1 && src is .Some(j) {
+            for l in k + 1..end {
+                let more: Stack = p.machines[j.to_u64()].items[l]
+                if more.same(s) { available += more.count }
+            }
+        }
+        let want: u32 = c.request(available, there)
+        if want == 0 { continue }
+        let source: u32 = src ?? std.u32.MAX
+        if c.mode == 1 || src.is_none() {
+            let room: u32 = p.push_items(source, dest, face, s.of(want), true)
+            if room == 0 || c.mode == 1 && room < want { continue }
+            want = room
+        }
+        if src.is_none() {
+            let taken: i64 = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), k.to_u16(), s.item, s.meta, -want.to_i64(), 0, false).moved
+            if taken >= 0 { continue }
+            want = (-taken).to_u32()
+        }
+        let sent: u32 = p.push_items(source, dest, face, s.of(want), false)
+        c.left -= sent
+        if src is .Some(j) {
+            if sent == 0 { continue }
+            let remaining: u32 = sent
+            for l in k..end {
+                let here: Stack = p.machines[j.to_u64()].items[l]
+                if !here.same(s) { continue }
+                let taken: u32 = std.num.min(remaining, here.count)
+                p.machines[j.to_u64()].items[l] = here.of(here.count - taken)
+                remaining -= taken
+                if remaining == 0 { break }
+            }
+            p.wake(j)
+        } else if sent < want {
+            let _ = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), k.to_u16(), s.item, s.meta, (want - sent).to_i64(), 0, false)
+        }
+        if c.mode == 1 && sent > 0 { break }
+    }
+}
+
+pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.WorldRead } {
+    let own: Place = p.machines[i.to_u64()].spot
+    let other: Place = neighbour(own, c.side)
+    let .Some(j) = p.find(other) else { return }
+    let src: u32 = if c.inward { j } else { i }
+    let dest: Place = if c.inward { own } else { other }
+    let face: u64 = if c.inward { c.side } else { opposite(c.side) }
+    let n: u64 = src.to_u64()
+    for k in 0..p.machines[n].tanks.len() {
+        let t: Tank = p.machines[n].tanks[k]
+        if t.amount == 0 || !p.gives_away(src, k) && !(p.rig(src).job is .Pipe | .Drum) { continue }
+        let s: Stack = Stack { item: t.fluid, count: t.amount }
+        if !p.book.matches_filter(c, s, true) || !p.allows(src, opposite(face), s, true, false) { continue }
+        let amount: u32 = c.request(t.amount, if c.mode == 2 { p.count_at(dest, s, true) } else { 0 })
+        if amount == 0 || c.mode == 1 && p.room_for(dest, face, t.fluid) < amount { continue }
+        let sent: u32 = p.offer_fluid(dest, face, t.fluid, amount)
+        if sent == 0 { continue }
+        c.left -= sent
+        let _ = p.machines[n].tanks[k].drain(sent)
+        p.wake(src)
+        if c.mode == 1 || c.left == 0 { break }
+    }
+}
+
+pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
+    let n: u64 = i.to_u64()
+    let keep: u32 = if c.spec.advanced && c.mode == 1 { c.amount } else { 0 }
+    let fluid: bool = c.spec.kind == .VoidFluid
+    let (begin, end): (u64, u64) = if fluid { (0, p.machines[n].tanks.len()) } else { output_range(p.rig(i)) }
+    let kept: Map<(u64, u32), u32> = Map.new()
+    for k in begin..end {
+        let s: Stack = if fluid {
+            if !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum) { continue }
+            let t: Tank = p.machines[n].tanks[k]
+            Stack { item: t.fluid, count: t.amount }
+        } else { p.machines[n].items[k] }
+        if s.is_empty() || !p.book.matches_filter(c, s, fluid) { continue }
+        let before: u32 = kept.lookup((s.item, s.meta)) ?? 0
+        let left: u32 = std.num.min(s.count, keep - before)
+        if keep > 0 { kept.insert((s.item, s.meta), before + left) }
+        if left == s.count { continue }
+        if fluid { let _ = p.machines[n].tanks[k].drain(s.count - left) } else { p.machines[n].items[k] = s.of(left) }
+        p.wake(i)
+    }
+}
+
+pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let spot: Place = p.machines[n].spot
+    let channel: Ender = p.covers.channels.lookup(c.channel) ?? Ender {}
+    if c.spec.kind == .EnderSignal {
+        if c.inward { channel.signal = input_signal(spot, c.side) } else { c.signal = channel.signal }
+    } else if c.spec.kind == .EnderItems {
+        if c.inward {
+            let (a, b): (u64, u64) = output_range(p.rig(i))
+            for k in a..b {
+                let s: Stack = p.machines[n].items[k]
+                if s.is_empty() || !p.book.matches_filter(c, s, false) || !channel.item.is_empty() && !channel.item.same(s) { continue }
+                let max: u32 = most_of(s.item, s.meta)
+                if channel.item.count >= max { break }
+                let moved: u32 = std.num.min(std.num.min(s.count, c.left), max - channel.item.count)
+                if moved == 0 { break }
+                channel.item = s.of(channel.item.count + moved)
+                p.machines[n].items[k] = s.of(s.count - moved)
+                c.left -= moved
+                p.wake(i)
+            }
+        } else if !channel.item.is_empty() && p.book.matches_filter(c, channel.item, false) {
+            let moved: u32 = p.push_items(std.u32.MAX, spot, c.side, channel.item.of(std.num.min(channel.item.count, c.left)), false)
+            channel.item = channel.item.of(channel.item.count - moved)
+            c.left -= moved
+        }
+    } else if c.inward {
+        for k in 0..p.machines[n].tanks.len() {
+            let t: Tank = p.machines[n].tanks[k]
+            if t.amount == 0 || !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum) { continue }
+            if !p.book.matches_filter(c, Stack { item: t.fluid }, true) || channel.tank.amount > 0 && channel.tank.fluid != t.fluid { continue }
+            let moved: u32 = std.num.min(c.left, std.num.min(t.amount, channel.tank.size - channel.tank.amount))
+            if moved == 0 { break }
+            channel.tank.fluid = t.fluid
+            channel.tank.amount += moved
+            let _ = p.machines[n].tanks[k].drain(moved)
+            c.left -= moved
+            p.wake(i)
+        }
+    } else if channel.tank.amount > 0 && p.book.matches_filter(c, Stack { item: channel.tank.fluid }, true) {
+        let moved: u32 = p.offer_fluid(spot, c.side, channel.tank.fluid, std.num.min(c.left, channel.tank.amount))
+        let _ = channel.tank.drain(moved)
+        c.left -= moved
+    }
+    p.covers.channels.insert(c.channel, channel)
+}

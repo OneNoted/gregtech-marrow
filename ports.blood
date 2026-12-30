@@ -48,6 +48,7 @@ pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> boo
     for j in from..from + p.rig(source).items_out {
         let s: Stack = p.machines[a].items[j]
         if s.is_empty() { continue }
+        if !p.allows(source, opposite(face.to_u64()), s, false, false) { busy = true; continue }
         let moved: u32 = p.push_items(source, dest, face.to_u64(), s, false)
         let left: Stack = s.of(s.count - moved)
         if left.count != s.count { p.machines[a].items[j] = left; p.wake(source) }
@@ -80,6 +81,7 @@ pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
     for j in 0..p.machines[source.to_u64()].tanks.len() {
         let t: Tank = p.machines[source.to_u64()].tanks[j]
         if t.amount == 0 || !p.gives_away(source, j) && p.rig(source).role != .Reservoir { continue }
+        if !p.allows(source, opposite(face.to_u64()), Stack { item: t.fluid, count: 1 }, true, false) { continue }
         let moved: u32 = p.offer_fluid(dest, face.to_u64(), t.fluid, t.amount)
         if moved == 0 { continue }
         let _ = p.machines[source.to_u64()].tanks[j].drain(moved)

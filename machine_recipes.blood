@@ -64,7 +64,7 @@ pub fn Stuff.pile(s: Stuff, count: u32) -> Stack {
 }
 
 priv const RECIPE_MAGIC: u32 = 0x31525447
-priv const MAX_INPUTS: u64 = 16
+priv const MOST_KINDS: u64 = 16
 
 pub fn MachineTable.encode(t: MachineTable) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(24 + t.recipes.len() * 52 + t.stuff.len() * 27)
@@ -81,7 +81,7 @@ pub fn MachineTable.encode(t: MachineTable) -> Vec<u8> {
         b.push_u32_le(r.ebf_temp)
         b.push_u32_le(r.eu_to_start)
         b.push_u32_le(r.cwu)
-        assert r.outputs - r.start <= MAX_INPUTS && r.end - r.outputs <= 255
+        assert r.outputs - r.start <= MOST_KINDS && r.conditions - r.outputs <= MOST_KINDS && r.end - r.outputs <= 255
         b.push_byte((r.outputs - r.start).to_u8())
         b.push_byte((r.conditions - r.outputs).to_u8())
         b.push_byte((r.end - r.conditions).to_u8())
@@ -130,7 +130,7 @@ pub fn MachineTable.decode(bytes: [u8]) -> MachineTable fails { BadRecipeFile } 
         let conditions: u64 = outputs + (b.u8() ?? 0).to_u64()
         let end: u64 = conditions + (b.u8() ?? 0).to_u64()
         let flags: u8 = b.u8() ?? 0
-        if outputs == start || outputs - start > MAX_INPUTS || end > size { fail BadRecipeFile {} }
+        if outputs == start || outputs - start > MOST_KINDS || end > size { fail BadRecipeFile {} }
         recipes.push(MachineRecipe {
             id, kind, category, ticks, eu, cwu, start, outputs, conditions, end
             ebf_temp: temp, eu_to_start: energy, solder_multiplier: flags >> 4

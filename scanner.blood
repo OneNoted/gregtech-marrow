@@ -106,9 +106,9 @@ priv fn Mod.scan_body(m: Mod, i: u32, mut out: Vec<str>) -> i64 needs { marrow.W
 priv fn Plant.scan_power(p: Plant, i: u32, mut out: Vec<str>) {
     let (m, r): (view Machine, view Rig) = (p.machines[i.to_u64()], p.rig(i))
     if r.job == .Cable {
-        let amps: i64 = p.amps_lately(i)
+        let (amps, eu): (i64, i64) = p.passed(i)
         split(mut out)
-        out.push(line("$SCAN.eu_per_sec", [count_of(amps * m.wiring.volts / 20, "red")]))
+        out.push(line("$SCAN.eu_per_sec", [count_of(eu / 20, "red")]))
         out.push(line("$SCAN.amp_per_sec", [count_of(amps / 20, "red")]))
         return
     }

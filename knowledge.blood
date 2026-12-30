@@ -29,7 +29,7 @@ pub fn Plant.ordered(p: Plant, i: u32, r: MachineRecipe, runs: u32) -> bool {
         let h: view Machine = p.machines[part.to_u64()]
         let liquid: bool = !h.tanks.is_empty()
         if liquid && fluid == r.outputs || !liquid && item == split { continue }
-        if !selected(h, part, .None, m.multi.colour) { return false }
+        if !Group.Paint(m.multi.colour).takes(h, part) { return false }
         let s: Stuff = p.book.table.stuff[if liquid { fluid } else { item }]
         if liquid {
             let t: Tank = h.tanks[0]

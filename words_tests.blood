@@ -28,16 +28,16 @@ test "the monitor's words count, compare, repeat, paint and quote like the origi
             ("{if {cmp {energy} > 1000} \"plenty left\" low}", "plenty left")
             ("{if 0 yes} {if 0 yes no} {select 1 a b c} {count a a b a}", " no b 2")
             ("{color red {energy}}{underline x}{strike y}{color blue {obf z}}", "§r§c1700§r§nx§r§my§r§9§kz")
-            ("{color gold a {b", "§r§4Exceptions:\n1:17: Unclosed bracket!")
+            ("{color gold a {b", "§r§4Exceptions:\n§r§41:17: Unclosed bracket!")
             ("{repeat 3 ab}|{combine a b c}|{subList 2 4 a b c}|{toChars abc}|{toAscii A}|{fromAscii 66}", "ababab|a b c|a b|a b c|65|B")
             ("a\\nb\nc \\{x\\} \"{y} z\"", "a\nb\nc {x} {y} z")
             ("{formatInt 1234567} {formatInt 999} {tm}{block}", "1.23M 999.00 ™█")
             ("{eval \"{energy}\"}", "1700")
-            ("{nothing}", "§r§4Exceptions:\n1:9: No such placeholder: 'nothing'!")
-            ("{energy 1}", "§r§4Exceptions:\n1:10: Expected 0 args, got 1!")
-            ("a}", "§r§4Exceptions:\nUnexpected closing bracket!")
-            ("{data get 1 0}", "§r§4Exceptions:\n1:14: This feature is not supported by this block/cover!")
-            ("{calc 1 / 0}", "§r§4Exceptions:\n1:12: / by zero")
+            ("{nothing}", "§r§4Exceptions:\n§r§41:9: No such placeholder: 'nothing'!")
+            ("{energy 1}", "§r§4Exceptions:\n§r§41:10: Expected 0 args, got 1!")
+            ("a}", "§r§4Exceptions:\n§r§4Unexpected closing bracket!")
+            ("{data get 1 0}", "§r§4Exceptions:\n§r§41:14: This feature is not supported by this block/cover!")
+            ("{calc 1 / 0}", "§r§4Exceptions:\n§r§41:12: / by zero")
         ] { assert answer(mut p, mut r, text) == wanted }
         let painted: Phrase = p.phrase("{rect 0.5 0 1 2 0xff0000}{quad 0 0 1 0 1 1 0 1 255 255 255 255}", mut r)
         assert painted.shapes.len() == 2 && painted.shapes[0].corners == [0.5, 0.0, 1.5, 0.0, 1.5, 2.0, 0.5, 2.0] && painted.shapes[0].rgb == 0xff0000 && painted.shapes[1].rgb == 255
@@ -90,5 +90,117 @@ test "a transmitter's place travels on a data stick, and loops of the smallest l
         assert p.use_stick(0, 1, .Beacon, u, false) && aim_of(u.held().meta) == .Some((p.machines[n].spot, 1))
         let r: Reader = Reader { place: p.machines[n].spot, slots: [Stack { item: pattern_id("data_orb"), count: 1 }] }
         assert answer(mut p, mut r, "{bf 1 ++++[>+++<-]}{data get 1 1}") == "12"
+    }
+}
+
+test "a data stick sent by a monitor carries the notes it just wrote" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("lv_forge_hammer", 0)
+        assert p.mount(0, 5, Stack { item: pattern_id("computer_monitor_cover"), count: 1 })
+        p.covers.channels.insert(7, Ender {})
+        p.keep_item(0, 5, 0, Stack { item: pattern_id("data_stick"), count: 1 })
+        p.edit_board(0, 5, asked(30, "{data set 1 0 hello}{ender itemPush 7}"))
+        let _ = p.write_board(0, 5, 100)
+        let .Some(link) = p.covers.channels.lookup(7) else { assert false; return }
+        assert link.item.item == pattern_id("data_stick")
+        let notes: Notes = read_notes(component_bytes(link.item.meta, NOTED)) catch { _ => Notes {} }
+        assert notes.lines.len() == 1
+        assert notes.lines[0] == "hello"
+    }
+}
+
+test "a substation monitor includes the trillions in stored EU and capacity" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "power_substation", [(0, "auto_maintenance_hatch"), (1, "iv_substation_input_hatch_64a"), (3, "ev_energy_output_hatch_4a"), (56, "uhv_ultimate_battery")])
+        p.machines[0].current.grid.bank.stored = Charge { high: 1, low: 7 }
+        let r: Reader = Reader { place: p.machines[0].spot }
+        assert answer(mut p, mut r, "{energy}/{energyCapacity}") == "1000000000007/9223372036854775807"
+    }
+}
+
+test "mixed packet voltages are averaged using each delivery" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = line_of_wire(mut p, 1, "tin_single_cable")
+        let r: Reader = Reader { place: p.machines[0].spot }
+        let _ = answer(mut p, mut r, "{voltage}")
+        for _ in 0..10 {
+            p.clock += 1
+            assert p.conduct(0, 4, 32, 1) == 1
+            p.clock += 1
+            assert p.conduct(0, 4, 8, 1) == 1
+        }
+        assert answer(mut p, mut r, "{voltage}") == "19.0"
+    }
+}
+
+test "a new advanced monitor starts without the old one's click" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("advanced_monitor", 1)
+        p.clock = 10
+        p.taps.insert(0, Tap { x: 0.25, y: 0.75 })
+        p.remove(0)
+        assert p.place("advanced_monitor", 2) == 0
+        let r: Reader = Reader { place: p.machines[0].spot }
+        assert answer(mut p, mut r, "{click}") == "0"
+    }
+}
+
+test "matching ink at the start of the second monitor row survives layout" {
+    let p: Phrase = Phrase {}
+    p.add("first\nsecond", Ink { colour: 12, marks: UNDERLINED })
+    let lines: Vec<str> = p.coded().split("\n")
+    let first: Vec<(str, u32, u8)> = words_and_marks(lines[0], COVER_INK)
+    let second: Vec<(str, u32, u8)> = words_and_marks(lines[1], COVER_INK)
+    assert first[0].2 == UNDERLINED
+    assert second[0].1 == first[0].1 && second[0].2 == first[0].2
+}
+
+test "monitoring one line leaves an unrelated network on the cheap path" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = line_of_wire(mut p, 1, "tin_single_cable")
+        let wire: u64 = p.place("tin_single_cable", 10)
+        let dest: u64 = p.place("lv_energy_input_hatch", 11)
+        p.machines[wire].open = 48
+        p.machines[dest].facing = 4
+        p.clock = 1
+        assert p.conduct(wire.to_u32(), 4, 32, 1) == 1
+        assert p.machines[wire].wiring.history.is_empty()
+        let r: Reader = Reader { place: p.machines[0].spot }
+        let _ = answer(mut p, mut r, "{amperage}")
+        p.clock += 1
+        assert p.conduct(wire.to_u32(), 4, 32, 1) == 1
+        assert p.machines[wire].wiring.history.is_empty()
+    }
+}
+
+test "a static screen draws again without fresh heap allocations" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        marrow.sim_record_draws(sim, false)
+        let f: Faces = Faces {}
+        let pic: FacePicture = FacePicture { cell: BASE, side: 2, layer: SCREEN_TEXT, sprite: 1 << 63 | 100 << 34 | 1 << 16 | 1 }
+        f.screens.push(ScreenContent { text: std.bytes.of_str("a"), pieces: [Piece { from: 0, size: 1, row: 0, x: 0.0, wide: 6.0, rgba: COVER_INK, marks: 0 }], laid: true })
+        let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
+        f.draw_screen(pic, camera)
+        let before: u64 = std.perf.heap_allocs()
+        f.draw_screen(pic, camera)
+        assert std.perf.heap_allocs() - before == 0
     }
 }

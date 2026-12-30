@@ -308,3 +308,23 @@ test "products respect their own stack size" {
         assert p.machines[at].items[1].count <= 1
     }
 }
+
+test "stopping after a cycle suspends on the next power failure" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = p.place("lv_forge_hammer", 0)
+        p.machines[i].items[0] = Stack { item: RAW, count: 1 }
+        p.machines[i].energy = 16
+        p.tick()
+        p.tick()
+        assert p.machines[i].work.progress == 1
+        assert p.switch_work(0) == .Some(false)
+        p.tick()
+        p.machines[i].energy = 2048
+        for _ in 0..80 { p.tick() }
+        assert p.machines[i].items[1].count == 0
+        assert p.machines[i].work.status == .Paused && !p.machines[i].work.stop_after
+    }
+}

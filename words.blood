@@ -120,7 +120,7 @@ pub fn Phrase.coded(p: Phrase) -> str {
     let out: str = ""
     let now: Ink = Ink {}
     for k in 0..p.lines.len() {
-        if k > 0 { out.push("\n") }
+        if k > 0 { out.push("\n"); now = Ink {} }
         for s in p.lines[k] {
             if s.ink != now {
                 out.push("§r")

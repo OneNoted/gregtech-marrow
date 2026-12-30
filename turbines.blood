@@ -164,13 +164,11 @@ pub fn Plant.generate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
     let at: u64 = outlet.to_u64()
     let amount: i64 = -p.machines[n].work.eu
     let e: Power = p.rig(outlet).power
-    if amount > e.capacity - p.machines[at].energy {
-        p.machines[n].work.status = .Waiting
-        return false
-    }
+    let room: i64 = e.capacity - p.machines[at].energy
     if p.machines[n].current.grid.holder is .Some(h) {
         if !p.spin(h) { p.machines[n].work.rest(); return false }
     } else {
+        if amount > room { p.machines[n].work.hold(); return false }
         let timer: u32 = p.machines[n].multi.running
         if timer % 72 == 0 && !p.auxiliary(i, pattern_id("lubricant"), 1, true) {
             p.machines[n].work.rest()
@@ -178,11 +176,11 @@ pub fn Plant.generate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
         }
         let tier: u8 = p.rig(i).tier
         let gas: u64 = if tier == 5 { pattern_id("liquid_oxygen") } else { pattern_id("oxygen") }
-        let boosted: bool = e.voltage >= volts(tier + 1) && p.auxiliary(i, gas, if tier == 5 { 4 } else { 1 }, true)
+        let boosted: bool = joint_voltage(e.voltage * e.amps, e.amps) >= volts(tier + 1) && p.auxiliary(i, gas, if tier == 5 { 4 } else { 1 }, true)
         p.machines[n].multi.boost = boosted
         p.machines[n].multi.running = (timer + 1) % 72000
     }
-    p.machines[at].energy += amount
+    p.machines[at].energy += std.num.min(amount, room)
     p.queue(outlet)
     true
 }

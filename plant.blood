@@ -94,7 +94,7 @@ pub struct Plant {
     pub funnels: Funnels = Funnels {}
     pub boards: Map<(u32, u64), Board> = Map.new()
     pub taps: Map<u32, Tap> = Map.new()
-    pub metering: u64 = 0
+    pub desk: Desk = Desk {}
     pub clock: u64 = 0
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub states: Map<(u16, u32), u32> = Map.new()
@@ -158,7 +158,9 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
     }
     let s: Place = p.machines[i.to_u64()].spot
     let _ = p.air.ducts.remove(s)
+    let _ = p.taps.remove(i)
     p.at.remove(s)
+    p.forget_hoppers(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
     here.retain({ other => other != i })
     if !here.is_empty() { p.by_chunk.insert(s.chunk(), move here) }

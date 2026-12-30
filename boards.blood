@@ -31,7 +31,7 @@ pub struct Tap {
 pub fn Plant.energy_of(p: Plant, i: u32) -> (i64, i64) {
     let m: view Machine = p.machines[i.to_u64()]
     let (energy, capacity): (i64, i64) = (m.energy, p.rig(i).power.capacity)
-    if p.rig(i).role == .Substation { return (m.current.grid.bank.stored.low, m.current.grid.bank.capacity.low) }
+    if p.rig(i).role == .Substation { return (m.current.grid.bank.stored.word(), m.current.grid.bank.capacity.word()) }
     if p.rig(i).role == .ActiveTransformer && m.multi.formed {
         for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
         for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
@@ -129,9 +129,9 @@ pub fn Plant.look_up_word(mut p: Plant, name: str, a: Vec<str>, mut r: Reader) -
             expect(n, 0, false)?
             let i: u32 = here ?? fail Slip { why: NOT_HERE }
             if p.rig(i).job != .Cable || p.rig(i).role != .None { fail Slip { why: NOT_HERE } }
-            p.metering = p.clock + 2 * SLOWEST.to_u64()
-            let amps: f64 = p.amps_lately(i).to_f64() / 20.0
-            return phrase_of(java_number(if name == "amperage" { amps } else { p.machines[i.to_u64()].wiring.volts.to_f64() * amps }))
+            p.meter(i, p.clock + 2 * SLOWEST.to_u64())
+            let (amps, eu): (i64, i64) = p.passed(i)
+            return phrase_of(java_number((if name == "amperage" { amps } else { eu }).to_f64() / 20.0))
         },
         "click" => {
             let i: u32 = p.tapped(r.place) ?? fail Slip { why: NOT_HERE }
@@ -167,7 +167,7 @@ priv fn Plant.tapped(p: Plant, s: Place) -> Option<u32> {
     last
 }
 
-priv fn Plant.ender_word(mut p: Plant, a: Vec<str>, mut r: Reader) -> Phrase needs { marrow.WorldRead } fails { Slip } {
+priv fn Plant.ender_word(mut p: Plant, a: Vec<str>, mut r: Reader) -> Phrase needs { marrow.WorldRead, marrow.WorldWrite } fails { Slip } {
     expect(a.len(), 2, true)?
     let channel: u32 = std.num.parse_u32(a[1]) catch { _ => fail Slip { why: "Invalid number '${a[1]}'!" } }
     let known: Option<Ender> = p.covers.channels.lookup(channel)
@@ -189,6 +189,7 @@ priv fn Plant.ender_word(mut p: Plant, a: Vec<str>, mut r: Reader) -> Phrase nee
             if known is .None { return Phrase {} }
             let pull: bool = a[0] == "itemPull"
             for k in 0..r.slots.len() {
+                if r.notes.remove(k) is .Some(notes) { let _ = r.slots[k].mark(NOTED, notes.bytes()) }
                 let s: Stack = r.slots[k]
                 let (from, to): (Stack, Stack) = if pull { (link.item, s) } else { (s, link.item) }
                 if from.is_empty() || !to.is_empty() && !to.same(from) || to.count >= most_of(from.item, from.meta) { continue }

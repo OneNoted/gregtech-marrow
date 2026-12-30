@@ -544,3 +544,48 @@ test "a soft mallet pauses multiblocks and large boilers" {
         assert hit_ebf && m.plant.machines[ebf].work.status == .Paused && m.plant.machines[boiler].work.status == .Paused
     }
 }
+
+test "boiler drains a full painted water hatch even with plain fuel" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        let i: u32 = build(mut p, "bronze_large_boiler", [(0, "lv_input_hatch"), (1, "lv_muffler_hatch"), (2, "auto_maintenance_hatch"), (12, "lv_input_bus")])
+        let water: u64 = named_part(p, "lv_input_hatch")
+        let bus: u64 = named_part(p, "lv_input_bus")
+        let exhaust: u64 = part_of(p, i, .Muffler)
+        p.machines[water].paint = PAINTED | PAINTS[1]
+        p.machines[water].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 16000, size: 16000 }
+        p.machines[bus].items[0] = Stack { item: id_of("minecraft:coal"), count: 1 }
+        p.machines[exhaust].facing = 3
+        p.machines[0].offset = 0
+        for _ in 0..99 { p.tick() }
+        assert p.machines[0].alive && p.machines[0].work.status == .Working
+        p.tick()
+        assert p.machines[0].alive
+        assert p.machines[water].tanks[0].amount == 15997
+    }
+}
+
+test "painted steam output hatches receive steam independently of fuel paint" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        let i: u32 = build(mut p, "bronze_large_boiler", [(0, "lv_input_hatch"), (1, "lv_muffler_hatch"), (2, "auto_maintenance_hatch"), (12, "lv_input_bus")])
+        let water: u64 = named_part(p, "lv_input_hatch")
+        let bus: u64 = named_part(p, "lv_input_bus")
+        let exhaust: u64 = part_of(p, i, .Muffler)
+        let out: u64 = part_of(p, i, .Output)
+        p.machines[out].paint = PAINTED | PAINTS[1]
+        p.machines[water].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 16000, size: 16000 }
+        p.machines[bus].items[0] = Stack { item: id_of("minecraft:coal"), count: 1 }
+        p.machines[exhaust].facing = 3
+        p.machines[0].offset = 0
+        for _ in 0..100 { p.tick() }
+        assert p.machines[0].alive && p.machines[water].tanks[0].amount == 15997
+        assert p.machines[out].tanks[0].amount == 480
+    }
+}

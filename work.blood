@@ -200,8 +200,20 @@ priv fn Plant.step(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldW
     p.machines[i.to_u64()].work.wait(blocked)
 }
 
+pub fn Work.obey_stop(mut w: Work) -> bool {
+    if !w.stop_after { return false }
+    w.stop_after = false
+    w.status = .Paused
+    true
+}
+
+pub fn Work.hold(mut w: Work) {
+    if w.status is .Waiting { return }
+    if !w.obey_stop() { w.status = .Waiting }
+}
+
 pub fn Work.wait(mut w: Work, blocked: bool) {
-    w.status = .Waiting
+    w.hold()
     if !blocked {
         w.attempts = std.num.min(w.attempts + 1, MOST_ATTEMPTS)
         w.delay = w.attempts * NO_POWER_WAIT

@@ -22,6 +22,15 @@ priv fn parallel_limit(r: Rig, m: Machine) -> u32 {
     if m.multi.limit == 0 { maximum } else { std.num.min(maximum, m.multi.limit) }
 }
 
+pub fn joint_voltage(total: i64, amps: i64) -> i64 {
+    let left: i64 = amps
+    while left > 4 && left % 4 == 0 { left /= 4 }
+    if left == 2 { return total / 2 }
+    let voltage: i64 = 8
+    while voltage <= total / 4 { voltage *= 4 }
+    voltage
+}
+
 pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], plan: Plan) -> bool {
     let grid: Grid = Grid {}
     if p.rig(i).name is "distillation_tower" | "large_distillery" {
@@ -53,11 +62,7 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
     }
     if peak == 0 { return false }
     grid.tier = std.num.min(14, voltage_tier(peak) + (if count > 1 { 1 } else { 0 }))
-    while amps > 4 && amps % 4 == 0 { amps /= 4 }
-    if amps == 2 { grid.voltage = total / 2 } else {
-        grid.voltage = 8
-        while grid.voltage <= total / 4 { grid.voltage *= 4 }
-    }
+    grid.voltage = joint_voltage(total, amps)
     if p.rig(i).role == .Fusion {
         grid.tier = p.rig(i).tier
         grid.voltage = std.num.min(volts(grid.tier), grid.voltage)

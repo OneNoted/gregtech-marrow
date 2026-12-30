@@ -156,3 +156,46 @@ test "a machine that stopped after its cycle runs on when switched on" {
         assert !p.machines[0].work.stop_after
     }
 }
+
+test "a 4A EV dynamo qualifies the EV engine for oxygen boost" {
+    let p: Plant = production_plant()?
+    p.book.tags.fluids.add(id_of("c:diesel"), pattern_id("diesel"))
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "large_combustion_engine", [(4, "ev_energy_output_hatch_4a"), (10, "auto_maintenance_hatch"), (12, "hv_muffler_hatch"), (14, "ev_input_hatch_4x")])
+        let h: u64 = named_part(p, "ev_input_hatch_4x")
+        let exhaust: u64 = part_of(p, 0, .Muffler)
+        p.machines[exhaust].facing = 5
+        p.machines[h].tanks[0] = Tank { fluid: pattern_id("diesel"), amount: 6000, size: 32000 }
+        p.machines[h].tanks[1] = Tank { fluid: pattern_id("oxygen"), amount: 100, size: 32000 }
+        p.machines[h].tanks[2] = Tank { fluid: pattern_id("lubricant"), amount: 3, size: 32000 }
+        assert p.run_batch(0)
+        assert p.machines[0].work.eu == -2048
+        for _ in 0..15 { p.clock += 1; assert p.run_batch(0) }
+        assert p.machines[0].work.eu == -6144
+    }
+}
+
+test "a large steam turbine continues through a full dynamo" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        turbine(mut p, "steam_large_turbine", "hv_rotor_holder")
+        let feed: u64 = named_part(p, "ev_input_hatch")
+        let dest: u64 = named_part(p, "iv_energy_output_hatch")
+        let h: u64 = named_part(p, "hv_rotor_holder")
+        p.machines[h].multi.rpm = 4999
+        p.machines[feed].tanks[0] = fuel_tank("steam", 640 * 42)
+        assert p.run_batch(0)
+        assert p.machines[0].work.eu == -1330
+        p.machines[dest].energy = p.rig(dest.to_u32()).power.capacity
+        p.clock += 1
+        let _ = p.run_batch(0)
+        assert p.machines[0].work.progress == 1
+        assert p.machines[h].multi.rpm == 5000
+    }
+}

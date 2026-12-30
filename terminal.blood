@@ -23,20 +23,20 @@ pub fn Pattern.gaps(p: Pattern, plan: Plan, blocks: [u64]) -> Vec<Gap> {
     let shown: [u32; 64] = [0; 64]
     let out: Vec<Gap> = []
     let start: u64 = 0
+    let there: Vec<Option<u8>> = []
+    for c in plan.checks {
+        let (here, legend): (u64, view Vec<u8>) = (blocks[c.index.to_u64()], p.legend[c.letter.to_u64()])
+        let key: Option<u8> = if legend.find_index({ key => here != 0 && p.choices[key.to_u64()].blocks.contains(here) }) is .Some(k) { .Some(legend[k]) } else { .None }
+        if key is .Some(k) { counts[k.to_u64()] += 1; shown[k.to_u64()] += 1 }
+        there.push(key)
+    }
     for end in plan.ends {
         let local: [u32; 64] = [0; 64]
+        for j in start..end { if there[j] is .Some(k) { local[k.to_u64()] += 1 } }
         for j in start..end {
             let c: Check = plan.checks[j]
             let legend: view Vec<u8> = p.legend[c.letter.to_u64()]
-            let here: u64 = blocks[c.index.to_u64()]
-            if here != 0 {
-                if legend.find_index({ key => p.choices[key.to_u64()].blocks.contains(here) }) is .Some(k) {
-                    counts[legend[k].to_u64()] += 1
-                    local[legend[k].to_u64()] += 1
-                    shown[legend[k].to_u64()] += 1
-                }
-                continue
-            }
+            if blocks[c.index.to_u64()] != 0 { continue }
             let due: Option<u8> = .None
             for key in legend {
                 let (n, choice): (u64, view Choice) = (key.to_u64(), p.choices[key.to_u64()])

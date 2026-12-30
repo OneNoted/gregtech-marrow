@@ -26,6 +26,13 @@ priv struct Route {
     side: u64
 }
 
+@derive(Copy)
+priv struct Passage {
+    tick: u64 = 0
+    amps: i64 = 0
+    eu: i64 = 0
+}
+
 pub struct Wiring {
     pub root: Option<u32> = .None
     pub visited: Option<u32> = .None
@@ -34,8 +41,8 @@ pub struct Wiring {
     pub sources: u32 = 0
     pub kelvin: u32 = 293
     pub heat: u32 = 0
-    pub history: Vec<(u64, i64)> = []
-    pub volts: i64 = 0
+    pub history: Vec<Passage> = []
+    pub metered: u64 = 0
 }
 
 pub fn Rigs.add_cables(mut rigs: Rigs, materials: Materials) {
@@ -130,7 +137,7 @@ pub fn Plant.trace(mut p: Plant, start: u32) {
     let links: Vec<Link> = std.mem.replace(mut p.machines[n].wiring.links, [])
     let routes: Vec<Route> = std.mem.replace(mut p.machines[n].wiring.routes, [])
     let sources: u32 = 0
-    let head: u64 = 0
+    let (head, metered): (u64, u64) = (0, 0)
     links.push(Link { at: start, back: 0, loss: 0, limit: std.i64.MAX, amps: std.i64.MAX, exposed: false })
     p.machines[n].wiring.visited = .Some(start)
     while head < links.len() {
@@ -138,6 +145,7 @@ pub fn Plant.trace(mut p: Plant, start: u32) {
         let a: u64 = here.to_u64()
         let c: Cable = p.rig(here).cable
         p.machines[a].wiring.root = .Some(root)
+        metered = std.num.max(metered, p.machines[a].wiring.metered)
         links[head].loss += c.loss
         links[head].limit = std.num.min(links[head].limit, c.voltage)
         links[head].amps = std.num.min(links[head].amps, c.amps)
@@ -168,6 +176,7 @@ pub fn Plant.trace(mut p: Plant, start: u32) {
         head += 1
     }
     for l in links { p.machines[l.at.to_u64()].wiring.visited = .None }
+    p.machines[root.to_u64()].wiring.metered = std.num.max(metered, p.machines[root.to_u64()].wiring.metered)
     p.machines[n].wiring.sources = sources
     p.machines[n].wiring.links = move links
     p.machines[n].wiring.routes = move routes
@@ -212,25 +221,26 @@ pub fn Plant.cool(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
 priv fn Plant.load_wire(mut p: Plant, i: u32, voltage: i64, amps: i64) needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     let c: Cable = p.rig(i).cable
-    if p.machines[n].current.tick != p.clock {
-        p.machines[n].current.tick = p.clock
-        p.machines[n].current.received = 0
-    }
-    p.machines[n].current.received += amps
-    let total: i64 = p.machines[n].current.received
-    if total > c.amps { p.hot(i, std.num.min(3000, 40 * (total - c.amps)).to_u32()) }
-    if p.machines[n].wiring.history.is_empty() { p.machines[n].wiring.history = Vec.filled(20, (0, 0)) }
-    p.machines[n].wiring.history[p.clock % 20] = (p.clock, total)
-    p.machines[n].wiring.volts = voltage
+    if p.machines[n].wiring.history.is_empty() { p.machines[n].wiring.history = Vec.filled(20, Passage {}) }
+    let now: Passage = p.machines[n].wiring.history[p.clock % 20]
+    if now.tick != p.clock { now = Passage { tick: p.clock } }
+    now.amps += amps
+    now.eu += amps * voltage
+    p.machines[n].wiring.history[p.clock % 20] = now
+    if now.amps > c.amps { p.hot(i, std.num.min(3000, 40 * (now.amps - c.amps)).to_u32()) }
     if c.loss == 0 || c.bare is .Some(_) { return }
-    let sum: i64 = p.amps_lately(i)
-    hurt_near(p.machines[n].spot, 0.0, "gtceu:electric", (voltage_tier(voltage) + 1).to_f32() * sum.to_f32() / 5.0)
+    hurt_near(p.machines[n].spot, 0.0, "gtceu:electric", (voltage_tier(voltage) + 1).to_f32() * p.passed(i).0.to_f32() / 5.0)
 }
 
-pub fn Plant.amps_lately(p: Plant, i: u32) -> i64 {
-    let sum: i64 = 0
-    for (tick, count) in p.machines[i.to_u64()].wiring.history { if tick + 20 > p.clock { sum += count } }
-    sum
+pub fn Plant.passed(p: Plant, i: u32) -> (i64, i64) {
+    let (amps, eu): (i64, i64) = (0, 0)
+    for one in p.machines[i.to_u64()].wiring.history { if one.tick + 20 > p.clock { amps += one.amps; eu += one.eu } }
+    (amps, eu)
+}
+
+pub fn Plant.meter(mut p: Plant, i: u32, until: u64) {
+    p.machines[i.to_u64()].wiring.metered = until
+    if p.machines[i.to_u64()].wiring.root is .Some(root) { p.machines[root.to_u64()].wiring.metered = until }
 }
 
 pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -260,7 +270,7 @@ pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i6
         let sent: i64 = p.receive(r.target, r.side, packet, amps - used)
         used += sent
         if p.machines[n].wiring.links.is_empty() { break }
-        if sent > 0 && (last.exposed || p.clock < p.metering || amps > last.amps || p.machines[n].wiring.sources > 1) {
+        if sent > 0 && (last.exposed || p.clock < p.machines[(p.machines[n].wiring.root ?? start).to_u64()].wiring.metered || amps > last.amps || p.machines[n].wiring.sources > 1) {
             let at: u64 = r.end
             loop {
                 let l: Link = p.machines[n].wiring.links[at]

@@ -31,6 +31,10 @@ priv fn Charge.available(c: Charge, used: Charge) -> i64 {
     high * TRILLION + c.low - used.low
 }
 
+pub fn Charge.word(c: Charge) -> i64 {
+    std.i64.wrapping_add(std.i64.wrapping_mul(c.high, TRILLION), c.low)
+}
+
 priv fn capacitor(id: u64) -> i64 {
     for (name, eu) in [
         ("ev_lapotronic_battery", 150000000i64), ("iv_lapotronic_battery", 1500000000),

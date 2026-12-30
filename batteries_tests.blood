@@ -58,3 +58,31 @@ test "electric EU a buffer shares a packet and carries the remainder into the ne
         for j in 0..3u64 { assert cell.charge(p.machines[n].items[j]) == 0 }
     }
 }
+
+test "a stopped turbo charger does not charge a battery" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = p.place("lv_charger_4x", 0)
+        p.machines[i].items[0] = Stack { item: pattern_id("lv_lithium_battery"), count: 1 }
+        assert p.switch_work(0) == .Some(false)
+        assert p.machines[i].work.status == .Paused
+        assert p.receive(0, 4, 32, 4) == 0
+    }
+}
+
+test "LV turbo charger shares between nonfull items before the tier check" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = p.place("lv_charger_4x", 0)
+        p.machines[i].items[0] = Stack { item: pattern_id("lv_lithium_battery"), count: 1 }
+        p.machines[i].items[1] = Stack { item: pattern_id("mv_lithium_battery"), count: 1 }
+        let .Some(cell) = p.rigs.cells.lookup(pattern_id("lv_lithium_battery")) else { assert false; return }
+        assert p.receive(0, 4, 32, 1) == 1
+        assert cell.charge(p.machines[i].items[0]) == 16
+        assert p.machines[i].energy == 16
+    }
+}

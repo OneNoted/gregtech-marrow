@@ -9,9 +9,19 @@ pub struct Funnels {
 }
 
 pub fn Plant.notice_hopper(mut p: Plant, s: Place) {
-    if p.funnels.spots.contains(s) { return }
+    if !p.funnels.spots.contains(s) && p.serves(s) { p.funnels.spots.push(s) }
+}
+
+priv fn Plant.serves(p: Plant, s: Place) -> bool {
+    for side in 0..6u64 { if p.find(neighbour(s, side)) is .Some(_) { return true } }
+    false
+}
+
+pub fn Plant.forget_hoppers(mut p: Plant, s: Place) {
+    if p.funnels.spots.is_empty() { return }
     for side in 0..6u64 {
-        if p.find(neighbour(s, side)) is .Some(_) { p.funnels.spots.push(s); return }
+        let at: Place = neighbour(s, side)
+        if !p.serves(at) { p.funnels.spots.retain({ one => one != at }) }
     }
 }
 
@@ -54,8 +64,11 @@ priv fn Plant.empty_hopper(mut p: Plant, s: Place, side: u64) needs { marrow.Wor
     let c: Cell = s.cell
     for slot in 0..HOPPER_SLOTS {
         let item: Stack = from_handle(marrow.WorldRead.container_slot_get(s.dim, c.x, c.y, c.z, slot))
-        if item.is_empty() || p.push_items(std.u32.MAX, dest, opposite(side), item.of(1), false) == 0 { continue }
-        let _ = marrow.WorldWrite.storage_transfer_ex(s.dim, c.x, c.y, c.z, UP.to_u8(), slot, item.item, item.meta, -1, 0, false)
+        if item.is_empty() || p.push_items(std.u32.MAX, dest, opposite(side), item.of(1), true) == 0 { continue }
+        if marrow.WorldWrite.storage_transfer_ex(s.dim, c.x, c.y, c.z, UP.to_u8(), slot, item.item, item.meta, -1, 0, false).moved == 0 { continue }
+        if p.push_items(std.u32.MAX, dest, opposite(side), item.of(1), false) == 0 {
+            let _ = marrow.WorldWrite.storage_transfer_ex(s.dim, c.x, c.y, c.z, UP.to_u8(), slot, item.item, item.meta, 1, 0, false)
+        }
         return
     }
 }

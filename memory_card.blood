@@ -123,7 +123,9 @@ priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { mar
     for side in 0..6u64 { m.plant.strip(i, side, !u.creative) }
     if m.plant.rig(i).job is .Pipe | .Cable {
         if s.pipe {
-            for side in 0..6u64 { if s.open & 1 << side.to_u8() != 0 { m.plant.join(i, side, true) } }
+            for side in 0..6u64 { if s.open & 1 << side.to_u8() == 0 { continue }
+                if m.plant.rig(i).job is .Cable { m.plant.cut(i, side, true) } else { m.plant.join(i, side, true) }
+            }
             m.plant.machines[n].shut |= s.shut
             m.plant.paths.clear()
         }

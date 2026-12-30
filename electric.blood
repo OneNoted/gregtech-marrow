@@ -79,7 +79,7 @@ pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
         .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },
         .Diode if !front => (v, 1 << m.current.mode.to_i64()),
         .Buffer if !front && m.work.status != .Paused => (v, e.amps * 2),
-        .Charger => (v, e.amps * 4),
+        .Charger if m.work.status != .Paused => (v, e.amps * 4),
         .Hull if !front => (v, 1),
         _ => (0, 0),
     }
@@ -121,7 +121,7 @@ pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64
     let accepted: i64 = if cells {
         let reserve: i64 = std.num.clamp(p.machines[n].energy / voltage, 0, left)
         let incoming: i64 = std.num.min(take, left - reserve)
-        p.share_charge(i, count, incoming, voltage, true)
+        p.share_charge(i, count, (incoming, reserve), voltage, true)
         incoming
     } else {
         let incoming: i64 = std.num.min(take, room / voltage)

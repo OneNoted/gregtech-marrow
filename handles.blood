@@ -24,9 +24,9 @@ pub fn Plant.switch_work(mut p: Plant, i: u32) -> Option<bool> {
         p.machines[n].multi.automatic = !p.machines[n].multi.automatic
         return .Some(p.machines[n].multi.automatic)
     }
-    if job is .Steam | .Electric | .Grid || role is .Large | .Parallel | .Turbine | .Engine | .Coke | .Furnace { return .Some(p.machines[n].work.switch()) }
+    if job is .Steam | .Electric | .Grid || role is .Large | .Parallel | .Turbine | .Engine | .Coke | .Furnace | .Station { return .Some(p.machines[n].work.switch()) }
     let loops: bool = job is .Field | .Accelerator | .Miner || kind is .Inlet | .Outlet | .Buffer | .Charger
-        || role is .Monitor | .Station | .Array | .Switch | .DataBank | .Well | .Quarry | .Substation | .ActiveTransformer
+        || role is .Monitor | .Array | .Switch | .DataBank | .Well | .Quarry | .Substation | .ActiveTransformer
     if !loops { return .None }
     let on: bool = p.machines[n].work.status == .Paused
     p.machines[n].work.status = if !on { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }

@@ -26,3 +26,22 @@ test "every tool form has a type and neutronium never breaks" {
     let .Some(axe) = types.lookup("axe") else { fail std.NotFound {} }
     assert axe.durability(stuff) == 0
 }
+
+test "a cable opened with a memory card starts conducting" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = line_of_wire(mut m.plant, 1, "tin_single_cable")
+        m.plant.machines[0].open = 16
+        assert m.plant.conduct(0, 4, 32, 1) == 0
+        let src: u64 = m.plant.place("tin_single_cable", 4)
+        m.plant.machines[src].open = 48
+        assert u.hold(Stack { item: pattern_id("machine_memory_card"), count: 1 })
+        assert m.use_card(u, Cell { x: 4, y: 64, z: 0 }, true)
+        assert m.use_card(u, Cell { x: 0, y: 64, z: 0 }, false)
+        assert m.plant.machines[0].opens(5)
+        assert m.plant.conduct(0, 4, 32, 1) == 1
+    }
+}

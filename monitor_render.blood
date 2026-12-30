@@ -182,10 +182,11 @@ pub fn Faces.draw_screen(mut f: Faces, pic: FacePicture, camera: marrow.CameraPo
     if pic.layer == SCREEN_TEXT {
         let scale: f64 = if cover { PIXEL } else { ((pic.sprite >> 34) & 0xffff).to_f64() / 100.0 * PIXEL }
         let edge: f64 = if cover { 27.0 } else { 9.0 }
-        let (patches, pieces): (Vec<Swatch>, Vec<Piece>) = (f.screens[index].patches.clone(), f.screens[index].pieces.clone())
-        for k in 0..patches.len() { f.fill_plate(s, patches[k].corners, 0.0005 * k.to_f64(), patches[k].rgb << 8 | 255, camera) }
-        let cmds: Vec<marrow.WorldTextCmd> = []
-        for piece in pieces {
+        let screen: ScreenContent = std.mem.replace(mut f.screens[index], ScreenContent {})
+        let cmds: Vec<marrow.WorldTextCmd> = std.mem.replace(mut f.lines, [])
+        cmds.clear()
+        for k in 0..screen.patches.len() { f.fill_plate(s, screen.patches[k].corners, 0.0005 * k.to_f64(), screen.patches[k].rgb << 8 | 255, camera) }
+        for piece in screen.pieces {
             let y: f64 = (edge + (piece.row.to_f32() * ROW).to_f64()) * scale
             if y + 8.0 * scale > height { continue }
             let x: f64 = (edge + piece.x.to_f64()) * scale
@@ -200,7 +201,9 @@ pub fn Faces.draw_screen(mut f: Faces, pic: FacePicture, camera: marrow.CameraPo
                 f.fill_plate(s, [left, top, right, top, right, low, left, low], 0.001, piece.rgba, camera)
             }
         }
-        if !cmds.is_empty() { let _ = marrow.Gpu.world_text_draw(cmds, f.screens[index].text.view_of()) }
+        if !cmds.is_empty() { let _ = marrow.Gpu.world_text_draw(cmds, screen.text.view_of()) }
+        f.lines = move cmds
+        f.screens[index] = move screen
     } else {
         let mesh: u32 = f.mesh(f.screens[index].sprite, marrow.MESH_FLAG_CUTOUT)
         if mesh == 0 { return }

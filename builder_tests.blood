@@ -22,3 +22,18 @@ test "names follow the rules and their exceptions" {
     assert titles.item(form, rubber) == "Rubber Sheet"
     assert titles.item(form, wood) == "Wood Plank"
 }
+
+test "a partly built steam oven with a steam hatch needs only firebox casings in its base" {
+    let all: Vec<Pattern> = read_patterns()
+    let .Some(k) = all.find_index({ p => p.name == "steam_oven" }) else { assert false; return }
+    let plan: Plan = all[k].plan(BASE, 2, 0, false, 0)
+    let blocks: Vec<u64> = example(all[k], plan)
+    blocks[plan.checks[0].index.to_u64()] = pattern_id("bronze_firebox_casing")
+    blocks[plan.checks[1].index.to_u64()] = pattern_id("steam_input_hatch")
+    assert all[k].check(plan, blocks) == .Formed
+    blocks[plan.checks[0].index.to_u64()] = 0
+    let gaps: Vec<Gap> = all[k].gaps(plan, blocks)
+    assert gaps.len() == 1
+    blocks[gaps[0].index.to_u64()] = gaps[0].best
+    assert all[k].check(plan, blocks) == .Formed
+}

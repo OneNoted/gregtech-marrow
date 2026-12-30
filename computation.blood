@@ -219,10 +219,10 @@ pub fn Plant.research(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
         k
     } else { p.machines[n].work.recipe ?? return false }
     let r: MachineRecipe = p.book.table.recipes[k]
-    if !p.grid_has(i, r.eu) { p.machines[n].work.status = .Waiting; return false }
+    if !p.grid_has(i, r.eu) { p.machines[n].work.hold(); return false }
     let used: u32 = p.compute(i, r.cwu, if r.duration_is_total_cwu { MOST_CWU } else { r.cwu })
     p.machines[n].multi.rate = used
-    if used == 0 { p.machines[n].work.status = .Waiting; return true }
+    if used == 0 { p.machines[n].work.hold(); return true }
     if starting { p.machines[n].work.begin(k, Order { ticks: r.ticks, eu: r.eu, outputs: (r.outputs, r.conditions) }) }
     let _ = p.draw_grid(i, r.eu)
     p.machines[n].work.status = .Working
@@ -232,6 +232,7 @@ pub fn Plant.research(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
     p.machines[h].items[0] = Stack {}
     p.machines[h].items[1] = product(p.book.table.stuff[r.outputs], 1)
     p.machines[n].work.rest()
+    p.machines[n].work.obey_stop()
     p.wake(holder)
     false
 }

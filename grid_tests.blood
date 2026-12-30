@@ -38,3 +38,119 @@ test "electric EU a formed blast furnace draws from its hatch and smelts steel" 
         assert p.machines[hatch].energy == 8
     }
 }
+
+test "a reactor waits until both products have a tank and then loses neither" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        p.book.tags.fluids.add(id_of("c:oxygen"), pattern_id("oxygen"))
+        p.book.tags.fluids.add(id_of("c:ammonia"), pattern_id("ammonia"))
+        let _ = build(mut p, "large_chemical_reactor", [(0, "lv_energy_input_hatch"), (1, "auto_maintenance_hatch"), (2, "ev_output_hatch_4x"), (3, "lv_output_hatch"), (5, "ev_input_hatch_4x")])
+        let first: u64 = named_part(p, "ev_output_hatch_4x")
+        let second: u64 = named_part(p, "lv_output_hatch")
+        let h: u64 = named_part(p, "ev_input_hatch_4x")
+        let power: u64 = named_part(p, "lv_energy_input_hatch")
+        p.machines[h].tanks[0] = Tank { fluid: pattern_id("oxygen"), amount: 4000, size: 32000 }
+        p.machines[h].tanks[1] = Tank { fluid: pattern_id("ammonia"), amount: 1000, size: 32000 }
+        p.machines[first].tanks[0] = Tank { fluid: pattern_id("methane"), amount: 1000, size: 32000 }
+        p.machines[first].tanks[1] = Tank { fluid: pattern_id("propene"), amount: 1000, size: 32000 }
+        p.machines[first].tanks[2] = Tank { fluid: pattern_id("benzene"), amount: 1000, size: 32000 }
+        p.machines[second].tanks[0] = Tank { fluid: pattern_id("nitric_acid"), amount: 1000, size: 16000 }
+        assert p.machines[0].multi.voiding == 0
+        p.machines[h].current.circuit = .Some(24)
+        let .Some(k) = p.book.table.recipes.find_index({ r => r.id == pattern_id("large_chemical_reactor/nitric_acid_from_ammonia") }) else { assert false; return }
+        let row: MachineRecipe = p.book.table.recipes[k]
+        let o: Order = Order { ticks: 320, eu: 30, outputs: (row.outputs, row.conditions) }
+        p.machines[power].energy = 1024
+        assert !p.room(0, o, 1) && !p.run_batch(0)
+        assert p.machines[h].tanks[1].amount == 1000
+        p.machines[first].tanks[2] = Tank { size: 32000 }
+        p.machines[0].multi.search = true
+        assert p.room(0, o, 1) && p.run_batch(0)
+        assert p.machines[0].work.recipe == .Some(k)
+        assert p.machines[h].tanks[1].amount == 0
+        for _ in 0..320 {
+            p.clock += 1
+            p.machines[power].energy = 1024
+            let _ = p.run_batch(0)
+        }
+        let water: u32 = 0
+        let acid: u32 = 0
+        for bus in [first, second] {
+            for t in p.machines[bus].tanks {
+                if t.fluid == id_of("minecraft:water") { water += t.amount }
+                if t.fluid == pattern_id("nitric_acid") { acid += t.amount }
+            }
+        }
+        assert acid == 2000
+        assert water == 1000
+    }
+}
+
+test "a LuV output bus with 40 full slots still has nine free slots" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        let _ = build(mut p, "large_maceration_tower", [(0, "lv_energy_input_hatch"), (1, "auto_maintenance_hatch"), (2, "lv_input_bus"), (3, "luv_output_bus")])
+        let h: u64 = named_part(p, "luv_output_bus")
+        assert p.machines[h].items.len() == 49
+        for slot in 0..40u64 { p.machines[h].items[slot] = Stack { item: pattern_id("iron_dust"), count: 64 } }
+        let .Some(k) = p.book.table.recipes.find_index({ r => r.id == pattern_id("macerator/macerate_graphene_quadruple_cable") }) else { assert false; return }
+        let row: MachineRecipe = p.book.table.recipes[k]
+        assert p.room(0, Order { ticks: 34, eu: 2, outputs: (row.outputs, row.conditions) }, 1)
+    }
+}
+
+test "adding the 257th occupied input slot keeps the same recipe available" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let starts: u32 = 0
+        for count in [256u64, 257] {
+            let p: Plant = production_plant()?
+            let _ = build(mut p, "large_maceration_tower", [(0, "lv_energy_input_hatch"), (1, "auto_maintenance_hatch"), (2, "uhv_input_bus"), (3, "uhv_input_bus"), (4, "uhv_input_bus"), (5, "lv_output_bus")])
+            let left: u64 = count
+            for part in p.machines[0].multi.parts {
+                if p.rig(part).role != .Input { continue }
+                for slot in mut p.machines[part.to_u64()].items {
+                    if left == 0 { break }
+                    slot = Stack { item: pattern_id("graphene_quadruple_cable"), count: 64 }
+                    left -= 1
+                }
+            }
+            assert left == 0
+            let power: u64 = named_part(p, "lv_energy_input_hatch")
+            p.machines[power].energy = 1024
+            let _ = p.run_batch(0)
+            if count == 256 { assert p.machines[0].work.status == .Working }
+            if p.machines[0].work.status == .Working { starts += 1 }
+        }
+        assert starts == 2
+    }
+}
+
+test "the first output hatch can overflow into the next one" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        let _ = build(mut p, "large_chemical_reactor", [(0, "hv_energy_input_hatch"), (1, "auto_maintenance_hatch"), (2, "lv_output_hatch"), (3, "mv_output_hatch"), (5, "lv_input_hatch"), (6, "lv_input_bus")])
+        let first: u64 = named_part(p, "lv_output_hatch")
+        let second: u64 = named_part(p, "mv_output_hatch")
+        let acid: u64 = pattern_id("sulfuric_acid")
+        let .Some(k) = p.book.table.recipes.find_index({ r => r.id == pattern_id("large_chemical_reactor/sulfuric_acid_from_sulfur") }) else { assert false; return }
+        let row: MachineRecipe = p.book.table.recipes[k]
+        p.machines[first].tanks[0] = Tank { fluid: acid, size: 16000, amount: 15900 }
+        let room: bool = p.room(0, Order { ticks: 320, eu: 480, outputs: (row.outputs, row.conditions) }, 1)
+        p.deliver_fluid(0, acid, 1000)
+        assert p.machines[first].tanks[0].amount == 16000
+        assert p.machines[second].tanks[0].amount == 900
+        assert room
+    }
+}

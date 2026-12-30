@@ -76,6 +76,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub bedrock: Bedrock = Bedrock {}
     pub air: Air = Air {}
     pub patients: Map<(u64, u64), Health> = Map.new()
     pub covers: Covers = Covers {}
@@ -160,6 +161,7 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.forget(mut p: Plant) {
+    p.bedrock = Bedrock {}
     p.air = Air {}
     p.patients.clear()
     p.structures = Structures {}

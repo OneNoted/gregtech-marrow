@@ -275,6 +275,7 @@ priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Da
     m.opened = true
     m.plant.book = RecipeBook.load()
     m.plant.read_biomes()
+    m.plant.bedrock.biomes()
     m.open_plant()
 }
 

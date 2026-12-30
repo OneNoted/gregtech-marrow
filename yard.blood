@@ -75,7 +75,8 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Data, marrow.Net, marrow.WorldRe
 
 pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     m.chunks_seen = 0
-    m.plant.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
+    m.plant.bedrock.seed = marrow.Core.rng_seed()
+    m.plant.dice = noise.SplitMix64.from_seed(m.plant.bedrock.seed)
     m.save_broken = false
     let none: [u8; 0] = []
     let size: i64 = marrow.Save.load_blob(id_of(SAVE_KEY), mut none)

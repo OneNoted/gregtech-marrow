@@ -56,7 +56,7 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
         grid.voltage = 8
         while grid.voltage <= total / 4 { grid.voltage *= 4 }
     }
-    if p.rig(i).role is .Cleanroom | .Quarry {
+    if p.rig(i).role is .Cleanroom | .Quarry | .Well {
         grid.tier = voltage_tier(grid.voltage)
         if volts(grid.tier) > grid.voltage { grid.tier -= 1 }
         p.machines[i.to_u64()].current.grid = move grid

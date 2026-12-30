@@ -1,0 +1,71 @@
+namespace gregtech
+
+test "bedrock fluid selection shares a region across negative chunk coordinates and saves each chunk" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.bedrock.seed = 1234567
+        let .Some((fluid, amount, left)) = p.fluid_vein(0, -8, 7) else { assert false; return }
+        assert left == 100 && amount >= 100 && amount < 300
+        let other: Deposit = p.bedrock.choose(0, -1, 0, 0)
+        assert other.fluid() == fluid && other.amount != amount
+        assert p.fluid_vein(1, 1, 1) is .None
+        let .Some((nether, _, _)) = p.fluid_vein(-1, -8, 7) else { assert false; return }
+        assert nether == id_of("minecraft:lava") || nether == pattern_id("natural_gas")
+        let sea: u32 = 0
+        for x in 0i32..100 {
+            if p.bedrock.choose(0, x * 8, 0, id_of("minecraft:deep_ocean")).kind == 5 { sea += 1 }
+        }
+        assert sea > 60 && sea < 95
+        let bytes: Vec<u8> = p.save([])
+        p.forget()
+        p.load(bytes, { _ => 0 })?
+        assert p.fluid_vein(0, -8, 7) == .Some((fluid, amount, left))
+    }
+}
+
+test "bedrock rigs spend 20 ticks per operation, keep their progress and stop at a blocked hatch" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "mv_fluid_drilling_rig", [(0, "mv_energy_input_hatch"), (1, "ev_output_hatch")])
+        let j: u64 = part_of(p, 0, .Output)
+        let h: u64 = named_part(p, "mv_energy_input_hatch")
+        let key: (i32, i32, i32) = p.machines[0].spot.chunk()
+        p.bedrock.fluids.insert(key, Deposit { kind: 3, amount: 240 })
+        p.machines[h].energy = 3000
+        for _ in 0..10 { assert p.run_multi(0) }
+        assert p.machines[h].energy == 1800 && p.machines[j].tanks[0].amount == 0
+        restore(mut p)?
+        for _ in 0..10 { assert p.run_multi(0) }
+        assert p.machines[h].energy == 600 && p.machines[j].tanks[0].amount == 240
+        assert p.fluid_vein(key.0, key.1, key.2) == .Some((pattern_id("oil"), 240, 99))
+        p.machines[j].tanks[0].amount = p.machines[j].tanks[0].size
+        assert !p.run_multi(0) && p.machines[h].energy == 600
+        p.machines[j].tanks[0].amount = 0
+        p.machines[0].current.grid.voltage = 512
+        assert p.run_multi(0) && p.machines[h].energy == 120
+        p.machines[h].energy = 4800000
+        p.machines[j].tanks[0].size = 200000
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..10000 { assert p.run_multi(0) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        assert p.machines[h].energy == 0 && p.machines[j].tanks[0].amount > 170000
+        let _ = dbg("MV rig at HV, ns per working tick ${elapsed / 10000}")
+        p.changed(p.machines[h].spot, true)
+        assert !p.run_multi(0) && p.machines[0].work.progress == 0
+    }
+}
+
+test "bedrock depletion keeps residual yield and overclocking adds half after tier multiplication" {
+    let d: Deposit = Deposit { kind: 2, amount: 157, left: 50000 }
+    assert d.production(2, false) == 78 && d.production(3, false) == 1248
+    assert d.production(4, true) == 7488
+    d.left = 0
+    assert d.production(2, false) == 20 && d.production(4, true) == 1920
+    d.kind = 7
+    assert d.production(2, false) == 40
+}

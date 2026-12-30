@@ -26,24 +26,26 @@ priv fn machine_number(s: str, mat: Material) -> u32 fails { BadMaterial } {
     }
 }
 
-priv fn byproduct(book: Book, m: u64, ore: Ore, index: u64, gem: bool) -> str {
+priv fn byproduct(book: Book, m: u64, ore: Ore, index: u64, gem: bool) -> str fails { BadMaterial } {
     let target: u64 = m
     if !ore.byproducts.is_empty() {
         let name: view str = ore.byproducts[std.num.min(index, ore.byproducts.len() - 1)]
-        target = (book.materials.by_name.lookup(name) ?? m.to_u32()).to_u64()
+        let .Some(found) = book.materials.by_name.lookup(name) else { fail BadMaterial { line: name.to_owned(), why: "unknown ore byproduct" } }
+        target = found.to_u64()
     }
     let form: str = if gem && book.materials.all[target].gem { "gem" } else { "dust" }
-    book.ids[book.at(form, target) ?? 0].clone()
+    let .Some(at) = book.at(form, target) else { fail BadMaterial { line: book.materials.all[target].name.clone(), why: "missing byproduct form" } }
+    book.ids[at].clone()
 }
 
-priv fn machine_side(book: Book, m: u64, s: str) -> str {
+priv fn machine_side(book: Book, m: u64, s: str) -> str fails { BadMaterial } {
     let mat: view Material = book.materials.all[m]
     let out: str = s.replace("%", mat.name)
     if s.contains("*units") { out = out.replace("*units", "*${block_units(mat.name)}") }
     if s.contains("*volume") { out = out.replace("*volume", "*${block_units(mat.name) * 144}") }
     if s.contains("by") && mat.ore is .Some(ore) {
         for i in 0u64..3 {
-            if s.contains("by$i") { out = out.replace("by$i", byproduct(book, m, ore, i, false)) }
+            if s.contains("by$i") { out = out.replace("by$i", byproduct(book, m, ore, i, false)?) }
         }
         out = out.replace("*yield", "*${ore.byproduct_multiplier}")
     }
@@ -70,8 +72,8 @@ priv fn material_rule(mut t: MachineTable, book: Book, m: u64, c: Vec<str>) fail
     let path: str = c[0].replace("%", mat.name)
     let time: u32 = machine_number(c[2], mat)?
     let eu: i64 = machine_number(c[3], mat)?.to_i64()
-    let input: str = machine_side(book, m, c[4])
-    let output: str = machine_side(book, m, c[5])
+    let input: str = machine_side(book, m, c[4])?
+    let output: str = machine_side(book, m, c[5])?
     if path.starts_with("cutter/") {
         if mat.name != "glass" { cut_variants(mut t, book, m, path, time, eu, input, output)? }
         return
@@ -83,7 +85,7 @@ priv fn material_rule(mut t: MachineTable, book: Book, m: u64, c: Vec<str>) fail
 
 priv fn crush_ore(mut t: MachineTable, book: Book, m: u64, ore: Ore, ground: Map<str, Stone>) fails { BadMaterial } {
     let mat: view Material = book.materials.all[m]
-    let bonus: str = byproduct(book, m, ore, 0, true)
+    let bonus: str = byproduct(book, m, ore, 0, true)?
     let hammered: str = if mat.gem { "gem" } else { "crushed_ore" }
     for f in book.forms {
         let raw: bool = f.name == "raw"
@@ -100,7 +102,7 @@ priv fn crush_ore(mut t: MachineTable, book: Book, m: u64, ore: Ore, ground: Map
         emit_machine(mut t, book, m, "macerator/macerate_${id}_to_crushed_ore", 400, 2, input, "crushed_ore*${amount * 2} $bonus?1400$extra", "category=gtceu:ore_crushing")?
     }
     if !ore.washed_in.is_empty() {
-        let name: str = byproduct(book, m, ore, 3, false)
+        let name: str = byproduct(book, m, ore, 3, false)?
         emit_machine(mut t, book, m, "chemical_bath/bathe_${mat.name}_crushed_ore_to_purified_ore", 200, 30, "#crushed_ore ~#c:${ore.washed_in}*100", "purified_ore $name?7000 gtceu:stone_dust?4000", "category=gtceu:ore_bathing")?
     }
 }

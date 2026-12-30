@@ -10,11 +10,27 @@ priv fn say(player: u32, key: str) needs { marrow.WorldWrite } {
 pub fn Work.switch(mut w: Work) -> bool {
     if w.status is .Paused || w.stop_after {
         w.stop_after = false
-        if w.status is .Paused { w.status = .Idle }
+        if w.status is .Paused { w.status = if w.ticks > 0 { .Working } else { .Idle } }
         return true
     }
     if w.status is .Idle { w.status = .Paused } else { w.stop_after = true }
     false
+}
+
+pub fn Plant.switch_work(mut p: Plant, i: u32) -> Option<bool> {
+    let n: u64 = i.to_u64()
+    let (job, role, kind): (Job, Role, Supply) = (p.rig(i).job, p.rig(i).role, p.rig(i).power.kind)
+    if role is .Input | .Output | .Through | .SteamHatch | .Reservoir {
+        p.machines[n].multi.automatic = !p.machines[n].multi.automatic
+        return .Some(p.machines[n].multi.automatic)
+    }
+    if job is .Steam | .Electric | .Grid || role is .Large | .Parallel | .Turbine | .Engine | .Coke | .Furnace { return .Some(p.machines[n].work.switch()) }
+    let loops: bool = job is .Field | .Accelerator | .Miner || kind is .Inlet | .Outlet | .Buffer | .Charger
+        || role is .Monitor | .Station | .Array | .Switch | .DataBank | .Well | .Quarry | .Substation | .ActiveTransformer
+    if !loops { return .None }
+    let on: bool = p.machines[n].work.status == .Paused
+    p.machines[n].work.status = if !on { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
+    .Some(on)
 }
 
 pub fn Plant.can_face(p: Plant, i: u32, side: u64) -> bool {
@@ -46,13 +62,9 @@ pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs
 }
 
 pub fn Plant.mallet(mut p: Plant, i: u32, player: u32, sneaks: bool) -> bool needs { marrow.WorldWrite } {
-    let at: u64 = i.to_u64()
-    match p.rig(i).job {
-        .Drum => return !sneaks && p.pour_down(i, player),
-        .Steam | .Miner => {},
-        _ => return false,
-    }
-    say(player, if p.machines[at].work.switch() { TOLD_ON } else { TOLD_OFF })
+    if p.rig(i).job == .Drum { return !sneaks && p.pour_down(i, player) }
+    let .Some(on) = p.switch_work(i) else { return false }
+    say(player, if on { TOLD_ON } else { TOLD_OFF })
     p.wake(i)
     true
 }

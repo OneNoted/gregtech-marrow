@@ -6,6 +6,7 @@ priv const FOREIGN: u32 = 0xffffffff
 
 pub struct Prospect {
     pub player: u32
+    pub slot: u16
     pub item: u64
     pub ring: i32
     pub cx: i32
@@ -61,7 +62,7 @@ pub fn Mod.open_prospector(mut m: Mod, u: User) -> bool needs { marrow.Net, marr
     b.push_byte(face_of_yaw(yaw).to_u8())
     if !marrow.Net.send_player(u.player, id_of(TO_PLAYER), b.into_vec()) { return false }
     m.prospects.retain({ p => p.player != u.player })
-    m.prospects.push(Prospect { player: u.player, item: held.item, ring, fluid, cx: x >> 4, cz: z >> 4 })
+    m.prospects.push(Prospect { player: u.player, slot: u.slot, item: held.item, ring, fluid, cx: x >> 4, cz: z >> 4 })
     marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
 }
 
@@ -87,14 +88,13 @@ pub fn Mod.serve_prospects(mut m: Mod) needs { marrow.Net, marrow.WorldRead, mar
 }
 
 priv fn Mod.pay_prospect(m: Mod, p: Prospect) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    let slot: u16 = main_hand(p.player)
-    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(p.player, slot))
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(p.player, p.slot))
     let (.Some((_, cost)), .Some(v)) = (prospector_of(held.item), marrow.WorldRead.player_vitals(p.player)) else { return false }
     if held.item != p.item { return false }
     if v.game_mode == marrow.GAME_MODE_CREATIVE || m.plant.clock % PROSPECT_BEAT != 0 { return true }
     let left: i64 = charge_of(held.meta) - cost * PROSPECT_BEAT.to_i64()
     if left < 0 { return false }
-    held.note(CHARGE, left) && marrow.WorldWrite.set_player_slot(p.player, slot, to_handle(held))
+    held.note(CHARGE, left) && marrow.WorldWrite.set_player_slot(p.player, p.slot, to_handle(held))
 }
 
 priv fn Mod.ore_kind(mut m: Mod, state: u32) -> u32 needs { marrow.WorldRead } {

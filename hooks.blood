@@ -19,7 +19,7 @@ pub struct Mod {
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
     pub sprays: Map<u64, Option<u64>> = spray_cans()
-    pub coats: Vec<Coat> = []
+    pub coats: Set<Coat> = Set.new()
     pub debts: Vec<Debt> = []
     pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
@@ -327,6 +327,7 @@ pub fn on_server_tick() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     m.plant.book.refresh()
+    m.plant.book.measure()
     m.plant.refresh_rules()
     m.plant.refresh_ores()
     if !m.loose.is_empty() { m.drop_loose_rocks() }

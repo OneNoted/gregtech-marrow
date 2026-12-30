@@ -230,6 +230,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     register_suits(mut b)
     register_machines(mut b)
     register_miner_pipe(mut b)
+    register_fuels(mut b)
     for name in SOUNDS.split(" ") {
         b.add_sound(NS, name, "gtceu.subtitle.$name", content.SoundDef { id_hash: 0, name_off: 0, name_len: 0, subtitle_off: 0, subtitle_len: 0, volume: 1.0, pitch: 1.0, range: 16.0, flags: 0 })
     }

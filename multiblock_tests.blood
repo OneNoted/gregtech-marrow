@@ -526,3 +526,21 @@ test "multiblock matchbox gives paper on the sixteenth use" {
         assert from_handle(marrow.WorldRead.player_slot_get(1, 0)).item == id_of("minecraft:paper")
     }
 }
+
+test "a soft mallet pauses multiblocks and large boilers" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    provide { marrow.SimHost(sim) } {
+        let ebf: u64 = m.plant.place("electric_blast_furnace", 0)
+        let boiler: u64 = m.plant.place("bronze_large_boiler", 2)
+        let mallet: u64 = id_of("gtceu:wood_mallet")
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(Stack { item: mallet, count: 1 }))
+        let ev_ebf: marrow.EventContext = marrow.EventContext { player_id: 7, dim: 0, x: 0, y: 64, z: 0, face: 2, item_hash: mallet, block_hash: m.plant.rig(ebf.to_u32()).id, ..marrow.event_context_empty() }
+        let hit_ebf: bool = m.electric_tool(ebf.to_u32(), ev_ebf) || m.use_tool(ebf.to_u32(), ev_ebf)
+        m.plant.control(boiler.to_u32(), 4)
+        assert hit_ebf && m.plant.machines[ebf].work.status == .Paused && m.plant.machines[boiler].work.status == .Paused
+    }
+}

@@ -7,11 +7,11 @@ priv const PAINTED: u32 = 0x1000000
 priv const ONE_COLOUR: u32 = 0x2000000
 priv const MOST_SPRAYED: u64 = 16
 priv const EYE_BEAT: u64 = 20
-priv const EYESIGHT: f64 = 256.0
+priv const EYESIGHT: i32 = 16
 priv const MOST_PAINTED: u64 = 2000
 priv const PLAIN: str = "stained_glass=glass stained_glass_pane=glass_pane terracotta=terracotta wool=white_wool carpet=white_carpet concrete=white_concrete concrete_powder=white_concrete_powder shulker_box=shulker_box candle=white_candle"
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub struct Coat {
     pub cell: Cell
     pub rgb: u32
@@ -86,6 +86,7 @@ pub fn Mod.spray(mut m: Mod, u: User, c: Cell, item: u64, sneaks: bool) -> bool 
     let paint: u32 = if can is .Some(n) { PAINTED | PAINTS[n] } else { 0 }
     let left: i64 = u.uses(if can is .Some(_) { 512 } else { 1024 })
     for one in all {
+        if !u.may(one) { continue }
         if m.plant.find(Place { dim: u.dim, cell: one }) is .Some(i) {
             if m.plant.machines[i.to_u64()].paint == paint { continue }
             m.plant.machines[i.to_u64()].paint = paint
@@ -102,16 +103,21 @@ pub fn Mod.spray(mut m: Mod, u: User, c: Cell, item: u64, sneaks: bool) -> bool 
 pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     let count: u64 = 0
-    for m in p.machines {
-        if !m.alive || m.paint == 0 && m.multi.owners.is_empty() || m.spot.dim != dim || count == MOST_PAINTED { continue }
-        let c: marrow.Vec3d = m.spot.cell.middle()
-        if std.f64.abs(c.x - at.x) > EYESIGHT || std.f64.abs(c.z - at.z) > EYESIGHT { continue }
-        for v in [m.spot.cell.x, m.spot.cell.y, m.spot.cell.z] { b.push_u32_le(v.to_u32()) }
-        let (boss, look): (u16, u32) = p.outfit(m)
-        b.push_u32_le(m.paint | look | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
-        b.push_u16_le(m.rig)
-        b.push_u16_le(boss)
-        count += 1
+    let (cx, cz): (i32, i32) = (std.f64.floor(at.x).to_i32() >> 4, std.f64.floor(at.z).to_i32() >> 4)
+    for chunk in p.by_chunk.keys() {
+        if chunk.0 != dim || std.num.max(chunk.1 - cx, cx - chunk.1) > EYESIGHT || std.num.max(chunk.2 - cz, cz - chunk.2) > EYESIGHT { continue }
+        let .Some(here) = p.by_chunk.get_view(chunk) else { continue }
+        for i in here {
+            let m: view Machine = p.machines[i.to_u64()]
+            if m.paint == 0 && m.multi.owners.is_empty() { continue }
+            if count == MOST_PAINTED { return b.into_vec() }
+            for v in [m.spot.cell.x, m.spot.cell.y, m.spot.cell.z] { b.push_u32_le(v.to_u32()) }
+            let (boss, look): (u16, u32) = p.outfit(m)
+            b.push_u32_le(m.paint | look | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
+            b.push_u16_le(m.rig)
+            b.push_u16_le(boss)
+            count += 1
+        }
     }
     b.into_vec()
 }
@@ -132,19 +138,19 @@ pub fn Mod.see_paint(mut m: Mod) needs { marrow.Gpu, marrow.Net, marrow.WorldRea
     while marrow.Net.peek(id_of(TO_EYES), mut none) is .Some(next) {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_EYES), mut bytes.view_of_mut())
-        let now: Vec<Coat> = []
+        let now: Set<Coat> = Set.new()
         let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
         while r.i32_le() is .Some(x) {
             let (.Some(y), .Some(z), .Some(rgb), .Some(rig), .Some(boss)) = (r.i32_le(), r.i32_le(), r.u32_le(), r.u16_le(), r.u16_le()) else { break }
-            now.push(Coat { cell: Cell { x, y, z }, rgb, rig, boss })
+            let _ = now.insert(Coat { cell: Cell { x, y, z }, rgb, rig, boss })
         }
         let dim: i32 = marrow.WorldRead.player_dim(m.window.me)
-        for old in m.coats {
+        for old in m.coats.items_view() {
             if now.contains(old) { continue }
             old.put(dim, 0)
             if old.boss != 0 { old.undress(dim) }
         }
-        for new in now {
+        for new in now.items_view() {
             if m.coats.contains(new) { continue }
             new.put(dim, new.rgb << 8 | 0xff)
             if new.boss != 0 { new.dress(dim, m.plant.rigs) }

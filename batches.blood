@@ -91,7 +91,7 @@ pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
                 continue
             }
             if m.multi.voiding & 2 == 0 && pour(mut liquids[..b], s.what, s.amount * runs) != 0 { return false }
-        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { meta: if s.kind != EXACT && s.data > UNUSED { marrow.META_ID_INVALID } else { s.pile(1).meta }, ..s.pile(s.amount * runs) }, FULL_STACK).is_empty() { return false }
+        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { meta: if s.kind != EXACT && s.data > UNUSED { marrow.META_ID_INVALID } else { s.pile(1).meta }, ..s.pile(s.amount * runs) }, p.book.stack_of(s.what)).is_empty() { return false }
     }
     true
 }
@@ -253,6 +253,7 @@ priv fn product(s: Stuff, count: u32) -> Stack needs { marrow.WorldWrite } {
 
 pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marrow.WorldWrite } {
     let made: Stack = product(s, count)
+    let most: u32 = p.book.stack_of(s.what)
     let n: u64 = i.to_u64()
     let left: u32 = count
     for occupied in [true, false] {
@@ -271,7 +272,7 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marr
             } else {
                 let end: u64 = from + p.rig(part).items_out
                 let slots: [Stack] = p.machines[part.to_u64()].items.view_of_mut()
-                left = put_stack(mut slots[from..end], made.of(left), FULL_STACK).count
+                left = put_stack(mut slots[from..end], made.of(left), most).count
             }
             p.wake(part)
             if left == 0 { return }
@@ -364,7 +365,11 @@ priv fn Plant.advance_batch(mut p: Plant, i: u32, role: Role, generator: bool) -
         if generator || role == .Large || p.rig(i).name is "electric_blast_furnace" | "multi_smelter" { p.recover_ash(i) }
         p.machines[n].work.rest()
         p.machines[n].work.attempts = 0
-        if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
+        if p.machines[n].work.stop_after {
+            p.machines[n].work.stop_after = false
+            p.machines[n].work.status = .Paused
+            return false
+        }
     }
     p.machines[n].multi.search = false
     if (generator || role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }

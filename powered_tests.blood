@@ -84,3 +84,34 @@ test "the charge in a tooltip has groups, a colour and the time that is left" {
         assert low.starts_with("§c") && charge_line(" {item.gtceu.tool.usable_as|x}", b, 0) is .None
     }
 }
+
+test "only tools, prospectors, magnets and scanners take over a battery's size" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    with_player(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let goggles: Stack = Stack { item: id_of("gtceu:nightvision_goggles"), count: 1 }
+        let crystal: Stack = Stack { item: id_of("gtceu:energy_crystal"), count: 1 }
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+            st.world_ops.crafting_active = true
+            marrow.sim_set_server_menu(mut st, marrow.SimServerMenu {
+                player_id: 7
+                player_can_mutate: true
+                info: marrow.ServerMenuInfo { container_id: 1, state_id: 1, slot_count: 10, flags: 0, menu_type_hash: 0 }
+                texts: ["", "", ""]
+                slots: Vec.filled(10, marrow.server_menu_slot_empty())
+                may_place_deny: []
+            })
+            marrow.sim_set_server_menu_slot_stack(mut st, 7, 1, 5, to_handle(goggles))
+            marrow.sim_set_server_menu_slot_stack(mut st, 7, 1, 8, to_handle(crystal))
+        })
+        let helmet: u64 = id_of("gtceu:nanomuscle_helmet")
+        let ev: marrow.EventContext = marrow.EventContext { player_id: 7, item_hash: helmet, flags: marrow.EV_FLAG_ITEM_CRAFTED, ..marrow.event_context_empty() }
+        m.on_crafted(ev)
+        let meta: u32 = marrow.sim_last_crafted_meta(sim) ?? 0
+        let crafted: Stack = Stack { item: helmet, count: 1, meta }
+        let .Some(b) = battery_of(m.plant.rigs.cells, crafted) else { assert false; return }
+        assert b.capacity == 6400000
+    }
+}

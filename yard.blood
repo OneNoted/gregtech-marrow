@@ -20,7 +20,8 @@ pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wo
     if p.rig(i).mines() { p.pull_up_pipe(i) }
     let m: view Machine = p.machines[i.to_u64()]
     drop_covers(m)
-    if m.packed == .Some(p.clock) || p.rig(i).store.creative() { p.remove(i); return }
+    let carried: bool = if m.packed is .Some(when) { p.clock <= when + 1 } else { false }
+    if carried || p.rig(i).store.creative() { p.remove(i); return }
     for s in m.items {
         if !s.is_empty() { let _ = marrow.WorldWrite.drop_item_ex(m.spot.dim, m.spot.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10) }
     }
@@ -165,7 +166,7 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.Wo
 
 pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
-        m.window.hear()
+        m.window.hear(m.plant.covers.types)
         m.ears.hear()
         m.see_paint()
         m.faces.hear()

@@ -42,3 +42,17 @@ test "hints survive the way to the player, and joined boxes lose the lines betwe
     edges([0.25, 0.25, 0.25, 0.75, 0.75, 0.75, 0.75, 0.25, 0.25, 1.0, 0.75, 0.75], [0.0, 0.0, 0.0], 0xff, mut lines)
     assert lines.len() == 16
 }
+
+test "an unknown block has no outline colour" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, marrow.LOCAL_PLAYER_ID, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, marrow.LOCAL_PLAYER_ID, .Some(marrow.PlayerVitals {
+        game_mode: marrow.GAME_MODE_SURVIVAL, target_kind: marrow.TARGET_BLOCK, target_bx: 0, target_by: 64, target_bz: 0, target_face: 2, ..marrow.player_vitals_empty()
+    }))
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 0, 64, 0, 999999)
+        m.draw_target()
+    }
+}

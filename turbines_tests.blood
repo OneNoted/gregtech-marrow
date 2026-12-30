@@ -138,3 +138,21 @@ test "large combustion engines take lubricant every 72 working ticks and boost t
         }
     }
 }
+
+test "a machine that stopped after its cycle runs on when switched on" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        turbine(mut p, "steam_large_turbine", "hv_rotor_holder")
+        let feed: u64 = named_part(p, "ev_input_hatch")
+        p.machines[feed].tanks[0] = fuel_tank("steam", 640 * 100)
+        assert p.run_batch(0) && p.machines[0].work.status == .Working
+        p.machines[0].work.stop_after = true
+        for _ in 0..30 { p.clock += 1; if !p.run_batch(0) { break } }
+        assert p.machines[0].work.status == .Paused
+        p.control(0, 4)
+        assert !p.machines[0].work.stop_after
+    }
+}

@@ -33,3 +33,19 @@ test "commands apply, show and clear illnesses, and refuse players without the r
 test "commands read places given as numbers and next to the player" {
     assert coordinate("12", 3.5) == .Some(12) && coordinate("~", -3.5) == .Some(-4) && coordinate("~-2", 3.5) == .Some(1) && coordinate("x", 1.0) is .None
 }
+
+test "a huge duration makes a condition permanent" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = owner(sim)
+    provide { marrow.SimHost(sim) } {
+        let m: Mod = Mod.load()?
+        let _ = m.obey(wish("medical_condition apply @s poison 100", 2, [7]))
+        let _ = m.obey(wish("medical_condition apply @s poison 2147483647", 2, [7]))
+        assert m.plant.patients.values_view().any(|h| h.permanent(1))
+    }
+}
+
+test "a coordinate past the world's edge is refused" {
+    assert coordinate("~2147483647", 10.0) is .None && coordinate("~-3", 10.5) == .Some(7)
+}

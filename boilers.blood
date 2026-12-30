@@ -3,10 +3,11 @@ namespace gregtech
 priv const BOILS_AT: u32 = 100
 priv const VENTED: u32 = 4000
 priv const ASHES: str = """
-minecraft:charcoal|gtceu:ash_dust|30
-minecraft:coal|gtceu:dark_ash_dust|35
-gtceu:coke_gem|gtceu:ash_dust|50
+charcoal|ash_dust|30|minecraft:charcoal
+coal|dark_ash_dust|35|minecraft:coal minecraft:coal_block
+coke|ash_dust|50|
 """
+priv const BURNABLE_FORMS: str = "%_block %_gem flawless_%_gem exquisite_%_gem %_dust small_%_dust tiny_%_dust pure_%_dust impure_%_dust"
 
 pub fn most_heat(steel: bool) -> u32 {
     if steel { 1000 } else { 500 }
@@ -58,8 +59,8 @@ priv fn Plant.light_fire(mut p: Plant, i: u32) needs { marrow.WorldRead } {
     if p.rig(i).job is .SolidBoiler {
         let fuel: Stack = p.machines[n].items[0]
         if fuel.is_empty() { return }
-        let .Some(f) = marrow.WorldRead.item_fuel_info(p.machines[n].spot.dim, fuel.item, fuel.meta) else { return }
-        ticks = f.burn_ticks.to_u32()
+        ticks = p.fuel_time(i, fuel)
+        if ticks == 0 { return }
         p.machines[n].items[0] = fuel.of(fuel.count - 1)
         p.machines[n].boiler.burns = fuel.item
     } else {
@@ -79,13 +80,39 @@ priv fn Work.burn(mut w: Work, ticks: u32) {
     w.progress = 0
 }
 
-priv fn Plant.leave_ash(mut p: Plant, i: u32) {
-    let burnt: u64 = p.machines[i.to_u64()].boiler.burns
-    for c in rows(ASHES) {
-        if id_of(c[0]) != burnt || p.dice.next_u64() % 100 >= (std.num.parse_u64(c[2]) ?? 0) { continue }
-        let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
-        let _ = put_stack(mut slots[1..], Stack { item: id_of(c[1]), count: 1 }, FULL_STACK)
+pub fn Plant.fuel_time(p: Plant, i: u32, s: Stack) -> u32 needs { marrow.WorldRead } {
+    if p.book.find(p.rig(i).recipes[0], [RecipeSlot { what: s.item, amount: 1 }], [], .None) is .Some(found) { return p.book.table.recipes[found].ticks }
+    let .Some(f) = marrow.WorldRead.item_fuel_info(p.machines[i.to_u64()].spot.dim, s.item, s.meta) else { return 0 }
+    if f.remainder_hash != 0 || fluid_in(s.meta).1 > 0 { 0 } else { f.burn_ticks.to_u32() }
+}
+
+pub fn register_fuels(mut b: content.ContentPackBuilder) {
+    for n in 0..MACHINE_CHUNKS {
+        for line in machine_chunk(n).split("\n") {
+            if !line.starts_with("steam_boiler/gtceu_") { continue }
+            let c: Vec<str> = line.split("|")
+            if !c[3].starts_with("$NS:") { continue }
+            let extras: content.ItemExtras = content.item_extras_empty()
+            extras.fuel_burn_ticks = std.num.parse_u32(c[1]) ?? 0
+            let _ = b.set_item_extras(NS, c[3].replace("$NS:", ""), extras)
+        }
     }
+}
+
+pub fn ash_of(burnt: u64) -> Option<(u64, u64)> {
+    for c in rows(ASHES) {
+        let left: (u64, u64) = (content.id_hash(NS, c[1]), std.num.parse_u64(c[2]) ?? 0)
+        for name in c[3].split(" ") { if id_of(name) == burnt { return .Some(left) } }
+        for form in BURNABLE_FORMS.split(" ") { if content.id_hash(NS, form.replace("%", c[0])) == burnt { return .Some(left) } }
+    }
+    .None
+}
+
+priv fn Plant.leave_ash(mut p: Plant, i: u32) {
+    let .Some((ash, chance)) = ash_of(p.machines[i.to_u64()].boiler.burns) else { return }
+    if p.dice.next_u64() % 100 >= chance { return }
+    let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
+    let _ = put_stack(mut slots[1..], Stack { item: ash, count: 1 }, FULL_STACK)
 }
 
 priv fn Plant.burn(mut p: Plant, i: u32, tick: u64) needs { marrow.WorldRead } {

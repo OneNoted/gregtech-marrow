@@ -17,7 +17,7 @@ pub fn Plant.drill_tier(p: Plant, i: u32) -> u8 {
 pub fn Plant.drill_fluid(p: Plant, i: u32) -> u32 {
     let tier: u8 = p.rig(i).tier
     let voltage: u8 = voltage_tier(p.machines[i.to_u64()].current.grid.voltage)
-    (64 / tier.to_u32()) * (std.num.max(tier + 1, voltage) - tier).to_u32()
+    (13 - tier.to_u32()) * (std.num.max(tier + 1, voltage) - tier).to_u32()
 }
 
 pub fn Plant.feed_quarry(mut p: Plant, i: u32) -> bool {

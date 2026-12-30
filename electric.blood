@@ -188,10 +188,11 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
         } else { return false }
     } else { match m.plant.rig(i).power.kind {
         .Consumer if m.plant.rig(i).job == .Accelerator && tool.like == "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
-        .Consumer if (m.plant.rig(i).job is .Accelerator | .Field) && tool.like == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
         .Transformer if tool.like is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
-        .Diode if tool.like == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
-        .Inlet | .Outlet | .Consumer | .Generator | .Buffer if tool.like == "mallet" => { let _ = m.plant.machines[n].work.switch() },
+        .Diode if tool.like == "mallet" => {
+            m.plant.machines[n].current.mode = (mode + 1) % 5
+            m.user_of(ev).tell("{\"translate\":\"gtceu.machine.diode.message\",\"with\":[${1u32 << ((mode + 1) % 5).to_u32()}]}")
+        },
         .None if tool.like == "wire_cutter" && m.plant.rig(i).job == .Cable && ev.face < 6 => {
             let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
             let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)

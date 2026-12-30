@@ -2,7 +2,7 @@ namespace gregtech
 
 test "quarries have three radii and consume drilling fluid only with power" {
     let p: Plant = production_plant()?
-    for (name, radius, speed, cost) in [("ev_large_miner", 24i32, 4u32, 16u32), ("iv_large_miner", 40, 5, 12), ("luv_large_miner", 56, 6, 10)] {
+    for (name, radius, speed, cost) in [("ev_large_miner", 24i32, 16u32, 9u32), ("iv_large_miner", 40, 12, 8), ("luv_large_miner", 56, 10, 7)] {
         let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
         defer marrow.sim_close(move sim)
         small_world(sim)
@@ -42,7 +42,7 @@ test "quarries macerate lead into a bus and can stop, change modes and resume fr
         p.machines[input].tanks[0] = fuel_tank("drilling_fluid", 1000)
         p.machines[power].energy = 100000
         p.machines[0].offset = 0
-        p.clock = 4
+        p.clock = 16
         marrow.WorldWrite.set_block(0, 3, 63, -4, ORE)
         assert p.run_multi(0)
         assert marrow.WorldRead.get_block(0, 3, 63, -4) == COBBLE

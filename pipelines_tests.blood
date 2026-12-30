@@ -74,3 +74,45 @@ test "pipeline fluid endpoints bend, share only one pair and respect available c
         assert p.pipeline(0, 2) is .None
     }
 }
+
+test "an item pipe that meets its own long pipeline again stays within its rate" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for z in -1..=4i32 {
+        marrow.sim_set_chunk_loaded(sim, 0, 0, z, true)
+        marrow.sim_set_chunk_loaded(sim, 0, 1, z, true)
+    }
+    provide { marrow.SimHost(sim) } {
+        let pipe_a: u32 = plant_at(mut p, "tin_small_item_pipe", Cell { x: 0, y: 64, z: 0 })
+        let rest: u32 = plant_at(mut p, "tin_small_restrictive_item_pipe", Cell { x: -1, y: 64, z: 0 })
+        let chest: u32 = plant_at(mut p, "wood_crate", Cell { x: -2, y: 64, z: 0 })
+        p.join(pipe_a, 4, true)
+        p.join(rest, 4, true)
+        let ep0: u32 = p.add(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 1 } }, test_rig(p, "long_distance_item_pipeline_endpoint"), 2)
+        p.join(pipe_a, 3, true)
+        p.structures.names.insert(700, pattern_id("long_distance_item_pipeline"))
+        for z in 2..=50i32 { marrow.WorldWrite.set_block(0, 0, 64, z, 700) }
+        let ep1: u32 = p.add(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 51 } }, test_rig(p, "long_distance_item_pipeline_endpoint"), 2)
+        let prev: u32 = pipe_a
+        let corner0: u32 = plant_at(mut p, "tin_small_item_pipe", Cell { x: 1, y: 64, z: 0 })
+        p.join(prev, 5, true)
+        prev = corner0
+        for z in 1..=52i32 {
+            let next: u32 = plant_at(mut p, "tin_small_item_pipe", Cell { x: 1, y: 64, z })
+            p.join(prev, 3, true)
+            prev = next
+        }
+        let tail: u32 = plant_at(mut p, "tin_small_item_pipe", Cell { x: 0, y: 64, z: 52 })
+        p.join(prev, 4, true)
+        p.join(tail, 2, true)
+        p.inspect_changes()
+        assert p.structures.lines.links.lookup(ep0) == .Some(ep1)
+        let src: u32 = plant_at(mut p, "lv_output_bus", Cell { x: 0, y: 65, z: 0 })
+        p.join(pipe_a, UP, true)
+        let stone: Stack = Stack { item: id_of("minecraft:stone"), count: 64 }
+        let _ = p.push_items(src, p.machines[pipe_a.to_u64()].spot, UP, stone, false)
+        let _ = p.push_items(src, p.machines[pipe_a.to_u64()].spot, UP, stone, false)
+        assert p.machines[chest.to_u64()].items[0].count == p.rig(rest).freight.rate
+    }
+}

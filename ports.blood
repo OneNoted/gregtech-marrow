@@ -46,15 +46,15 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
 
 pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let a: u64 = source.to_u64()
-    let from: u64 = if p.rig(source).role == .Through { 0 } else { p.rig(source).items_in }
+    let (from, end): (u64, u64) = if p.rig(source).role == .Through { (0, p.machines[a].items.len()) } else { output_range(p.rig(source)) }
     let busy: bool = false
-    for j in from..p.rig(source).items_in + p.rig(source).items_out {
+    for j in from..end {
         let s: Stack = p.machines[a].items[j]
         if s.is_empty() { continue }
         if !p.allows(source, opposite(face.to_u64()), s, false, false) { busy = true; continue }
         let moved: u32 = p.push_items(source, dest, face.to_u64(), s, false)
         let left: Stack = s.of(s.count - moved)
-        if left.count != s.count { p.machines[a].items[j] = left; p.wake(source) }
+        if left.count != s.count && p.rig(source).store != .CreativeChest { p.machines[a].items[j] = left; p.wake(source) }
         if !left.is_empty() { busy = true }
     }
     busy
@@ -67,15 +67,10 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
     for j in 0..box.slot_count {
         let s: Stack = from_handle(marrow.WorldRead.container_slot_get(src.dim, c.x, c.y, c.z, j.to_u16()))
         if s.is_empty() || !p.allows(i, opposite(face.to_u64()), s, false, true) { continue }
-        let max: u32 = most_of(s.item, s.meta)
-        for k in 0..p.rig(i).items_in {
-            let here: Stack = p.machines[i.to_u64()].items[k]
-            if !here.is_empty() && !here.same(s) || here.count >= max { continue }
-            let moved: i64 = marrow.WorldWrite.storage_transfer_ex(src.dim, c.x, c.y, c.z, face, j.to_u16(), s.item, s.meta, -std.num.min(max - here.count, s.count).to_i64(), 0, false).moved
-            if moved >= 0 { continue }
-            p.machines[i.to_u64()].items[k] = s.of(here.count + (-moved).to_u32())
-            p.wake(i)
-        }
+        let room: u32 = p.stow(i, s, true)
+        if room == 0 { continue }
+        let moved: i64 = marrow.WorldWrite.storage_transfer_ex(src.dim, c.x, c.y, c.z, face, j.to_u16(), s.item, s.meta, -room.to_i64(), 0, false).moved
+        if moved < 0 { let _ = p.stow(i, s.of((-moved).to_u32()), false) }
     }
     true
 }
@@ -83,11 +78,11 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
 pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
     for j in 0..p.machines[source.to_u64()].tanks.len() {
         let t: Tank = p.machines[source.to_u64()].tanks[j]
-        if t.amount == 0 || !p.gives_away(source, j) && !(p.rig(source).role is .Reservoir | .Through) { continue }
+        if t.amount == 0 || !p.yields(source, j) && !(p.rig(source).role is .Reservoir | .Through) { continue }
         if !p.allows(source, opposite(face.to_u64()), Stack { item: t.fluid, count: 1 }, true, false) { continue }
         let moved: u32 = p.offer_fluid(dest, face.to_u64(), t.fluid, t.amount)
         if moved == 0 { continue }
-        let _ = p.machines[source.to_u64()].tanks[j].drain(moved)
+        if p.rig(source).store != .CreativeTank { let _ = p.machines[source.to_u64()].tanks[j].drain(moved) }
         p.wake(source)
     }
 }

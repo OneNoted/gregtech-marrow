@@ -93,7 +93,7 @@ test "stores keep large stacks out of the ordinary slots and display their actua
     assert p.deposit(n.to_u32(), s, false) == s.count
     p.store_switch(n.to_u32(), 2)
     assert p.visible_items(0, 6).is_empty()
-    let v: View = View.decode(p.view(0, Stack {}).encode())?
+    let v: View = View.decode(p.view(0, Stack {}).encode(), cover_types())?
     assert v.store.locked && v.items[0] == s
     let faces: Faces = Faces {}
     faces.read(p.pictures(0, p.machines[n].spot.cell.middle()))?
@@ -135,5 +135,46 @@ test "stores keep their contents in one dropped item, including component patche
             assert p.machines[j].store.period == 12
             p.remove(j.to_u32())
         }
+    }
+}
+
+test "a crate broken by a machine or a blast keeps its goods in one place" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let crate_state: u32 = 910
+    marrow.sim_register_block_state(sim, crate_state, "gtceu:wood_crate", true, marrow.BLOCK_KNOWN | marrow.BLOCK_FULL_CUBE, 2.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    provide { marrow.SimHost(sim) } {
+        let n: u64 = p.place("wood_crate", 0)
+        let i: u32 = n.to_u32()
+        let block: u64 = p.rig(i).id
+        marrow.WorldWrite.set_block(0, 0, 64, 0, crate_state)
+        p.machines[n].items[0] = Stack { item: id_of("minecraft:diamond"), count: 64 }
+        let info: marrow.LootContextInfo = marrow.LootContextInfo {
+            block_hash: block, stack_count: 1, flags: marrow.LOOT_FLAG_HAS_ORIGIN | marrow.LOOT_FLAG_HAS_BLOCK
+            origin_x: 0.5, origin_y: 64.5, origin_z: 0.5, ..marrow.loot_context_info_empty()
+        }
+        marrow.sim_begin_loot_modify(sim, info, [marrow.LootStack { item_hash: block, count: 1, meta_id: 0 }])
+        assert p.pack_drop(info)
+        let drops: Vec<marrow.LootStack> = marrow.sim_finish_loot_modify(sim)
+        assert drops.len() == 1 && drops[0].meta_id != 0
+        marrow.WorldWrite.set_block(0, 0, 64, 0, 0)
+        p.tick()
+        let ground: Vec<marrow.SimDroppedItemEx> = marrow.sim_dropped_items_ex(sim)
+        assert ground.is_empty()
+    }
+}
+
+test "a window keeps the data of a locked item" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let n: u64 = m.plant.place("iv_quantum_chest", 0)
+        m.plant.machines[n].store.locked = true
+        m.plant.machines[n].store.key = Stack { item: id_of("minecraft:diamond"), count: 1, meta: 42 }
+        let decoded: View = View.decode(m.plant.view(n.to_u32(), Stack {}).encode(), cover_types())?
+        assert decoded.store.key.meta == 42
     }
 }

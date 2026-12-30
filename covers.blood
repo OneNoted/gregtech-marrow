@@ -122,10 +122,12 @@ pub fn Plant.can_fit(p: Plant, i: u32, side: u64, kind: CoverKind) -> bool {
     let r: view Rig = p.rig(i)
     if side >= 6 || m.cover_at(side).is_some() { return false }
     if r.turn != .Never && side == m.facing.to_u64() && kind != .EnderSignal { return false }
+    let inside: u32 = p.proxy(i) ?? i
+    let holds: view Rig = p.rig(inside)
     let working: bool = r.job is .Steam | .Electric | .Field | .Grid | .Miner || r.pattern.is_some()
     match kind {
-        .Arm | .Conveyor | .ItemFilter | .Items | .VoidItems | .EnderItems => r.freight.rate > 0 || r.items_in + r.items_out > 0,
-        .Pump | .Regulator | .FluidFilter | .Fluid | .VoidFluid | .Water | .EnderFluid => !m.tanks.is_empty(),
+        .Arm | .Conveyor | .ItemFilter | .Items | .VoidItems | .EnderItems => r.freight.rate > 0 || holds.items_in + holds.items_out > 0,
+        .Pump | .Regulator | .FluidFilter | .Fluid | .VoidFluid | .Water | .EnderFluid => !holds.tanks.is_empty() || !m.tanks.is_empty(),
         .Solar => side == UP && r.power.kind != .None,
         .Energy => r.power.kind != .None || r.job == .Grid,
         .Activity => working,

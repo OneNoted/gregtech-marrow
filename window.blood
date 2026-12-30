@@ -197,7 +197,7 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets
     }
 }
 
-pub fn Window.hear(mut w: Window) needs { marrow.Gpu, marrow.Net, marrow.Ui } {
+pub fn Window.hear(mut w: Window, types: Map<u64, CoverType>) needs { marrow.Gpu, marrow.Net, marrow.Ui } {
     let none: [u8; 0] = []
     while marrow.Net.peek(id_of(TO_PLAYER), mut none) is .Some(next) {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
@@ -210,7 +210,7 @@ pub fn Window.hear(mut w: Window) needs { marrow.Gpu, marrow.Net, marrow.Ui } {
             if texture != 0 { let _ = marrow.Gpu.tex_destroy(texture) }
         }
         if w.sheet != 0 { w.open = true; continue }
-        w.view = View.decode(bytes) catch { _ => continue }
+        w.view = View.decode(bytes, types) catch { _ => continue }
         w.open = true
         if w.view.patches.is_empty() { continue }
         let names: Map<u32, u32> = Map.new()

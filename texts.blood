@@ -16,8 +16,9 @@ pub fn runs_of(text: str, plain: u32) -> Vec<(str, u32)> {
     for n in 0..parts.len() {
         let part: view str = parts[n]
         if part.is_empty() { continue }
-        if n > 0 { ink = ink_of(part.byte(0), plain) }
-        let words: str = part[(if n > 0 { 1 } else { 0 })..].clone()
+        let coded: bool = n > 0 && part.byte(0) < 128
+        if coded { ink = ink_of(part.byte(0), plain) }
+        let words: str = part[(if coded { 1 } else { 0 })..].clone()
         if !words.is_empty() { out.push((move words, ink)) }
     }
     move out

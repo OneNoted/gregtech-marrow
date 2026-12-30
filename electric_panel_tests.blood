@@ -16,7 +16,7 @@ test "electric EU windows expose every item and tank and keep controls on the se
     p.control(0, 43)
     p.control(0, 6)
     p.control(0, 4)
-    let v: View = View.decode(p.view(0, Stack {}).encode())?
+    let v: View = View.decode(p.view(0, Stack {}).encode(), cover_types())?
     assert v.energy == 1700 && v.capacity == 2048 && v.tier == 1
     assert v.circuit == 32 && v.outputs == 1 && v.status == Status.Paused.number()
     p.control(0, 10)
@@ -25,9 +25,9 @@ test "electric EU windows expose every item and tank and keep controls on the se
     p.machines[n].items[0] = Stack { item: RAW, count: 1 }
     p.pass(3)
     p.control(0, 4)
+    assert p.machines[n].work.status == .Working && p.machines[n].work.stop_after
     p.pass(10)
-    assert p.machines[n].work.progress == 2 && p.machines[n].work.status == .Paused
+    assert p.machines[n].items[1].item == HAMMERED && p.machines[n].work.status == .Paused
     p.control(0, 4)
-    p.pass(8)
-    assert p.machines[n].items[1].item == HAMMERED
+    assert p.machines[n].work.status == .Idle
 }

@@ -50,6 +50,8 @@ pub struct RecipeBook {
     roots: Map<u64, u64> = Map.new()
     paths: Map<(u64, u8, u64, u64), u64> = Map.new()
     branches: Vec<Branch> = []
+    measured: u64 = 0
+    small: Map<u64, u32> = Map.new()
 }
 
 priv fn recipe_path(parent: u64, s: Stuff) -> (u64, u8, u64, u64) {
@@ -96,6 +98,21 @@ pub fn RecipeBook.index(move table: MachineTable, move tags: RecipeTags) -> Reci
         book.branches[parent].leaf = .Some(n)
     }
     move book
+}
+
+pub fn RecipeBook.measure(mut book: RecipeBook) needs { marrow.WorldRead } {
+    if book.measured == book.table.stuff.len() { return }
+    let seen: Set<u64> = Set.new()
+    for s in book.table.stuff.view_of()[book.measured..] {
+        if !(s.kind is ITEM | EXACT) || !seen.insert(s.what) { continue }
+        let most: u32 = most_of(s.what, 0)
+        if most != FULL_STACK { book.small.insert(s.what, most) }
+    }
+    book.measured = book.table.stuff.len()
+}
+
+pub fn RecipeBook.stack_of(book: RecipeBook, item: u64) -> u32 {
+    book.small.lookup(item) ?? FULL_STACK
 }
 
 pub fn RecipeBook.cook(mut book: RecipeBook, dim: i32, item: u64) -> Option<u64> needs { marrow.WorldRead } {

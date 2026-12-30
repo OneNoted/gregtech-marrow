@@ -44,7 +44,8 @@ pub fn sign_path(name: str) -> str {
 }
 
 priv fn Target.material_colour(t: Target, all: Materials, name: str) -> Option<u32> {
-    let path: str = name.split(":")[1].clone()
+    let at: u64 = name.find(":") ?? return .None
+    let path: str = name[at + 1..].clone()
     let best: u64 = 0
     let colour: Option<u32> = .None
     for (before, after) in t.names {

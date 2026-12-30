@@ -218,10 +218,6 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     let s: storage.ContainerSession = m.session(m.viewers[at], .Some(i))
     if !clicked(mut s, bytes, creative) { return }
     if m.viewers[at].face < 6 { return m.keep(at, .Some(i), s) }
-    if manual(m.plant.rig(i)) {
-        let tape: Stack = plain_stack(s.get_slot(0))
-        if !tape.is_empty() && tape.item != id_of("gtceu:duct_tape") { return }
-    }
     if !m.plant.valid_cells(i, s) { return }
     m.keep(at, .Some(i), s)
 }

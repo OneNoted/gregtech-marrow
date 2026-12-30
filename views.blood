@@ -105,6 +105,9 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
 pub fn View.encode(v: View) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_byte(VIEW_MARK)
+    let metas: Vec<u32> = v.metas()
+    b.push_u16_le(metas.len().to_u16())
+    for m in metas { b.push_u32_le(m) }
     v.store.write(mut b)
     if v.cover is .Some(c) { b.push_byte(1); put_cover(mut b, c) } else { b.push_byte(0) }
     b.push_byte(v.held)
@@ -147,11 +150,16 @@ priv fn read_stacks(mut r: std.bytes.Reader) -> Vec<Stack> fails { BadSave } {
     move out
 }
 
-pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
+pub fn View.decode(bytes: [u8], types: Map<u64, CoverType>) -> View fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if small(mut r)? != VIEW_MARK { fail BadSave {} }
-    let store: Store = read_store(mut r, Map.new())?
-    let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, Map.new(), cover_types())?) } else { .None }
+    let same: Map<u32, u32> = Map.new()
+    for _ in 0..(r.u16_le() ?? fail BadSave {}) {
+        let meta: u32 = word(mut r)?
+        same.insert(meta, meta)
+    }
+    let store: Store = read_store(mut r, same)?
+    let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, same, types)?) } else { .None }
     let held: u8 = small(mut r)?
     let v: View = View { cover, held, store, rig: r.u16_le() ?? fail BadSave {} }
     v.energy = long(mut r)?.to_i64()
@@ -197,14 +205,25 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
 
 pub fn View.metas(v: View) -> Vec<u32> {
     let out: Vec<u32> = []
-    if v.carried.meta != 0 { out.push(v.carried.meta) }
-    for s in v.items { if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) } }
+    cover_meta(mut out, v.carried)
+    cover_meta(mut out, v.store.key)
+    for s in v.items { cover_meta(mut out, s) }
+    if v.cover is .Some(c) {
+        for s in [c.item, c.filter] { cover_meta(mut out, s) }
+        for s in c.samples { cover_meta(mut out, s) }
+    }
     move out
 }
 
 pub fn View.rename_metas(mut v: View, names: Map<u32, u32>) {
     v.carried.meta = names.lookup(v.carried.meta) ?? 0
+    v.store.key.meta = names.lookup(v.store.key.meta) ?? 0
     for s in mut v.items { s.meta = names.lookup(s.meta) ?? 0 }
+    let .Some(c) = v.cover else { return }
+    c.item.meta = names.lookup(c.item.meta) ?? 0
+    c.filter.meta = names.lookup(c.filter.meta) ?? 0
+    for s in mut c.samples { s.meta = names.lookup(s.meta) ?? 0 }
+    v.cover = .Some(c)
 }
 
 priv fn block_size(count: u64, extra: u64) -> (f32, f32) {

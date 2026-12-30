@@ -89,3 +89,19 @@ test "flying straight ahead turns with the view and stays as slow as the origina
         assert std.f64.abs(v.x - x) < 0.000001 && std.f64.abs(v.z - z) < 0.000001
     }
 }
+
+test "an empty jetpack does not hover" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let jet: Stack = charged("electric_jetpack", 0)
+        assert jet.mark(SUIT, [HOVER])
+        assert marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(jet))
+        m.on_ask(7, [ASK_FLY, 0])
+        m.mind_suits(7)
+        let allow_float: bool = m.flyers[m.flyer(7)].traits & marrow.TRAIT_ALLOW_FLOATING != 0
+        assert !allow_float
+    }
+}

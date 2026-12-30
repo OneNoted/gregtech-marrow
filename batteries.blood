@@ -62,6 +62,7 @@ pub struct Battery {
     pub rechargeable: bool
     pub shown: bool = false
     pub shield: i64 = 0
+    pub inherits: bool = false
 }
 
 priv fn batteries() -> Map<u64, Battery> {
@@ -74,6 +75,7 @@ priv fn batteries() -> Map<u64, Battery> {
             capacity: std.num.parse_i64(c[2]) ?? 0
             provides: c.len() == 3 || c[3] == "single"
             shown: c.len() == 3 || c[3] != "tool"
+            inherits: c[0].ends_with("_power_unit") || c[0].ends_with("_item_magnet") || c[0].starts_with("prospector.") || c[0] == "portable_scanner"
             rechargeable: c.len() == 3 || c[3] != "single"
         })
     }
@@ -215,41 +217,60 @@ pub fn Plant.buffer_output(mut p: Plant, i: u32) -> bool needs { marrow.WorldRea
     true
 }
 
-pub fn Plant.valid_cells(p: Plant, i: u32, s: storage.ContainerSession) -> bool {
+pub fn Plant.most_in(p: Plant, i: u32, slot: u64, s: Stack, most: u32) -> u32 needs { marrow.WorldRead } {
     let r: view Rig = p.rig(i)
-    if r.role == .Monitor {
-        for j in 0..4u16 {
-            let item: Stack = plain_stack(s.get_slot(j))
-            if !item.is_empty() && (item.count != 1 || !module_item(item.item)) { return false }
-        }
-        return true
+    let fits: bool = match r.role {
+        .Monitor => return if module_item(s.item) { 1 } else { 0 },
+        .Holder => return if storage_medium(s.item) == (slot == 1) { 1 } else { 0 },
+        .Rotor => return if s.item == pattern_id("turbine_rotor") { 1 } else { 0 },
+        .Data => p.data_item(i, s.item),
+        .Maintenance => s.item == pattern_id("duct_tape"),
+        _ if slot >= r.items_in + r.items_out => return if p.rigs.cells.contains(s.item) { 1 } else { 0 },
+        _ if r.job == .SolidBoiler => p.fuel_time(i, s) > 0,
+        _ if r.task == .Fish => s.item == id_of("minecraft:string"),
+        _ => true,
     }
-    if r.role == .Holder {
-        for j in 0..2u64 {
-            let item: Stack = plain_stack(s.get_slot(j.to_u16()))
-            if item == p.machines[i.to_u64()].items[j] { continue }
-            if p.locked(i) || item.count > 1 || !item.is_empty() && storage_medium(item.item) != (j == 1) { return false }
-        }
-        return true
+    if fits { most } else { 0 }
+}
+
+priv fn Plant.sealed(p: Plant, i: u32) -> bool {
+    match p.rig(i).role {
+        .Holder => p.locked(i),
+        .Rotor => p.machines[i.to_u64()].multi.rpm > 0 || p.rotor_running(i),
+        _ => false,
     }
-    if r.role == .Data {
-        for j in 0..r.items_in {
-            let item: Stack = plain_stack(s.get_slot(j.to_u16()))
-            if !item.is_empty() && !p.data_item(i, item.item) && item != p.machines[i.to_u64()].items[j] { return false }
-        }
-        return true
-    }
-    if r.role == .Rotor {
-        let rotor: Stack = plain_stack(s.get_slot(0))
-        let m: view Machine = p.machines[i.to_u64()]
-        if m.multi.rpm > 0 || p.rotor_running(i) { return rotor == m.items[0] }
-        return rotor.is_empty() || rotor.item == pattern_id("turbine_rotor") && rotor.count == 1
-    }
-    for j in r.items_in + r.items_out..p.machines[i.to_u64()].items.len() {
-        let cell: Stack = plain_stack(s.get_slot(j.to_u16()))
-        if !cell.is_empty() && (cell.count != 1 || !p.rigs.cells.contains(cell.item)) { return false }
+}
+
+pub fn Plant.valid_cells(p: Plant, i: u32, s: storage.ContainerSession) -> bool needs { marrow.WorldRead } {
+    let r: view Rig = p.rig(i)
+    if r.store != .None { return true }
+    let old: view Vec<Stack> = p.machines[i.to_u64()].items
+    for j in 0..old.len() {
+        let now: Stack = plain_stack(s.get_slot(j.to_u16()))
+        if now == old[j] { continue }
+        if p.sealed(i) { return false }
+        let output: bool = j >= r.items_in && j < r.items_in + r.items_out
+        if !now.is_empty() && !output && now.count > p.most_in(i, j, now, FULL_STACK) { return false }
     }
     true
+}
+
+pub fn Plant.stow(mut p: Plant, i: u32, s: Stack, preview: bool) -> u32 needs { marrow.WorldRead } {
+    if p.sealed(i) { return 0 }
+    let (n, most): (u64, u32) = (i.to_u64(), most_of(s.item, s.meta))
+    let left: u32 = s.count
+    for slot in 0..p.rig(i).items_in {
+        if left == 0 { break }
+        let here: Stack = p.machines[n].items[slot]
+        if !here.is_empty() && !here.same(s) || here.count >= most { continue }
+        let limit: u32 = p.most_in(i, slot, s, most)
+        if here.count >= limit { continue }
+        let moved: u32 = std.num.min(limit - here.count, left)
+        if !preview { p.machines[n].items[slot] = s.of(here.count + moved) }
+        left -= moved
+    }
+    if !preview && left < s.count { p.wake(i) }
+    s.count - left
 }
 
 priv fn battery_totals(items: [Stack], cells: Map<u64, Battery>) -> (i64, i64) needs { marrow.WorldRead } {

@@ -120,9 +120,7 @@ pub fn Mod.use_card(mut m: Mod, u: User, c: Cell, sneaks: bool) -> bool needs { 
 priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     let spot: Place = m.plant.machines[n].spot
-    for side in 0..6u64 {
-        if m.plant.unmount(i, side) is .Some(old) { if !u.creative { drop_cover(spot, old) } }
-    }
+    for side in 0..6u64 { m.plant.strip(i, side, !u.creative) }
     if m.plant.rig(i).job is .Pipe | .Cable {
         if s.pipe {
             for side in 0..6u64 { if s.open & 1 << side.to_u8() != 0 { m.plant.join(i, side, true) } }
@@ -147,6 +145,7 @@ priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { mar
         if c.expression.size > 0 { m.plant.covers.changed = true }
         if c.spec.kind == .Controller { m.plant.controller(i, c.mode) }
     }
+    m.plant.machines[n].send_signals()
     m.plant.know_facades(n)
     m.plant.redraw(i)
     m.plant.wake(i)

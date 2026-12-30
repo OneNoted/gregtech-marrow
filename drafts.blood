@@ -158,12 +158,16 @@ priv fn RecipeBook.name(mut book: RecipeBook, kind: u64, items: [RecipeSlot]) ->
 
 pub fn Plant.invent(mut p: Plant, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
     let arc: bool = kind == id_of("gtceu:arc_furnace")
-    if kind == id_of("gtceu:forming_press") { return p.book.name(kind, items) }
+    if kind == id_of("gtceu:forming_press") {
+        let named: Option<u64> = p.book.name(kind, items)
+        p.book.measure()
+        return named
+    }
     let cans: bool = kind == id_of("gtceu:canner")
     if !arc && !cans && kind != id_of("gtceu:macerator") { return .None }
     for s in items {
         let found: Option<u64> = if cans { p.can(kind, s, fluids) } else { p.scrap(kind, s, arc) }
-        if found is .Some(_) { return found }
+        if found is .Some(_) { p.book.measure(); return found }
     }
     .None
 }

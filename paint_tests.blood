@@ -14,6 +14,7 @@ test "paint runs along joined pipes, stops at sixteen and is saved" {
     let sim = marrow.sim_new()
     defer marrow.sim_close(move sim)
     let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 3.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
     provide { marrow.SimHost(sim) } {
         let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:bronze_normal_fluid_pipe")) ?? 0
         for x in 0..20i32 {

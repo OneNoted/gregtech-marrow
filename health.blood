@@ -53,7 +53,7 @@ pub fn Health.permanent(h: Health, k: u64) -> bool {
 }
 
 pub fn Health.add(mut h: Health, k: u64, more: f64) {
-    h.levels[k] = std.num.min(LIMITS[k] * 4, h.levels[k] + (more * 2.0).to_u32())
+    h.levels[k] = std.num.min(LIMITS[k].to_f64() * 4.0, h.levels[k].to_f64() + more * 2.0).to_u32()
 }
 
 pub fn Health.treat(mut h: Health, radiation: bool) {

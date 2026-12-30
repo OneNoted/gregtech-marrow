@@ -146,3 +146,20 @@ test "bedrock HV and EV rigs sleep without power and deplete once per two and ei
         }
     }
 }
+
+test "a prospector in the other hand stays open" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    provide { marrow.SimHost(sim) } {
+        let pro: Stack = Stack { item: id_of("gtceu:prospector.lv"), count: 1 }
+        assert pro.note(CHARGE, 100000)
+        assert marrow.WorldWrite.set_player_slot(7, OFF_HAND_SLOT, to_handle(pro))
+        let u: User = User { player: 7, dim: 0, slot: OFF_HAND_SLOT, creative: false }
+        assert m.open_prospector(u) && m.prospects.len() == 1
+        m.serve_prospects()
+        assert m.prospects.len() == 1
+    }
+}

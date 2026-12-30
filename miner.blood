@@ -54,7 +54,7 @@ pub fn Rig.mines(r: Rig) -> bool {
 }
 
 pub fn miner_kind(r: Rig) -> MinerKind {
-    if r.role == .Quarry { return MinerKind { radius: 8 * (2 * r.tier.to_i32() - 5), speed: r.tier.to_u32(), eu: volts(r.tier) * 15 / 16 } }
+    if r.role == .Quarry { return MinerKind { radius: 8 * (2 * r.tier.to_i32() - 5), speed: 64 / r.tier.to_u32(), eu: volts(r.tier) * 15 / 16 } }
     if r.task == .Mine { return MinerKind { radius: 8 * r.tier.to_i32(), speed: 160 / r.tier.to_u32(), eu: volts(r.tier - 1) } }
     if r.steel { MinerKind { radius: 6, speed: 240, steam: 32 } } else { MinerKind { radius: 4, speed: 320, steam: 16 } }
 }
@@ -161,7 +161,7 @@ priv fn Plant.mine_one(mut p: Plant, i: u32, vents: bool) needs { marrow.WorldRe
         let room: u64 = p.rig(target).items_out
         let slots: [Stack] = trial.view_of_mut()
         for drop in drops {
-            if !put_stack(mut slots[..room], drop, FULL_STACK).is_empty() {
+            if !put_stack(mut slots[..room], drop, most_of(drop.item, drop.meta)).is_empty() {
                 p.machines[n].drill.full = true
                 return
             }

@@ -5,6 +5,7 @@ pub const CONDITIONS: [str; 12] = [
 ]
 priv const GAME_MASTER: u8 = 2
 priv const ADMIN: u8 = 3
+priv const FARTHEST: f64 = 30000000.0
 
 pub struct Wish {
     pub words: Vec<str>
@@ -23,7 +24,9 @@ priv fn coordinate(word: str, own: f64) -> Option<i32> {
     let near: bool = word.starts_with("~")
     if word == "~" { return .Some(std.f64.floor(own).to_i32()) }
     let n: i32 = std.num.parse_i32(if near { word[1..].clone() } else { word.clone() }) catch { _ => return .None }
-    .Some(if near { std.f64.floor(own).to_i32() + n } else { n })
+    if !near { return .Some(n) }
+    let sum: f64 = std.f64.floor(own) + n.to_f64()
+    if std.f64.abs(sum) > FARTHEST { .None } else { .Some(sum.to_i32()) }
 }
 
 priv fn Wish.place(o: Wish, from: u64) -> Option<Cell> needs { marrow.WorldRead } {

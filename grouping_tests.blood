@@ -79,7 +79,7 @@ test "distinct dual hatches supply a whole recipe alone and never drain an earli
         assert p.machines[dual].tanks[0].amount == 200
         restore(mut p)?
         assert p.machines[dual].multi.distinct && p.machines[dual].current.circuit == .Some(6)
-        let v: View = View.decode(p.view(dual.to_u32(), Stack {}).encode())?
+        let v: View = View.decode(p.view(dual.to_u32(), Stack {}).encode(), cover_types())?
         assert v.distinct && v.circuit == 6
         p.remove(dual.to_u32())
         assert !p.machines[0].multi.formed && p.machines[0].work.ticks == 0
@@ -107,4 +107,24 @@ test "parallel control limits, voiding and active recipe type locks" {
     p.machines[i.to_u64()].work.ticks = 10
     p.control(i, 9)
     assert p.machines[i.to_u64()].current.recipe_type == 1
+}
+
+test "input buses and hatches pull from crates and drums" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let crate: u64 = p.place("wood_crate", 0)
+        let bus: u64 = p.place("lv_input_bus", 1)
+        p.machines[crate].items[0] = Stack { item: id_of("minecraft:diamond"), count: 10 }
+        p.machines[bus].facing = 4
+        p.machines[bus].multi.automatic = true
+        let drum: u64 = p.place("steel_drum", 3)
+        let hatch: u64 = p.place("lv_input_hatch", 4)
+        p.machines[drum].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 4000, size: 32000 }
+        p.machines[hatch].facing = 4
+        p.machines[hatch].multi.automatic = true
+        for _ in 0..10 { p.tick() }
+        assert p.machines[bus].items[0].count == 10 && p.machines[hatch].tanks[0].amount == 4000
+    }
 }

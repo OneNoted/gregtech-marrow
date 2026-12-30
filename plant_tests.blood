@@ -236,3 +236,75 @@ test "a machine that nobody placed by hand starts to work on its own" {
         assert p.find(Place { dim: 0, cell: Cell { x: 3, y: 64, z: 3 } }) is .None
     }
 }
+
+test "a furnace saved twice without its chunk still finishes the piece in it" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_furnace", 0)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_add_cooking_recipe(sim, marrow.COOKING_SMELTING, RAW, marrow.CookingMatch {
+        result: marrow.StackHandle { key: resource.key_from_bits(HAMMERED), amount: 1, aux_val: 0 }
+        experience: 0.7
+        cooking_time: 200
+    })
+    provide { marrow.SimHost(sim) } {
+        p.machines[at].items[0] = Stack { item: RAW, count: 2 }
+        p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+        for _ in 0..100 { p.tick() }
+        assert p.machines[at].work.progress > 50 && p.machines[at].items[0].count == 1
+        let save1: Vec<u8> = p.save([])
+        let q: Plant = hammer_plant(10000)
+        q.load(save1, { _ => 0 })?
+        q.machines[0].away = true
+        let save2: Vec<u8> = q.save([])
+        let r: Plant = hammer_plant(10000)
+        r.load(save2, { _ => 0 })?
+        for _ in 0..320 { r.tick() }
+        assert r.machines[0].items[1] == Stack { item: HAMMERED, count: 2 }
+    }
+}
+
+test "a solid boiler burns every fuel of its recipes" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let b: u64 = p.place("lp_steam_solid_boiler", 0)
+        p.machines[b].items[0] = Stack { item: id_of("gtceu:coke_gem"), count: 1 }
+        p.machines[b].tanks[WATER] = Tank { fluid: id_of("minecraft:water"), amount: 1000, size: STEAM_TANK }
+        p.tick()
+        assert p.machines[b].work.status == .Working && p.machines[b].work.ticks == 3200 && p.machines[b].items[0].is_empty()
+        assert ash_of(id_of("gtceu:coke_dust")) == .Some((id_of("gtceu:ash_dust"), 50)) && ash_of(id_of("minecraft:coal_block")) == .Some((id_of("gtceu:dark_ash_dust"), 35)) && ash_of(id_of("minecraft:stick")) is .None
+    }
+}
+
+test "a solid boiler leaves a lava bucket alone" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_item_fuel(sim, id_of("minecraft:lava_bucket"), marrow.FuelInfo { burn_ticks: 20000, speed_mult: 1.0, remainder_hash: id_of("minecraft:bucket"), remainder_meta_id: 0 })
+    provide { marrow.SimHost(sim) } {
+        let b: u64 = p.place("lp_steam_solid_boiler", 0)
+        p.machines[b].items[0] = Stack { item: id_of("minecraft:lava_bucket"), count: 1 }
+        p.tick()
+        assert p.machines[b].work.status == .Idle && p.machines[b].items[0].item == id_of("minecraft:lava_bucket")
+    }
+}
+
+test "products respect their own stack size" {
+    let p: Plant = small_plant(
+        [MachineRecipe { id: 1, kind: id_of("gtceu:forge_hammer"), category: 0, ticks: 1, eu: 16, start: 0, outputs: 1, conditions: 2, end: 2 }],
+        [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: id_of("gtceu:iron_wrench"), amount: 1 }],
+    )
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_item_details_for(sim, id_of("gtceu:iron_wrench"), 0, marrow.sim_item_details_new(1, 0, 256, 0, 0, "", "", [], [], "", "", []))
+    provide { marrow.SimHost(sim) } {
+        p.book.measure()
+        let at: u64 = p.place("hp_steam_forge_hammer", 0)
+        p.machines[at].items[0] = Stack { item: RAW, count: 3 }
+        p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+        for _ in 0..10 { p.tick() }
+        assert p.machines[at].items[1].count <= 1
+    }
+}

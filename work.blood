@@ -60,7 +60,7 @@ priv fn Plant.may_run(p: Plant, i: u32, r: MachineRecipe) -> bool {
     for n in 0..count { slots[n] = m.items[rig.items_in + n] }
     for n in o.outputs.0..o.outputs.1 {
         let s: Stuff = p.book.table.stuff[n]
-        if s.is_fluid() || !put_stack(mut slots[0..count], s.pile(s.amount), FULL_STACK).is_empty() { return false }
+        if s.is_fluid() || !put_stack(mut slots[0..count], s.pile(s.amount), p.book.stack_of(s.what)).is_empty() { return false }
     }
     true
 }
@@ -143,8 +143,9 @@ priv fn Plant.make_outputs(mut p: Plant, i: u32, o: Order) {
     for n in o.outputs.0..o.outputs.1 {
         if p.times(i, n) == 0 { continue }
         let s: Stuff = p.book.table.stuff[n]
+        let most: u32 = p.book.stack_of(s.what)
         let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
-        let _ = put_stack(mut slots[from..], s.pile(s.amount), FULL_STACK)
+        let _ = put_stack(mut slots[from..], s.pile(s.amount), most)
     }
 }
 

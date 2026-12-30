@@ -242,7 +242,7 @@ test "covers open separate inventories and accept settings only for the open sid
         m.on_ask(7, [ASK_COVER, 11, 55])
         let v: View = m.plant.view(0, Stack {})
         m.plant.cover_view(0, 5, mut v)
-        let copy: View = View.decode(v.encode())?
+        let copy: View = View.decode(v.encode(), cover_types())?
         assert copy.cover is .Some(c) && c.amount == 7 && c.mode == 1
         m.viewers[0].face = 4
         let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 12 }
@@ -465,5 +465,56 @@ test "covers stop automatic pouring at the source and pulling at the receiving s
         p.machines[a].covers[0].samples[0] = s
         assert p.transfer(a.to_u32())
         assert p.machines[a].items[0] == s
+    }
+}
+
+test "a memory card drops what a storage cover held and frees an inhibited machine" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let src: u64 = m.plant.place("lv_forge_hammer", 0)
+        let dst: u64 = m.plant.place("lv_forge_hammer", 2)
+        assert m.plant.mount(dst.to_u32(), 0, Stack { item: id_of("gtceu:storage_cover"), count: 1 })
+        m.plant.machines[dst].pocket[0] = Stack { item: id_of("minecraft:diamond"), count: 64 }
+        assert m.plant.mount(dst.to_u32(), 1, Stack { item: id_of("gtceu:machine_controller_cover"), count: 1 })
+        m.plant.machines[dst].inhibited = true
+        let u: User = User { player: 7, dim: 0, slot: 0, creative: false }
+        assert u.hold(Stack { item: id_of("gtceu:machine_memory_card"), count: 1 })
+        assert m.use_card(u, Cell { x: 0, y: 64, z: 0 }, true)
+        assert m.use_card(u, Cell { x: 2, y: 64, z: 0 }, false)
+        let dropped_diamonds: u32 = 0
+        for d in marrow.sim_dropped_items_ex(sim) {
+            if d.stack.key.bits == id_of("minecraft:diamond") { dropped_diamonds += d.stack.amount.to_u32() }
+        }
+        assert dropped_diamonds == 64 && !m.plant.machines[dst].inhibited
+    }
+}
+
+test "conveyors and pumps empty a coke oven through its hatch" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let oven: u32 = build(mut p, "coke_oven", [(0, "coke_oven_hatch")])
+        let hatch: u64 = 999
+        for part in p.machines[oven.to_u64()].multi.parts {
+            if p.rig(part).name == "coke_oven_hatch" { hatch = part.to_u64(); break }
+        }
+        assert hatch != 999
+        let at: Cell = p.machines[hatch].spot.cell
+        let free: Vec<u64> = []
+        for side in 2..6u64 { if marrow.WorldRead.get_block(0, at.step(side, 1).x, at.step(side, 1).y, at.step(side, 1).z) == 0 { free.push(side) } }
+        let crate: u32 = plant_at(mut p, "wood_crate", at.step(free[0], 1))
+        let drum: u32 = plant_at(mut p, "steel_drum", at.step(free[1], 1))
+        p.machines[oven.to_u64()].items[1] = Stack { item: id_of("gtceu:coke_gem"), count: 8 }
+        p.machines[oven.to_u64()].tanks[0] = Tank { fluid: id_of("gtceu:creosote"), amount: 1000, size: 64000 }
+        assert p.mount(hatch.to_u32(), free[0], Stack { item: id_of("gtceu:lv_conveyor_module"), count: 1 })
+        assert p.mount(hatch.to_u32(), free[1], Stack { item: id_of("gtceu:lv_electric_pump"), count: 1 })
+        for _ in 0..25 { p.tick() }
+        assert p.machines[crate.to_u64()].items[0].count == 8 && p.machines[drum.to_u64()].tanks[0].amount == 1000
     }
 }

@@ -84,7 +84,7 @@ pub fn Mod.mind_suits(mut m: Mod, player: u32) needs { marrow.WorldRead, marrow.
     if m.worn_at(player, CHEST_SLOT) is .Some((s, suit)) {
         if m.wardrobe.jets.lookup(s.item) is .Some(jet) {
             traits = marrow.TRAIT_NO_AIR_MINE_PENALTY | marrow.TRAIT_NO_WATER_MINE_PENALTY
-            if m.burn_fuel(player, jet, s, suit) {
+            if m.burn_fuel(player, jet, s, suit, v.flags & marrow.PLAYER_FLAG_ON_GROUND == 0) {
                 traits |= marrow.TRAIT_ALLOW_FLOATING
                 if jet.smoke != 0 && m.flyers[m.flyer(player)].flying { jet_smoke(player, jet.smoke) }
             }
@@ -140,9 +140,10 @@ pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow
     }
 }
 
-priv fn Mod.burn_fuel(mut m: Mod, player: u32, jet: Jet, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn Mod.burn_fuel(mut m: Mod, player: u32, jet: Jet, s: Stack, suit: Suit, aloft: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = m.flyer(player)
-    if !m.flyers[n].flying { return suit_flags(s.meta) & HOVER != 0 }
+    let hovers: bool = suit_flags(s.meta) & (HOVER | ENGINE_OFF) == HOVER
+    if !m.flyers[n].flying && !(hovers && aloft) { return hovers && m.jet_ready(s, suit) }
     if s.item != id_of("gtceu:liquid_fuel_jetpack") {
         let cost: i64 = std.f64.round(suit.use_eu.to_f64() * (if m.flyers[n].fast { jet.thirst } else { 1.0 })).to_i64() * POCKET_BEAT.to_i64()
         m.flyers[n].flying = charge_of(s.meta) >= suit.use_eu && m.spend(player, CHEST_SLOT, s, cost)

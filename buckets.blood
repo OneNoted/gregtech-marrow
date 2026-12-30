@@ -19,10 +19,10 @@ pub fn Buckets.load(materials: Materials) -> Buckets {
     move b
 }
 
-priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32) -> Option<u64> {
+priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32, only: Option<u64>) -> Option<u64> {
     for t in 0..p.machines[i.to_u64()].tanks.len() {
         let holds: Tank = p.machines[i.to_u64()].tanks[t]
-        if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.size - holds.amount >= amount { return .Some(t) }
+        if (only ?? t) == t && !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.size - holds.amount >= amount { return .Some(t) }
     }
     .None
 }
@@ -46,8 +46,7 @@ priv fn Plant.fill_tank(mut p: Plant, i: u32, t: u64, fluid: u64, amount: u32) {
 
 priv fn Mod.swap_bucket(mut m: Mod, i: u32, held: u64, only: Option<u64>) -> Option<Stack> {
     if m.plant.rigs.buckets.full.lookup(held) is .Some(fluid) {
-        let .Some(t) = m.plant.tank_with_room(i, fluid, BUCKET) else { return .None }
-        if (only ?? t) != t { return .None }
+        let .Some(t) = m.plant.tank_with_room(i, fluid, BUCKET, only) else { return .None }
         m.plant.fill_tank(i, t, fluid, BUCKET)
         return .Some(Stack { item: id_of(EMPTY_BUCKET), count: 1 })
     }
@@ -76,8 +75,7 @@ priv fn Mod.swap_vessel(mut m: Mod, i: u32, held: Stack, v: Vessel, only: Option
         return full
     }
     if amount == 0 { return .None }
-    let .Some(t) = m.plant.tank_with_room(i, inside, if v.whole { amount } else { 1 }) else { return .None }
-    if (only ?? t) != t { return .None }
+    let .Some(t) = m.plant.tank_with_room(i, inside, if v.whole { amount } else { 1 }, only) else { return .None }
     let to: Tank = m.plant.machines[n].tanks[t]
     let moved: u32 = std.num.min(to.size - to.amount, amount)
     let left: Option<Stack> = m.plant.rigs.vessels.filled(held, inside, amount - moved)

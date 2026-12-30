@@ -122,11 +122,11 @@ test "computation array scales power and cooling with load and requires a bridge
         let switch: u32 = plant_at(mut p, "network_switch", BASE.step(4, 6))
         p.machines[switch.to_u64()].current.grid.computer.receivers = [rx]
         assert p.run_multi(0)
-        assert p.compute(switch, 21) == 0 && p.compute(switch, 4) == 20 && p.compute(switch, 1) == 0
+        assert p.compute(switch, 21, 100) == 0 && p.compute(switch, 4, 4) == 4 && p.compute(switch, 4, 100) == 16 && p.compute(switch, 1, 1) == 0
         assert p.machines[0].work.eu == 199680
         p.clock += 1
         p.machines[0].current.grid.computer.bridges = 0
-        assert p.compute(switch, 1) == 0
+        assert p.compute(switch, 1, 1) == 0
         p.machines[0].multi.temperature = 16000
         for _ in 0..3000 { p.cool_chips(0, 0); p.machines[0].multi.temperature = 16200 }
         assert p.machines[0].current.grid.computer.damaged == 2
@@ -155,11 +155,11 @@ test "computation switch sums providers only while powered" {
         let rx: u32 = optical_link(mut p, tx.to_u32(), 3, "computation_receiver_hatch")
         let lab: u32 = plant_at(mut p, "research_station", BASE.step(4, 6))
         p.machines[lab.to_u64()].current.grid.computer.receivers = [rx]
-        assert p.compute(lab, 16) == 0
+        assert p.compute(lab, 16, 16) == 0
         p.machines[h].energy = load
         p.clock += 1
-        assert p.compute(lab, 16) == 16 && p.machines[h].energy == 0
+        assert p.compute(lab, 16, 16) == 16 && p.machines[h].energy == 0
         p.clock += 1
-        assert p.compute(lab, 16) == 0
+        assert p.compute(lab, 16, 16) == 0
     }
 }

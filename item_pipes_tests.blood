@@ -95,3 +95,40 @@ test "item pipes distribute globally or fill the unrestricted branch first" {
         assert p.machines[2].items[0].count == 12 && p.machines[b.to_u64()].items[0].count == 4
     }
 }
+
+test "a trial push counts the room of every stop" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let src: u64 = p.place("wood_crate", 0)
+        let pipe1: u64 = p.place("tin_normal_item_pipe", 1)
+        let pipe2: u64 = p.place("tin_normal_item_pipe", 2)
+        let c1: u64 = p.add(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 1 } }, p.rigs.by_block.lookup(id_of("gtceu:lv_input_bus")) ?? 0, 2).to_u64()
+        let c2: u64 = p.place("wood_crate", 3)
+        p.join(pipe1.to_u32(), 4, true)
+        p.join(pipe1.to_u32(), 3, true)
+        p.join(pipe1.to_u32(), 5, true)
+        p.join(pipe2.to_u32(), 5, true)
+        let stone: Stack = Stack { item: id_of("minecraft:stone"), count: 64 }
+        for k in 0..3u64 { p.machines[c1].items[k] = stone }
+        p.machines[c1].items[3] = stone.of(60)
+        let room: u32 = p.push_items(src.to_u32(), p.machines[pipe1].spot, 4, stone.of(10), true)
+        assert room == 10
+    }
+}
+
+test "pipes put nothing into rotor holders and single samples into object holders" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let rotor: u64 = p.place("hv_rotor_holder", 0)
+        let holder: u64 = p.place("object_holder", 2)
+        p.machines[rotor].multi.rpm = 1000
+        let cobble: Stack = Stack { item: id_of("minecraft:cobblestone"), count: 16 }
+        let moved_rotor: u32 = p.push_items(std.u32.MAX, p.machines[rotor].spot, 2, cobble, false)
+        let moved_holder: u32 = p.push_items(std.u32.MAX, p.machines[holder].spot, 2, cobble, false)
+        assert moved_rotor == 0 && moved_holder <= 1
+    }
+}

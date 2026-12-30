@@ -12,7 +12,8 @@ priv fn Cover.request(mut c: Cover, available: u32, there: u64, amount: u32) -> 
 
 priv fn Plant.count_at(p: Plant, dest: Place, s: Stack, fluid: bool) -> u64 needs { marrow.WorldRead } {
     let total: u64 = 0
-    if p.find(dest) is .Some(i) {
+    if p.find(dest) is .Some(there) {
+        let i: u32 = p.proxy(there) ?? there
         let m: view Machine = p.machines[i.to_u64()]
         if p.rig(i).freight.rate > 0 { return std.u64.MAX }
         if fluid {
@@ -42,7 +43,9 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     let dest: Place = if c.inward { own } else { other }
     let from: Place = if c.inward { other } else { own }
     let face: u64 = if c.inward { c.side } else { opposite(c.side) }
-    let src: Option<u32> = p.find(from)
+    let part: Option<u32> = p.find(from)
+    let src: Option<u32> = if part is .Some(h) { p.proxy(h) } else { .None }
+    if part.is_some() && src.is_none() { return }
     let pos: Cell = from.cell
     let (begin, end): (u64, u64) = if src is .Some(j) {
         if p.machines[j.to_u64()].away { return }
@@ -58,7 +61,7 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
         if s.is_empty() { continue }
         let batch: u32 = p.filter_amount(c, s, false)
         if batch == 0 { continue }
-        if src is .Some(j) && !p.allows(j, opposite(face), s, false, false) { continue }
+        if part is .Some(h) && !p.allows(h, opposite(face), s, false, false) { continue }
         let there: u64 = if c.mode == 2 { p.count_at(dest, s, false) } else { 0 }
         let slot: u16 = if c.mode == 1 { marrow.STORAGE_SLOT_ANY } else { k.to_u16() }
         let available: u32 = s.count
@@ -112,16 +115,17 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     let own: Place = p.machines[i.to_u64()].spot
     let other: Place = neighbour(own, c.side)
     let .Some(j) = p.find(other) else { return }
-    let src: u32 = if c.inward { j } else { i }
+    let part: u32 = if c.inward { j } else { i }
+    let src: u32 = p.proxy(part) ?? return
     let dest: Place = if c.inward { own } else { other }
     let face: u64 = if c.inward { c.side } else { opposite(c.side) }
     let n: u64 = src.to_u64()
     for k in 0..p.machines[n].tanks.len() {
         let t: Tank = p.machines[n].tanks[k]
-        if t.amount == 0 || !p.gives_away(src, k) && !(p.rig(src).job is .Pipe | .Drum | .Crate) { continue }
+        if t.amount == 0 || !p.yields(src, k) { continue }
         let s: Stack = Stack { item: t.fluid, count: t.amount }
         let batch: u32 = p.filter_amount(c, s, true)
-        if batch == 0 || !p.allows(src, opposite(face), s, true, false) { continue }
+        if batch == 0 || !p.allows(part, opposite(face), s, true, false) { continue }
         let amount: u32 = c.request(t.amount, if c.mode == 2 { p.count_at(dest, s, true) } else { 0 }, batch)
         if amount == 0 || c.mode == 1 && p.room_for(dest, face, t.fluid) < amount { continue }
         let sent: u32 = p.offer_fluid(dest, face, t.fluid, amount)
@@ -133,7 +137,8 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     }
 }
 
-pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
+pub fn Plant.discard(mut p: Plant, on: u32, c: Cover) {
+    let i: u32 = p.proxy(on) ?? return
     let n: u64 = i.to_u64()
     let overflow: bool = c.spec.advanced && c.mode == 1
     let fluid: bool = c.spec.kind == .VoidFluid
@@ -141,7 +146,7 @@ pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
     let kept: Map<(u64, u32), u32> = Map.new()
     for k in begin..end {
         let s: Stack = if fluid {
-            if !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum | .Crate) { continue }
+            if !p.yields(i, k) { continue }
             let t: Tank = p.machines[n].tanks[k]
             Stack { item: t.fluid, count: t.amount }
         } else { p.machines[n].items[k] }
@@ -158,9 +163,10 @@ pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
     }
 }
 
-pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Plant.link_ender(mut p: Plant, on: u32, mut c: Cover) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let spot: Place = p.machines[on.to_u64()].spot
+    let i: u32 = p.proxy(on) ?? on
     let n: u64 = i.to_u64()
-    let spot: Place = p.machines[n].spot
     let channel: Ender = p.covers.channels.lookup(c.channel) ?? Ender {}
     if c.spec.kind == .EnderSignal {
         if c.inward { channel.signal = input_signal(spot, c.side) } else { c.signal = channel.signal }
@@ -187,7 +193,7 @@ pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     } else if c.inward {
         for k in 0..p.machines[n].tanks.len() {
             let t: Tank = p.machines[n].tanks[k]
-            if t.amount == 0 || !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum | .Crate) { continue }
+            if t.amount == 0 || !p.yields(i, k) { continue }
             if !p.matches_filter(c, Stack { item: t.fluid }, true) || channel.tank.amount > 0 && channel.tank.fluid != t.fluid { continue }
             let moved: u32 = std.num.min(c.left, std.num.min(t.amount, channel.tank.size - channel.tank.amount))
             if moved == 0 { break }

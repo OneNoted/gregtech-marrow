@@ -45,7 +45,7 @@ priv fn Mod.fly(mut m: Mod) needs { marrow.Assets, marrow.Input, marrow.InputWri
     if now != m.flight.sent { m.flight.sent = now; ask_suit(ASK_FLY, now) }
 }
 
-priv fn Mod.jet_ready(m: Mod, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead } {
+pub fn Mod.jet_ready(m: Mod, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead } {
     if s.item == id_of("gtceu:liquid_fuel_jetpack") { fluid_in(s.meta).1 > 0 } else { charge_of(s.meta) >= suit.use_eu }
 }
 

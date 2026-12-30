@@ -95,7 +95,7 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
     b.push_u32_le((p.machines.len() - p.free.len()).to_u32())
     for m in p.machines {
         if !m.alive { continue }
-        let recipe: u64 = if m.work.recipe is .Some(r) { p.book.table.recipes[r].id } else { 0 }
+        let recipe: u64 = if m.work.recipe is .Some(r) { p.book.table.recipes[r].id } else { m.work.cooks }
         put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe, p.clock)
     }
     put_channels(mut b, p.covers)

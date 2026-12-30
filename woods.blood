@@ -145,9 +145,6 @@ pub fn register_woods(mut b: content.ContentPackBuilder) {
         let _ = b.set_item_extras(NS, w.id, ex)
     }
     b.add_item_in_tab(NS, "sticky_resin", item_def(64, 0, false), NS, TAB_ITEMS)
-    let resin: content.ItemExtras = content.item_extras_empty()
-    resin.fuel_burn_ticks = 200
-    let _ = b.set_item_extras(NS, "sticky_resin", resin)
 }
 
 priv const SHEARED: str = "{\"type\":\"minecraft:any_of\",\"terms\":[\"minecraft:tool/can_shear\",\"minecraft:tool/can_silk_touch\"]}"

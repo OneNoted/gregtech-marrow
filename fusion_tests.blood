@@ -47,9 +47,14 @@ test "fusion pays only missing heat, resumes after a save, cools and loses the s
         p.wake(input.to_u32())
         assert p.run_batch(0) && p.machines[0].energy == 914464
         p.control(0, 4)
+        for _ in 0..8 { assert p.run_batch(0) }
+        assert p.machines[0].work.status == .Paused && p.machines[0].boiler.heat == 40000000
         assert p.run_batch(0) && p.machines[0].boiler.heat == 39990000
         p.control(0, 4)
-        assert p.run_batch(0) && p.machines[0].energy == 896272
+        fuel_reactor(mut p)
+        p.wake(input.to_u32())
+        let before: i64 = p.machines[0].energy
+        assert p.run_batch(0) && p.machines[0].energy == before - 20000 && p.machines[0].boiler.heat == 40000000 && p.run_batch(0)
         p.machines[0].energy = 0
         assert p.run_batch(0) && p.run_batch(0) && p.machines[0].boiler.heat == 40000000
         p.machines[0].energy = 1000

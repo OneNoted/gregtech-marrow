@@ -23,3 +23,14 @@ test "a cell takes what fits from a tank, keeps it in its data and pours it back
         assert fluid_in(part.meta) == (steam, 700)
     }
 }
+
+test "a click fills the tank under the cursor" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let h: u64 = m.plant.place("ev_input_hatch_4x", 0)
+        let got: Option<Stack> = m.swap_fluid(h.to_u32(), Stack { item: id_of("minecraft:water_bucket"), count: 1 }, .Some(1))
+        assert got is .Some(_) && m.plant.machines[h].tanks[1].amount == BUCKET
+    }
+}

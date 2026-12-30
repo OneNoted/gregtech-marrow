@@ -18,6 +18,15 @@ priv fn drop_covers(m: Machine) needs { marrow.WorldRead, marrow.WorldWrite } {
     if !m.covers.is_empty() { marrow.WorldWrite.redstone_set_sided(m.spot.dim, m.spot.cell.x, m.spot.cell.y, m.spot.cell.z, [0; 6], [0; 6]) }
 }
 
+pub fn Plant.strip(mut p: Plant, i: u32, side: u64, drops: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let spot: Place = p.machines[i.to_u64()].spot
+    let pocket: Vec<Stack> = p.machines[i.to_u64()].pocket.clone()
+    let .Some(c) = p.unmount(i, side) else { return }
+    if c.spec.kind == .Storage { for s in pocket { drop_at(spot, s) } }
+    if drops { drop_cover(spot, c) }
+    if c.spec.kind == .Controller { p.controller(i, c.mode) }
+}
+
 pub fn Mod.cover_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     if ev.face >= 6 { return false }
     let n: u64 = i.to_u64()
@@ -42,13 +51,9 @@ pub fn Mod.cover_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool need
     let .Some(k) = m.plant.machines[n].cover_at(side) else { return false }
     let c: Cover = m.plant.machines[n].covers[k]
     if tool == "crowbar" && u.may(spot.cell) {
-        if c.spec.kind == .Storage { for s in m.plant.machines[n].pocket { drop_at(spot, s) } }
-        if m.plant.unmount(i, side).is_some() {
-            drop_cover(spot, c)
-            if c.spec.kind == .Controller { m.plant.controller(i, c.mode) }
-            m.plant.machines[n].send_signals()
-            m.plant.redraw(i)
-        }
+        m.plant.strip(i, side, true)
+        m.plant.machines[n].send_signals()
+        m.plant.redraw(i)
     } else if tool == "mallet" && c.spec.kind is .Shutter | .VoidItems | .VoidFluid {
         m.plant.machines[n].covers[k].enabled = !c.enabled
         m.plant.wake(i)

@@ -131,7 +131,10 @@ pub fn Plant.flow(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     p.machines[at].came = came
     let rests: bool = p.machines[at].before == came
     let holds: bool = false
-    for n in 0..p.machines[at].tanks.len() {
+    let channels: u64 = p.machines[at].tanks.len()
+    let first: u64 = if channels > 1 { p.dice.next_u64() % channels } else { 0 }
+    for k in 0..channels {
+        let n: u64 = (first + k) % channels
         if p.machines[at].tanks[n].amount == 0 { continue }
         holds = true
         if !rests { continue }
@@ -189,7 +192,8 @@ priv fn Plant.endure(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
         if burns || melts {
             cloud(s, "minecraft:flame", if melts { 7 } else { 3 })
             p.keep_part(i, n, 1, 4)
-            if p.lucky(10) { p.lose(i, marrow.WorldRead.block_state_id("minecraft:fire") ?? 0); return true }
+            if p.lucky(4) { p.kindle(s) }
+            if p.lucky(10) { p.lose(i, state_of("minecraft:fire")); return true }
         }
         if cracks {
             cloud(s, "minecraft:cloud", 3)
@@ -198,6 +202,14 @@ priv fn Plant.endure(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
         }
     }
     false
+}
+
+priv fn Plant.kindle(mut p: Plant, s: Place) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let fire: u32 = state_of("minecraft:fire")
+    for side in 0..6u64 {
+        let c: Cell = s.cell.step(side, 1)
+        if p.lucky(2) && marrow.WorldRead.get_block(s.dim, c.x, c.y, c.z) == 0 { marrow.WorldWrite.set_block(s.dim, c.x, c.y, c.z, fire) }
+    }
 }
 
 priv fn Plant.lose(mut p: Plant, i: u32, instead: u32) needs { marrow.WorldWrite } {

@@ -356,6 +356,10 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
     true
 }
 
+pub fn Plant.yields(p: Plant, i: u32, tank: u64) -> bool {
+    p.gives_away(i, tank) || p.rig(i).job is .Pipe | .Drum | .Crate
+}
+
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
     match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke || p.rig(i).name == "reservoir_hatch" }
 }

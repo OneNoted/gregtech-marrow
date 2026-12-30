@@ -21,6 +21,7 @@ test "clicks move coal between the bag, the hand and the boiler, and nothing get
     let place: Place = Place { dim: 0, cell: Cell { x: 5, y: 64, z: 5 } }
     let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 3.0 })
     marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    marrow.sim_set_item_fuel(sim, id_of(COAL), marrow.FuelInfo { burn_ticks: 1600, speed_mult: 1.0, remainder_hash: 0, remainder_meta_id: 0 })
     let m: Mod = Mod.load()?
     provide { marrow.SimHost(sim) } {
         let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:lp_steam_solid_boiler")) ?? 0

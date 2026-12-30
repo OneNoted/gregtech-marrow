@@ -98,7 +98,7 @@ pub fn on_living_damaged(ev: marrow.LivingDamagedEvent) needs { marrow.Core, mar
 
 pub fn Mod.on_crafted(m: Mod, ev: marrow.EventContext) needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(kind) = m.plant.rigs.cells.lookup(ev.item_hash) else { return }
-    if kind.provides { return }
+    if !kind.inherits { return }
     for slot in 1..10u32 {
         let source: Stack = from_handle(marrow.WorldRead.player_menu_slot_get(ev.player_id, -1, slot))
         let .Some(b) = battery_of(m.plant.rigs.cells, source) else { continue }

@@ -176,9 +176,10 @@ pub fn Rule.expand(rule: Rule, book: Book, s: Scene, mut out: Vec<Recipe>) fails
         if !used.contains(key) { used.push(move key) }
     }
     match rule.kind {
-        "shaped" => {
+        "shaped" | "exact" => {
             let rows: str = rule.grid.replace(".", " ").replace("/", "\",\"")
-            out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:crafting_shaped\",\"category\":\"misc\",\"pattern\":[\"$rows\"],\"key\":{${std.text.join(used, ",")}},\"result\":$result}" })
+            let kind: str = if rule.kind == "exact" { "marrow:crafting_shaped_exact" } else { "minecraft:crafting_shaped" }
+            out.push(Recipe { id: move id, json: "{\"type\":\"$kind\",\"category\":\"misc\",\"pattern\":[\"$rows\"],\"key\":{${std.text.join(used, ",")}},\"result\":$result}" })
         },
         "shapeless" => out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:crafting_shapeless\",\"category\":\"misc\",\"ingredients\":[${std.text.join(list, ",")}],\"result\":$result}" }),
         "smelting" => out.push(Recipe { id: move id, json: cooking("smelting", 200, list[0], result, rule.milli_xp) }),

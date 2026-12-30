@@ -43,7 +43,7 @@ Keep your tools handy. They wear as you craft. To make several plates at once, s
 ## Rubber and circuits
 
 1. Build a steam alloy smelter first. Put a bronze brick casing between two furnaces and fill both remaining rows with small bronze fluid pipes. Keep the exhaust clear. Three fully heated small coal boilers can feed the smelter continuously. For a single piece, let steam build up before loading the ingredients. A glass recipe needs 16 mB per tick and each boiler produces at most 6 mB per tick. The batch loses progress when steam runs short.
-2. Put a hammer and a file above a square of four steel plates. Make three empty molds. Put a hammer directly to the left of one mold for a block mold, above another for a plate mold and diagonally below and left of the third for a ball mold.
+2. Put a hammer and a file above a square of four steel plates. Make three empty molds. For the next step put the mold in the middle cell of the crafting table each time. Put a hammer directly to the left of one mold for a block mold, above another for a plate mold and diagonally below and left of the third for a ball mold.
 3. Grind sand and flint separately in the mortar. Mix eight quartz sand dust and one flint dust for eight glass dust. Use the block mold in the alloy smelter to turn one dust into glass. Save the rest for tubes.
 4. Put a bronze machine casing between a piston and the glass, with three small bronze fluid pipes above and three below. Use this steam extractor to get three raw rubber dust per sticky resin. Smelt sulfur ore from the Nether for sulfur dust. Alloy one sulfur dust with three raw rubber dust for a rubber ingot. Use the plate mold and two rubber ingots in the alloy smelter for each rubber sheet.
 5. Make wire cutters with three iron plates, two iron rods and an iron screw. Put a file between two plates on the top row. Put a hammer, the third plate and a screwdriver on the next row. Put the screw between the rods below. Keep a spare pair for large batches. Put a copper plate beside the cutters for copper wire. Do the same with tin. Alloy one copper ingot and four redstone dust for red alloy, then hammer and cut it too. Wrap tin and red alloy wires in rubber sheets for cables.
@@ -51,7 +51,7 @@ Keep your tools handy. They wear as you craft. To make several plates at once, s
 7. Use the ball mold and glass dust in the alloy smelter for tubes. Make two vacuum tubes per circuit. Each takes a glass tube between two steel bolts and three copper wires underneath.
 8. Grind three sugar cane into two paper dust. Put a wooden mallet above three paper dust and a water bucket below for two paper. Make two resistors with sticky resin on either side of paper, copper wires on either side of coal dust and another paper below. Put the resistors either side of a steel plate, the vacuum tubes either side of the printed board and three red alloy cables along the bottom.
 
-Keep the wooden brick form from the coke oven. It comes back after each craft. A pile of dust on its own gives four small piles. Put the form beside it for nine tiny piles. Add it at top left for the pill, bottle, gear and five pipe casting molds, and for the bottle and rotor extruder molds. For the nugget casting mold put it between the blank and the hammer. For the tiny pipe extruder mold put it at top right. These layouts keep the recipes distinct when the crafting table ignores empty borders and accepts mirror images.
+Molds, hazard signs and split dust depend on the exact cell. A dust in the top left cell gives nine tiny piles, in the top middle cell of a crafting table four small ones. In the grid of your own bag use the top right cell for the small ones.
 
 ## Low voltage
 
@@ -66,7 +66,7 @@ Keep the wooden brick form from the coke oven. It comes back after each craft. A
 
 ## Moving small amounts of fluid
 
-Bend one steel plate on circuit 12 for a fluid cell. Craft the cell on its own to switch between regular and universal. Use the universal one to take less than a bucket from a tank. To discard the contents and keep the same kind of cell, put the reusable brick form beside it.
+Bend one steel plate on circuit 12 for a fluid cell. Craft the cell on its own to switch between regular and universal. Use the universal one to take less than a bucket from a tank. To discard the contents and keep the same kind of cell, put it alone into the top right cell of the grid in your bag.
 
 Use the wrench on the bottom edge of the extractor to set its output downwards. Place the assembler below it and turn on automatic fluid output in the extractor. Finish the tin alloy batches before sending glue to the same assembler. Two buses leave 48 mB of glue in its tank. Take it out with the universal cell.
 

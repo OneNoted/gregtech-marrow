@@ -2,9 +2,9 @@ namespace gregtech
 
 test "zombies are armed three times in a hundred, and only in a hard world" {
     let m: Mod = Mod.load()?
-    for (difficulty, least, most) in [(marrow.DIFFICULTY_NORMAL, 0u32, 0u32), (marrow.DIFFICULTY_HARD, 200, 400)] {
+    for (flags, least, most) in [(0u8, 0u32, 0u32), (marrow.SPAWN_FLAG_HARD, 200, 400)] {
         let armed: u32 = 0
-        for _ in 0..10000 { if m.arms_zombie(difficulty) { armed += 1 } }
+        for _ in 0..10000 { if m.arms_zombie(flags) { armed += 1 } }
         assert armed >= least && armed <= most
     }
     for (name, yes) in [("minecraft:zombie", true), ("minecraft:husk", true), ("minecraft:drowned", true), ("minecraft:skeleton", false)] { assert is_zombie(id_of(name)) == yes }

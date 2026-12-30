@@ -198,32 +198,33 @@ priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marro
             picked.push(m)
         }
     }
-    let _ = w.lay_ores(dim, cx, cz, picked, low, high)
+    if picked.is_empty() { return }
+    let patch: Patch = Patch.new(low, high)
+    for (s, ore) in w.ores_for(dim, cx, cz, picked, low, high) { patch.set(s.x, s.y, s.z, ore) }
+    patch.write(dim, cx, cz)
 }
 
-priv fn World.lay_ores(w: World, dim: i32, cx: i32, cz: i32, picked: [Mark], low: i32, high: i32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    if picked.is_empty() { return false }
-    let laid: bool = false
-    let patch: Patch = Patch.new(low, high)
-    let tall: u64 = patch.palettes.len() * 16
+priv fn World.ores_for(w: World, dim: i32, cx: i32, cz: i32, picked: [Mark], low: i32, high: i32) -> Vec<(Spot, u32)> needs { marrow.WorldRead } {
+    let out: Vec<(Spot, u32)> = Vec.with_capacity(picked.len())
+    let from: i32 = low >> 4 << 4
+    let tall: u64 = ((high >> 4 << 4) + 16 - from).to_u64()
     let blocks: Vec<u32> = Vec.filled(tall * 256, 0)
-    if marrow.WorldRead.get_blocks(dim, cx * 16, patch.from * 16, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return false }
+    if marrow.WorldRead.get_blocks(dim, cx * 16, from, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return move out }
     for m in picked {
         let s: Spot = m.spot
         if s.material == FILLER { continue }
-        let cell: u64 = patch.cell(s.x, s.y, s.z)
+        let cell: u64 = ((s.y - from) * 256 + (s.z & 15) * 16 + (s.x & 15)).to_u64()
         for g in w.grounds {
             if g.state != blocks[cell] || g.layers & m.layer == 0 { continue }
             let ore: u32 = g.ores[s.material.to_u64()]
-            if ore == 0 { break }
-            patch.set(s.x, s.y, s.z, ore)
-            blocks[cell] = ore
-            laid = true
+            if ore != 0 {
+                blocks[cell] = ore
+                out.push((s, ore))
+            }
             break
         }
     }
-    patch.write(dim, cx, cz)
-    laid
+    move out
 }
 
 pub fn World.place_vein(w: World, name: str, dim: i32, c: Cell, seed: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -240,7 +241,11 @@ pub fn World.place_vein(w: World, name: str, dim: i32, c: Cell, seed: u64) -> bo
                 high = std.num.max(high, s.y)
                 here.push(Mark { spot: s, layer: 255 })
             }
-            laid = w.lay_ores(dim, cx, cz, here, low, high) || laid
+            if here.is_empty() { continue }
+            for (s, ore) in w.ores_for(dim, cx, cz, here, low, high) {
+                marrow.WorldWrite.set_block(dim, s.x, s.y, s.z, ore)
+                laid = true
+            }
         }
     }
     laid

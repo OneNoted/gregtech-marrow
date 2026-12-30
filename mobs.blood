@@ -6,12 +6,11 @@ priv const ARMED_PERCENT: u64 = 3
 pub fn on_entity_spawn() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldRead.entity_spawn_event() else { return }
     if ev.kind != marrow.SPAWN_KIND_FINALIZE || ev.flags & marrow.SPAWN_FLAG_CHUNK_GEN != 0 || !is_zombie(ev.entity_type_hash) { return }
-    let .Some(world) = marrow.WorldRead.world_info(ev.dim) else { return }
-    with_mod { m => if m.arms_zombie(world.difficulty) { arm(ai.EntityId { bits: ev.player_id.to_u64() }) } }
+    with_mod { m => if m.arms_zombie(ev.flags) { arm(marrow.spawn_event_entity_id(ev)) } }
 }
 
-pub fn Mod.arms_zombie(mut m: Mod, difficulty: u8) -> bool {
-    difficulty == marrow.DIFFICULTY_HARD && m.dice.next_u64() % 100 < ARMED_PERCENT
+pub fn Mod.arms_zombie(mut m: Mod, flags: u8) -> bool {
+    flags & marrow.SPAWN_FLAG_HARD != 0 && m.dice.next_u64() % 100 < ARMED_PERCENT
 }
 
 pub fn is_zombie(kind: u64) -> bool {

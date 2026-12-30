@@ -102,9 +102,10 @@ priv fn crush_ore(mut t: MachineTable, book: Book, m: u64, ore: Ore, ground: Map
 
 priv const SIZES: [str; 5] = ["single", "double", "quadruple", "octal", "hex"]
 
+priv const INSULATION: [u32; 5] = [1, 1, 2, 3, 5]
+
 priv fn wires(mut t: MachineTable, book: Book, m: u64, wire: Wire) fails { BadMaterial } {
     let name: view str = book.materials.all[m].name
-    let insulation: [u32; 5] = [1, 1, 2, 3, 5]
     for i in 0..SIZES.len() {
         let width: view str = SIZES[i]
         let input: str = "${width}_wire"
@@ -114,7 +115,7 @@ priv fn wires(mut t: MachineTable, book: Book, m: u64, wire: Wire) fails { BadMa
         }
         if i > 0 { emit_machine(mut t, book, m, "packer/pack_${name}_wires_${i}_single", 10, 12, "$input @1", "single_wire*${1u64 << i}", "")? }
         if wire.superconductor { continue }
-        let count: u32 = insulation[i]
+        let count: u32 = INSULATION[i]
         emit_machine(mut t, book, m, "packer/strip_${name}_cable_gt_$width", 100, 7, "${width}_cable", "$input gtceu:rubber_plate*$count", "")?
         if wire.volts <= 32 { emit_machine(mut t, book, m, "packer/cover_${name}_wire_gt_$width", 100, 7, "$input #c:plates/rubber*$count", "${width}_cable", "")? }
         if wire.volts >= 32768 { input.push(" #c:foils/polyphenylene_sulfide*$count") }
@@ -135,6 +136,7 @@ priv fn machine_rules(book: Book, mut t: MachineTable) fails { BadMaterial } {
         }
     }
     recycle(mut t, book)?
+    variants(mut t, book)?
     let elements: Map<str, u32> = Map.new()
     for word in words(PROTONS) {
         let pair: Vec<str> = word.split(":")

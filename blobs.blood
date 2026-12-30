@@ -96,7 +96,18 @@ pub fn place_blob(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, marrow
     let _ = Blob.around(ev.origin_x, ev.origin_y, ev.origin_z, ev.seed).fill(ev.dim, stone, fills, ev.min_y, ev.max_y)
 }
 
+priv const OLD_ORES: str = "coal coal_buried copper_large copper_small diamond_buried diamond_large diamond_medium diamond_small emerald gold gold_buried iron iron_small lapis lapis_buried nether_gold quartz redstone"
+priv const OLD_ICE_ORES: str = "coal coal_buried copper_small diamond_buried diamond_large diamond_medium diamond_small gold_buried iron iron_small lapis lapis_buried redstone"
+
+priv fn clear_old_ores(mut clot: pack.ClotBuilder) {
+    let nothing: str = "{\"type\":\"minecraft:no_op\"}"
+    for name in words(OLD_ORES) { clot.add_asset("data/minecraft/worldgen/feature/ore_$name.json", nothing) }
+    for name in words(OLD_ICE_ORES) { clot.add_asset("data/minecraft/worldgen/feature/ice_cave_ore_$name.json", nothing) }
+    for name in ["copper", "iron"] { clot.add_asset("data/minecraft/worldgen/density_function/overworld/ore_vein/${name}_density.json", "-1.0") }
+}
+
 pub fn write_blobs(mut clot: pack.ClotBuilder) {
+    clear_old_ores(mut clot)
     for stone in BLOB_STONES {
         clot.add_asset("data/gtceu/worldgen/feature/${stone}_blob.json", "{\"type\":\"marrow:feature\",\"id\":\"$BLOB_FEATURE\",\"params\":\"$NS:$stone\"}")
         clot.add_asset("data/gtceu/worldgen/placed_feature/${stone}_blob.json", "{\"feature\":\"$NS:${stone}_blob\",\"placement\":[{\"type\":\"minecraft:rarity_filter\",\"chance\":10},{\"type\":\"minecraft:in_square\"},{\"type\":\"minecraft:biome\"},{\"type\":\"minecraft:height_range\",\"height\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":{\"absolute\":-8},\"max_inclusive\":{\"below_top\":0}}},{\"type\":\"minecraft:surface_relative_threshold_filter\",\"heightmap\":\"OCEAN_FLOOR_WG\",\"max_inclusive\":-1}]}")

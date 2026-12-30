@@ -27,3 +27,59 @@ test "a condition reads as it is written" {
     assert !need.met(ingot)
     assert !need.met(ingot | flag("plate") | flag("flammable"))
 }
+
+priv fn check_layouts(prefix: str, suffix: str, center: str, tools: [str], expected: u32) {
+    let seen: Map<str, str> = Map.new()
+    let count: u32 = 0
+    for row in rows(SINGLE_RECIPES) {
+        if !row[0].starts_with(prefix) || !row[0].ends_with(suffix) || row[0] == "shaped/shape_empty" { continue }
+        let cells: str = row[3].replace("/", "")
+        let origin: u64 = cells.find(center) ?? 9
+        assert origin < 9
+        for direction in [1i32, -1i32] {
+            let key: str = row[4].clone()
+            for letter in tools {
+                let at: u64 = cells.find(letter) ?? continue
+                let dx: i32 = (at.to_i32() % 3 - origin.to_i32() % 3) * direction
+                let dy: i32 = at.to_i32() / 3 - origin.to_i32() / 3
+                key = "$key $letter $dx $dy"
+            }
+            if seen.lookup(key) is .Some(other) { assert other == row[0] }
+            seen.insert(key, row[0].clone())
+        }
+        count += 1
+    }
+    assert count == expected
+}
+
+test "every casting and extruder mold has a distinct grid after trimming and mirroring" {
+    check_layouts("shaped/shape_", "", "S", ["h", "x", "F"], 36)
+}
+
+test "hazard signs stay distinct when a vanilla crafting table mirrors the grid" {
+    check_layouts("shaped/warning_sign_", "_hazard", "M", ["Y", "B", "F"], 23)
+}
+
+test "tiny and small piles can both be crafted when empty grid borders are ignored" {
+    let book: Book = Book.load()?
+    let all: Vec<Recipe> = book.recipes()?
+    for size in ["", "3x3_"] {
+        let small: str = recipe(all, "shaped/small_dust_disassembling_${size}coal")
+        let tiny: str = recipe(all, "shaped/tiny_dust_disassembling_${size}coal")
+        assert small.contains("gtceu:small_coal_dust") && small.contains("\"count\":4")
+        assert tiny.contains("gtceu:tiny_coal_dust") && tiny.contains("\"count\":9")
+        assert tiny.contains("gtceu:brick_wooden_form") && !small.contains("gtceu:brick_wooden_form")
+    }
+}
+
+test "emptying a fluid cell leaves its type alone and keeps conversion available" {
+    let book: Book = Book.load()?
+    let all: Vec<Recipe> = book.recipes()?
+    for (name, cell, change) in [("regular", "fluid_cell", ""), ("universal", "universal_fluid_cell", "_revert")] {
+        let empty: str = recipe(all, "shaped/cell_nbt_$name")
+        assert empty.contains("gtceu:$cell") && empty.contains("gtceu:brick_wooden_form")
+        let convert: str = recipe(all, "shaped/universal_fluid_cell$change")
+        assert convert.contains("gtceu:fluid_cell") && convert.contains("gtceu:universal_fluid_cell")
+        assert !convert.contains("gtceu:brick_wooden_form")
+    }
+}

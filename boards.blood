@@ -31,7 +31,7 @@ pub struct Tap {
 pub fn Plant.energy_of(p: Plant, i: u32) -> (i64, i64) {
     let m: view Machine = p.machines[i.to_u64()]
     let (energy, capacity): (i64, i64) = (m.energy, p.rig(i).power.capacity)
-    if p.rig(i).role == .Substation { return (m.current.grid.bank.stored.word(), m.current.grid.bank.capacity.word()) }
+    if p.rig(i).role == .Substation { return (m.current.grid.bank.stored.low, m.current.grid.bank.capacity.low) }
     if p.rig(i).role == .ActiveTransformer && m.multi.formed {
         for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
         for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
@@ -44,6 +44,13 @@ pub fn Plant.energy_of(p: Plant, i: u32) -> (i64, i64) {
         }
     }
     (energy, capacity)
+}
+
+priv fn Plant.energy_told(p: Plant, i: u32) -> (i64, i64) needs { marrow.WorldRead } {
+    if p.rig(i).power.kind is .Buffer | .Charger { return battery_totals(p.machines[i.to_u64()].items, p.rigs.cells) }
+    let one: u32 = p.proxy(i) ?? i
+    let bank: view Bank = p.machines[one.to_u64()].current.grid.bank
+    if p.rig(one).role == .Substation { (bank.stored.word(), bank.capacity.word()) } else { p.energy_of(one) }
 }
 
 priv fn Plant.count_here(p: Plant, s: Place, fits: Stack -> bool) -> i64 needs { marrow.WorldRead } {
@@ -71,9 +78,7 @@ pub fn Plant.look_up_word(mut p: Plant, name: str, a: Vec<str>, mut r: Reader) -
     match name {
         "energy" | "energyCapacity" => {
             expect(n, 0, false)?
-            let (stored, room): (i64, i64) = if here is .Some(i) {
-                if p.rig(i).power.kind is .Buffer | .Charger { battery_totals(p.machines[i.to_u64()].items, p.rigs.cells) } else { p.energy_of(p.proxy(i) ?? i) }
-            } else { (0, 0) }
+            let (stored, room): (i64, i64) = if here is .Some(i) { p.energy_told(i) } else { (0, 0) }
             return number_phrase(if name == "energy" { stored } else { room })
         },
         "itemCount" => {

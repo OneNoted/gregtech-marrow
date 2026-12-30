@@ -49,6 +49,7 @@ An age is done when it can be played from its first item to its last one in surv
 
 ## Different on purpose
 
+- Vanilla crafting trims empty borders and mirrors shaped recipes. Twelve mold recipes use the reusable brick form to keep all 36 casting and extruder molds distinct. To split one dust into nine tiny piles, put the form beside it. One dust alone gives four small piles. A regular or universal fluid cell alone switches type. The form beside it empties the cell instead. Eight hazard signs use the form to distinguish mirrored layouts. Put it at top left for acid, magic, antimatter, high temperature, void, turret and high pressure, and top right for frost. See [the guide](docs/playing.md#rubber-and-circuits).
 - The original's veins are laid out with other random numbers, so the same seed gives other veins of the same kinds.
 - The simulation works differently inside. The results must be the same.
 - A potion in a tank is a fluid of its own for each kind, named after the potion. The original has one potion fluid with the kind in its data.

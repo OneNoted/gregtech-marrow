@@ -1,0 +1,463 @@
+namespace gregtech
+
+priv const HULL_STEPS: str = """
+lv|mv|aluminium|copper|rubber
+mv|hv|stainless_steel|gold|rubber
+hv|ev|titanium|aluminium|rubber
+ev|iv|tungsten_steel|platinum|silicone
+iv|luv|rhodium_plated_palladium|niobium_titanium|silicone
+luv|zpm|naquadah_alloy|vanadium_gallium|silicone
+zpm|uv|darmstadtium|yttrium_barium_cuprate|silicone
+"""
+
+priv const JOURNEY_STEPS: str = """
+lv_wiremill|wiremill/mill_copper_wire
+lv_bender|bender/bend_steel_to_plate
+lv_wiremill|wiremill/mill_steel_wire_fine
+lv_wiremill|wiremill/mill_cupronickel_wire_2
+lv_bender|bender/bend_bronze_ingot_to_foil
+lv_assembler|assembler/electric_motor_lv_iron
+lv_assembler|assembler/electric_piston_lv
+lv_assembler|assembler/robot_arm_lv
+lv_assembler|assembler/conveyor_module_lv_rubber
+lv_assembler|assembler/voltage_coil_lv
+lv_assembler|assembler/maintenance_hatch
+lv_centrifuge|centrifuge/sticky_resin_separation
+lv_assembler|assembler/wooden_crate
+lv_assembler|assembler/item_import_bus_lv_glue
+lv_assembler|assembler/item_export_bus_lv_glue
+lv_mixer|mixer/invar
+lv_assembler|assembler/casing_invar_heatproof
+lv_mixer|mixer/tin_alloy
+lv_extractor|extractor/extract_tin_alloy_dust
+lv_extractor|extractor/extract_tin_alloy_ingot
+lv_assembler|assembler/vacuum_tube_plain
+lv_assembler|assembler/resistor_coal
+lv_assembler|assembler/energy_hatch_lv
+lv_macerator|macerator/macerate_sapphire_gem
+lv_electrolyzer|electrolyzer/decomposition_electrolyzing_sapphire
+lv_mixer|mixer/cupronickel
+lv_assembler|assembler/phenolic_board
+lv_wiremill|wiremill/mill_silver_wire
+lv_electrolyzer|electrolyzer/sphalerite_electrolysis
+lv_centrifuge|centrifuge/decomposition_centrifuging__realgar
+lv_mixer|mixer/gallium_arsenide
+lv_wiremill|wiremill/mill_copper_wire_fine
+lv_extractor|extractor/extract_glass_dust
+lv_assembler|assembler/diode_glass
+lv_assembler|assembler/coil_cupronickel
+lv_chemical_reactor|chemical_reactor/polyethylene_from_air
+mv_mixer|mixer/stainless_steel_from_elements
+mv_circuit_assembler|circuit_assembler/integrated_circuit_lv
+mv_circuit_assembler|circuit_assembler/integrated_circuit_mv
+mv_circuit_assembler|circuit_assembler/integrated_circuit_hv
+mv_mixer|mixer/kanthal
+mv_assembler|assembler/coil_kanthal
+hv_circuit_assembler|circuit_assembler/processor_mv
+hv_circuit_assembler|circuit_assembler/processor_assembly_hv
+hv_circuit_assembler|circuit_assembler/workstation_ev
+hv_mixer|mixer/nichrome
+hv_assembler|assembler/coil_nichrome
+hv_chemical_reactor|chemical_reactor/ptfe_from_air
+ev_mixer|mixer/tungstensteel
+ev_circuit_assembler|circuit_assembler/mainframe_iv
+ev_mixer|mixer/rtm_alloy
+ev_assembler|assembler/coil_rtm_alloy
+iv_mixer|mixer/hssg
+iv_mixer|mixer/hsse
+iv_mixer|mixer/hsss
+iv_mixer|mixer/ruridit
+iv_assembler|assembler/energy_hatch_iv
+iv_assembler|assembler/coil_hssg
+iv_mixer|mixer/niobium_titanium
+iv_mixer|mixer/rhodium_plated_palladium
+iv_circuit_assembler|circuit_assembler/nano_processor_hv
+iv_circuit_assembler|circuit_assembler/nano_processor_assembly_ev
+iv_circuit_assembler|circuit_assembler/nano_computer_iv
+iv_circuit_assembler|circuit_assembler/nano_mainframe_luv
+iv_chemical_reactor|chemical_reactor/polybenzimidazole
+luv_mixer|mixer/vanadium_gallium
+luv_mixer|mixer/indium_tin_barium_titanium_cuprate
+luv_mixer|mixer/osmiridium
+luv_mixer|mixer/naquadah_alloy
+luv_assembler|assembler/coil_naquadah
+luv_circuit_assembler|circuit_assembler/quantum_processor_ev
+luv_circuit_assembler|circuit_assembler/quantum_assembly_iv
+luv_circuit_assembler|circuit_assembler/quantum_computer_luv
+luv_circuit_assembler|circuit_assembler/quantum_mainframe_zpm
+luv_assembler|assembler/superconducting_coil_luv
+luv_circuit_assembler|circuit_assembler/crystal_processor_iv
+luv_circuit_assembler|circuit_assembler/crystal_assembly_luv
+luv_circuit_assembler|circuit_assembler/crystal_computer_zpm
+luv_assembler|assembler/fusion_casing
+zpm_assembler|assembler/coil_trinium
+zpm_mixer|mixer/uranium_rhodium_dinaquadide
+zpm_wiremill|wiremill/mill_uranium_rhodium_dinaquadide_wire
+zpm_mixer|mixer/yttrium_barium_cuprate
+zpm_fluid_solidifier|fluid_solidifier/solidify_europium_to_ingot
+zpm_assembler|assembler/fusion_coil
+zpm_assembler|assembler/fusion_casing_mk2
+zpm_fluid_solidifier|fluid_solidifier/solidify_darmstadtium_to_ingot
+"""
+
+priv fn journey_book(mut samples: Map<(u8, u64), u64>) -> Plant fails { BadMaterial, BadRecipeFile } {
+    let source: Book = Book.load()?
+    let known: RecipeTags = tags()
+    let members: Map<str, Vec<str>> = test_members(source)?
+    members.for_each { tag, ids =>
+        for id in ids { known.items.add(id_of(tag), id_of(id)) }
+        samples.insert((ITEM_TAG, id_of(tag)), id_of(ids[0]))
+    }
+    source.materials.fluids_by_tag().for_each { tag, id =>
+        known.fluids.add(tag, id)
+        samples.insert((FLUID_TAG, tag), id)
+    }
+    for (tier, circuit) in [("luv", "nano_processor_mainframe"), ("zpm", "quantum_processor_mainframe"), ("uv", "crystal_processor_mainframe")] {
+        samples.insert((ITEM_TAG, id_of("gtceu:circuits/$tier")), pattern_id(circuit))
+    }
+    Plant.new(Rigs.load(source.materials), RecipeBook.index(source.machine_table()?, move known))
+}
+
+priv fn journey_recipe(p: Plant, path: str) -> u64 {
+    let id: u64 = pattern_id(path)
+    let .Some(k) = p.book.table.recipes.find_index({ r => r.id == id }) else { assert false; return 0 }
+    k
+}
+
+priv fn attach_site(mut p: Plant, plan: Plan, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    assert p.rigs.patterns[p.rig(0).pattern ?? 999].check(plan, blocks) == .Formed
+    let states: Vec<u32> = Vec.filled(blocks.len(), 0)
+    assert p.attach(0, plan, blocks, states)
+    p.machines[0].multi.formed = true
+}
+
+priv fn run_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64), u64>) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let k: u64 = journey_recipe(p, path)
+    let r: MachineRecipe = p.book.table.recipes[k]
+    p.forget()
+    let _ = plant_at(mut p, machine, BASE.step(DOWN, 2))
+    if r.conditions < r.end && p.book.table.stuff[r.conditions].kind == CLEANROOM {
+        assert !p.permitted(0, r)
+        build_room(mut p, false, 2, 4)
+        p.machines[1].multi.purity = 100
+        assert p.permitted(0, r)
+    }
+    stock_site(mut p, r, samples)
+    p.machines[0].energy = p.rig(0).power.capacity
+    assert p.run_batch(0)
+    assert p.machines[0].work.recipe == .Some(k)
+    assert p.machines[0].work.eu <= p.rig(0).power.voltage
+    verify_site(mut p, k)
+}
+
+test "journey: the bronze alloy smelter makes all three alloys before the first mixer" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for path in ["copper_ingot_and_nickel_ingot_into_cupronickel", "iron_ingot_and_nickel_ingot_into_invar", "iron_ingot_and_tin_ingot_into_tin_alloy"] {
+            let k: u64 = journey_recipe(p, "alloy_smelter/$path")
+            let r: MachineRecipe = p.book.table.recipes[k]
+            p.forget()
+            let _ = plant_at(mut p, "lp_steam_alloy_smelter", BASE.step(DOWN, 2))
+            stock_site(mut p, r, samples)
+            p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+            assert p.work(0)
+            assert p.machines[0].work.recipe == .Some(k)
+            for _ in 0..r.ticks * 2 { assert p.work(0) }
+            assert produced(p, p.book.table.stuff[r.outputs])
+        }
+    }
+}
+
+test "journey: from low voltage to ultimate each hull and its parts finish on earlier machines" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for row in rows(JOURNEY_STEPS) { run_step(mut p, row[0], row[1], samples) }
+        for row in rows(HULL_STEPS) {
+            let at: str = row[0]
+            let next: str = row[1]
+            run_step(mut p, "${at}_bender", "bender/bend_${row[2]}_to_plate", samples)
+            run_step(mut p, "${at}_wiremill", "wiremill/mill_${row[3]}_wire", samples)
+            run_step(mut p, "${at}_assembler", "assembler/cover_${row[3]}_wire_gt_single_${row[4]}", samples)
+            run_step(mut p, "${at}_assembler", "assembler/casing_$next", samples)
+            run_step(mut p, "${at}_assembler", "assembler/hull_$next", samples)
+        }
+    }
+}
+
+priv const FURNACE_STEPS: str = """
+lv|cupronickel|aluminium_from_sapphire_gem
+lv|cupronickel|blast_aluminium
+mv|cupronickel|blast_stainless_steel
+hv|kanthal|titanium_from_tetrachloride
+ev|nichrome|blast_tungsten_steel
+iv|rtm_alloy|blast_rhodium_plated_palladium
+luv|naquadah|blast_naquadah_alloy
+mv|cupronickel|blast_kanthal
+mv||cool_hot_kanthal_ingot
+hv|kanthal|blast_nichrome
+hv||cool_hot_nichrome_ingot
+ev|nichrome|blast_rtm_alloy
+ev||cool_hot_rtm_alloy_ingot
+iv|rtm_alloy|blast_hssg
+iv||cool_hot_hssg_ingot
+iv|rtm_alloy|blast_niobium_titanium
+iv||cool_hot_niobium_titanium_ingot
+iv|hssg|blast_hsse
+iv||cool_hot_hsse_ingot
+iv|hssg|blast_hsss
+iv||cool_hot_hsss_ingot
+iv|hssg|blast_ruridit
+iv||cool_hot_ruridit_ingot
+iv|hssg|blast_naquadah
+iv||cool_hot_naquadah_ingot
+luv|rtm_alloy|blast_vanadium_gallium
+luv||cool_hot_vanadium_gallium_ingot
+luv|rtm_alloy|blast_osmiridium
+luv||cool_hot_osmiridium_ingot
+luv|naquadah|blast_trinium
+luv||cool_hot_trinium_ingot
+luv|naquadah|blast_indium_tin_barium_titanium_cuprate
+luv||cool_hot_indium_tin_barium_titanium_cuprate_ingot
+zpm|trinium|blast_uranium_rhodium_dinaquadide
+zpm||cool_hot_uranium_rhodium_dinaquadide_ingot
+zpm|rtm_alloy|blast_yttrium_barium_cuprate
+zpm||cool_hot_yttrium_barium_cuprate_ingot
+hv||cool_hot_titanium_ingot
+ev||cool_hot_tungsten_steel_ingot
+iv||cool_hot_rhodium_plated_palladium_ingot
+luv||cool_hot_naquadah_alloy_ingot
+"""
+
+test "journey: hull metals finish with the coils and energy hatches available before the upgrade" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for row in rows(FURNACE_STEPS) {
+            p.forget()
+            let furnace: bool = !row[1].is_empty()
+            let name: str = if furnace { "electric_blast_furnace" } else { "vacuum_freezer" }
+            let i: u32 = plant_at(mut p, name, BASE)
+            let shape: view Pattern = p.rigs.patterns[p.rig(i).pattern ?? 999]
+            let plan: Plan = shape.plan(BASE, 2, 0, false, 0)
+            let blocks: Vec<u64> = example(shape, plan)
+            let input: str = "${row[0]}_energy_input_hatch"
+            for (ability, part) in [("@input_energy", input.clone()), ("@maintenance", "maintenance_hatch"), ("@muffler", "lv_muffler_hatch"), ("@import_items", "lv_input_bus"), ("@export_items", "lv_output_bus"), ("@import_fluids", "lv_input_hatch"), ("@export_fluids", "lv_output_hatch")] {
+                fit_port(shape, plan, mut blocks, ability, part)
+            }
+            let dual: bool = furnace && (row[0] == "lv" || row[0] == "mv" || row[2] == "blast_nichrome")
+            let added: bool = false
+            for j in 0..blocks.len() {
+                if blocks[j] == pattern_id("cupronickel_coil_block") { blocks[j] = pattern_id("${row[1]}_coil_block") }
+                if dual && !added && blocks[j] == pattern_id("heatproof_machine_casing") {
+                    blocks[j] = pattern_id(input)
+                    added = true
+                }
+            }
+            attach_site(mut p, plan, blocks)
+            let h: u64 = part_of(p, i, .Maintenance)
+            p.machines[h].multi.fixed = 63
+            let k: u64 = journey_recipe(p, "$name/${row[2]}")
+            let r: MachineRecipe = p.book.table.recipes[k]
+            stock_site(mut p, r, samples)
+            for j in 0..p.machines[0].current.grid.hatches.len() {
+                let port: u32 = p.machines[0].current.grid.hatches[j]
+                assert p.rig(port).name == input
+                p.machines[port.to_u64()].energy = p.rig(port).power.voltage * 2
+            }
+            assert p.run_batch(i) && p.machines[0].work.recipe == .Some(k)
+            assert p.run_batch(i) && p.machines[0].work.progress == 1
+            verify_site(mut p, k)
+        }
+    }
+}
+
+priv const LINE_STEPS: str = """
+iv|electric_motor_luv|iv_electric_motor|data_stick
+iv|electric_pump_luv|iv_electric_pump|data_stick
+iv|emitter_luv|iv_emitter|data_stick
+iv|field_generator_luv|iv_field_generator|data_stick
+iv|energy_hatch_luv|iv_energy_input_hatch|data_stick
+luv|energy_hatch_zpm|luv_energy_input_hatch|data_orb
+luv|fusion_reactor_mk1|indium_tin_barium_titanium_cuprate_single_wire|data_stick
+luv|crystal_mainframe_uv|crystal_processor_computer|data_orb
+zpm|fusion_reactor_mk2|luv_fusion_reactor|data_orb
+"""
+
+test "journey: the assembly line needs research for the hatches, fusion parts and UV circuit" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for row in rows(LINE_STEPS) {
+            let research: str = "1x_gtceu_${row[2]}"
+            let data: Stack = Stack { item: pattern_id(row[3]), count: 1 }
+            if row[3] == "data_orb" {
+                p.forget()
+                let _ = plant_at(mut p, "object_holder", BASE.step(2, 3))
+                p.machines[0].facing = 3
+                let station: u32 = build(mut p, "research_station", [(6, "${row[0]}_energy_input_hatch")])
+                let source: u32 = optical_link(mut p, part_of(p, station, .ComputeIn).to_u32(), 3, "creative_computation_provider")
+                p.machines[source.to_u64()].multi.limit = 16
+                p.machines[source.to_u64()].multi.boost = true
+                p.machines[0].items[0] = Stack { item: pattern_id(row[2]), count: 1 }
+                p.machines[0].items[1] = data
+                let h: u32 = p.machines[1].current.grid.hatches[0]
+                for _ in 0..4000 {
+                    p.machines[h.to_u64()].energy = p.rig(h).power.voltage
+                    p.clock += 1
+                    let _ = p.run_multi(station)
+                }
+                data = p.machines[0].items[1]
+            } else {
+                run_step(mut p, "iv_scanner", "scanner/1_x_gtceu_${row[2]}", samples)
+                data = p.machines[0].items[p.rig(0).items_in]
+            }
+            assert noted(data.meta, STUDIED) == .Some(id_of(research).to_i64())
+            p.forget()
+            let _ = plant_at(mut p, "assembly_line", BASE)
+            let shape: view Pattern = p.rigs.patterns[p.rig(0).pattern ?? 999]
+            let plan: Plan = shape.plan(BASE, 2, 0, false, 4)
+            let blocks: Vec<u64> = example(shape, plan)
+            for (j, port) in [(0u64, "iv_input_hatch"), (2, "iv_input_hatch"), (9, "${row[0]}_energy_input_hatch"), (16, "basic_data_access_hatch")] {
+                blocks[plan.checks[j].index.to_u64()] = pattern_id(port)
+            }
+            let upgrade: bool = row[1].starts_with("energy_hatch_")
+            if upgrade { blocks[plan.checks[19].index.to_u64()] = pattern_id("${row[0]}_energy_input_hatch") }
+            attach_site(mut p, plan, blocks)
+            let k: u64 = journey_recipe(p, "assembly_line/${row[1]}")
+            let r: MachineRecipe = p.book.table.recipes[k]
+            let item: u64 = r.start
+            let fluid: u64 = item
+            while fluid < r.outputs && !p.book.table.stuff[fluid].is_fluid() { fluid += 1 }
+            let end: u64 = fluid
+            for j in 0..p.machines[0].multi.parts.len() {
+                let h: u32 = p.machines[0].multi.parts[j]
+                if p.rig(h).role != .Input { continue }
+                let liquid: bool = p.rig(h).items_in == 0
+                if liquid && fluid == r.outputs || !liquid && item == end { continue }
+                let s: Stuff = p.book.table.stuff[if liquid { fluid } else { item }]
+                let id: u64 = samples.lookup((s.kind, s.what)) ?? s.what
+                if liquid {
+                    p.machines[h.to_u64()].tanks[0].fluid = id
+                    p.machines[h.to_u64()].tanks[0].amount = s.amount
+                    fluid += 1
+                } else {
+                    p.machines[h.to_u64()].items[0] = Stack { item: id, count: s.amount }
+                    item += 1
+                }
+            }
+            for j in 0..p.machines[0].current.grid.hatches.len() {
+                let h: u32 = p.machines[0].current.grid.hatches[j]
+                p.machines[h.to_u64()].energy = p.rig(h).power.voltage * p.rig(h).power.amps
+            }
+            assert p.ordered(0, r, 1)
+            assert !p.permitted(0, r)
+            let _ = p.run_batch(0)
+            assert p.ordered(0, r, 1)
+            let access: u64 = part_of(p, 0, .Data)
+            p.machines[access].items[0] = data
+            p.wake(0)
+            assert p.run_batch(0) && p.machines[0].work.recipe == .Some(k)
+            assert p.run_batch(0) && p.machines[0].work.progress == 1
+            verify_site(mut p, k)
+        }
+    }
+}
+
+test "journey: the first two fusion reactors start within their own energy budgets" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for x in [-1i32, 0, 1] { for z in [-1i32, 0, 1] { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) } }
+    provide { marrow.SimHost(sim) } {
+        for (tier, path) in [("luv", "deuterium_and_tritium_to_helium_plasma"), ("luv", "neodymium_and_hydrogen_to_europium_plasma"), ("zpm", "arsenic_and_ruthenium_to_darmstadtium_plasma")] {
+            p.forget()
+            let _ = plant_at(mut p, "${tier}_fusion_reactor", BASE)
+            let shape: view Pattern = p.rigs.patterns[p.rig(0).pattern ?? 999]
+            let plan: Plan = shape.plan(BASE, 2, 0, false, 0)
+            let blocks: Vec<u64> = example(shape, plan)
+            for c in plan.checks {
+                if c.letter == 6 { blocks[c.index.to_u64()] = pattern_id("${tier}_energy_input_hatch") }
+                if c.letter == 3 { blocks[c.index.to_u64()] = pattern_id("ev_input_hatch_4x") }
+            }
+            fit_port(shape, plan, mut blocks, "@export_fluids", "ev_output_hatch")
+            attach_site(mut p, plan, blocks)
+            let k: u64 = journey_recipe(p, "fusion_reactor/$path")
+            let r: MachineRecipe = p.book.table.recipes[k]
+            stock_site(mut p, r, samples)
+            p.machines[0].energy = fusion_capacity(p.machines[0].current.grid)
+            assert p.run_batch(0) && p.machines[0].work.recipe == .Some(k)
+            assert p.run_batch(0) && p.machines[0].work.progress == 1
+            assert p.machines[0].boiler.heat == r.eu_to_start
+        }
+    }
+}
+
+test "journey: a lathe and a bender share a conveyor and run on turbine power" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let lathe: u64 = p.place("lv_lathe", 0)
+    let bender: u64 = p.place("lv_bender", 1)
+    for (x, facing) in [(-1i32, 5u8), (2, 4)] {
+        let generator: u64 = p.place("lv_steam_turbine", x)
+        p.machines[generator].facing = facing
+        assert p.offer_fluid(p.machines[generator].spot, 1, id_of(STEAM_FLUID), 6400) == 6400
+    }
+    fit(mut p, lathe, 5, "lv_conveyor_module")
+    p.machines[lathe].items[0] = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+    p.machines[bender].current.circuit = .Some(1)
+    p.pass(400)
+    assert p.machines[bender].items[p.rig(bender.to_u32()).items_in] == Stack { item: pattern_id("small_iron_spring"), count: 2 }
+}
+
+test "journey: four charged LV turbines turn a sapphire into aluminium through two tin cables" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = build(mut p, "electric_blast_furnace", [(0, "lv_energy_input_hatch"), (2, "lv_energy_input_hatch"), (9, "lv_input_bus"), (10, "lv_output_bus")])
+        let repair: u64 = part_of(p, i, .Maintenance)
+        p.machines[repair].multi.fixed = 63
+        let muffler: u64 = part_of(p, i, .Muffler)
+        p.machines[muffler].facing = 1
+        let turbines: Vec<u32> = []
+        for j in 0..2 {
+            let hatch: u64 = p.machines[0].current.grid.hatches[j].to_u64()
+            p.machines[hatch].facing = 3
+            let pos: Cell = p.machines[hatch].spot.cell.step(3, 1)
+            let cable: u32 = plant_at(mut p, "tin_double_cable", pos)
+            p.machines[cable.to_u64()].open = 14
+            for side in [1u64, 3] {
+                let t: u32 = plant_at(mut p, "lv_steam_turbine", pos.step(side, 1))
+                p.machines[t.to_u64()].facing = opposite(side).to_u8()
+                assert p.offer_fluid(p.machines[t.to_u64()].spot, 4, id_of(STEAM_FLUID), 16000) == 16000
+                turbines.push(t)
+            }
+        }
+        for _ in 0..100 { p.tick() }
+        for t in turbines {
+            let _ = p.offer_fluid(p.machines[t.to_u64()].spot, 4, id_of(STEAM_FLUID), 16000)
+        }
+        let input: u64 = part_of(p, i, .Input)
+        p.machines[input].items[0] = Stack { item: pattern_id("sapphire_gem"), count: 1 }
+        p.wake(input.to_u32())
+        for _ in 0..330 { p.tick() }
+        assert p.machines[part_of(p, i, .Output)].items[0] == Stack { item: pattern_id("aluminium_nugget"), count: 3 }
+    }
+}

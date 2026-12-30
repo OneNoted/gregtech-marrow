@@ -12,8 +12,8 @@ smelting/smelt_dust_%_to_ingot|smelting|dust !gem !ingot smelts|X|X=#dust|ingot>
 shaped/small_dust_disassembling_%|shaped|dust|.X/..|X=#dust|small_dust*4
 shaped/small_dust_disassembling_3x3_%|shaped|dust|.X./.../...|X=#dust|small_dust*4
 shaped/small_dust_assembling_%|shaped|dust|XX/XX|X=#small_dust|dust
-shaped/tiny_dust_disassembling_%|shaped|dust|X./..|X=#dust|tiny_dust*9
-shaped/tiny_dust_disassembling_3x3_%|shaped|dust|X../.../...|X=#dust|tiny_dust*9
+shaped/tiny_dust_disassembling_%|shaped|dust|XF/..|X=#dust F=gtceu:brick_wooden_form|tiny_dust*9
+shaped/tiny_dust_disassembling_3x3_%|shaped|dust|X.F/.../...|X=#dust F=gtceu:brick_wooden_form|tiny_dust*9
 shaped/tiny_dust_assembling_%|shaped|dust|XXX/XXX/XXX|X=#tiny_dust|dust
 shaped/gem_to_dust_%_gem|shaped|gem mortar_grindable|X/m|X=#gem|dust
 shaped/gem_to_dust_%_flawless_gem|shaped|gem mortar_grindable|X/m|X=#flawless_gem|dust*2

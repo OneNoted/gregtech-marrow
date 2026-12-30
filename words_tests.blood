@@ -122,6 +122,8 @@ test "a substation monitor includes the trillions in stored EU and capacity" {
         p.machines[0].current.grid.bank.stored = Charge { high: 1, low: 7 }
         let r: Reader = Reader { place: p.machines[0].spot }
         assert answer(mut p, mut r, "{energy}/{energyCapacity}") == "1000000000007/9223372036854775807"
+        let v: View = p.view(0, Stack {})
+        assert charge_text(v.numbers[0], v.energy) == "1000000000007" && charge_text(v.numbers[1], v.capacity) == "9223372036854775807"
     }
 }
 

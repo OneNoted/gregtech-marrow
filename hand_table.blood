@@ -296,14 +296,14 @@ shaped/blacklight|shaped||SPS/GRG/CPK|S=#c:screws/tungsten_carbide P=#c:plates/t
 shaped/filter_casing|shaped||BBB/III/MFR|B=minecraft:iron_bars I=gtceu:item_filter M=gtceu:mv_electric_motor F=#c:frames/steel R=#c:rotors/steel|gtceu:filter_casing
 shaped/filter_casing_sterile|shaped||BEB/ISI/MFR|B=gtceu:polybenzimidazole_large_fluid_pipe E=gtceu:zpm_emitter I=gtceu:item_filter S=gtceu:blacklight M=gtceu:zpm_electric_motor F=#c:frames/tritanium R=#c:rotors/naquadah_alloy|gtceu:sterilizing_filter_casing
 shaped/shape_empty|shaped||hf/PP/PP|P=#c:plates/steel|gtceu:empty_mold
-shaped/shape_extruder_bottle|shaped||..x/.S./...|S=gtceu:ring_extruder_mold|gtceu:bottle_extruder_mold
+shaped/shape_extruder_bottle|shaped||F.x/.S./...|S=gtceu:ring_extruder_mold F=gtceu:brick_wooden_form|gtceu:bottle_extruder_mold
 shaped/shape_extruder_gear|shaped||x../.S./...|S=gtceu:ring_extruder_mold|gtceu:gear_extruder_mold
 shaped/shape_extruder_block|shaped||x../.S./...|S=gtceu:ingot_extruder_mold|gtceu:block_extruder_mold
 shaped/shape_extruder_pipe_huge|shaped||.../.S./..x|S=gtceu:bolt_extruder_mold|gtceu:huge_pipe_extruder_mold
 shaped/shape_extruder_pipe_large|shaped||.../.Sx/...|S=gtceu:bolt_extruder_mold|gtceu:large_pipe_extruder_mold
 shaped/shape_extruder_pipe_normal|shaped||..x/.S./...|S=gtceu:bolt_extruder_mold|gtceu:normal_pipe_extruder_mold
 shaped/shape_extruder_pipe_small|shaped||.x./.S./...|S=gtceu:bolt_extruder_mold|gtceu:small_pipe_extruder_mold
-shaped/shape_extruder_pipe_tiny|shaped||x../.S./...|S=gtceu:bolt_extruder_mold|gtceu:tiny_pipe_extruder_mold
+shaped/shape_extruder_pipe_tiny|shaped||x.F/.S./...|S=gtceu:bolt_extruder_mold F=gtceu:brick_wooden_form|gtceu:tiny_pipe_extruder_mold
 shaped/shape_extruder_wire|shaped||.x./.S./...|S=gtceu:rod_extruder_mold|gtceu:wire_extruder_mold
 shaped/shape_extruder_ingot|shaped||x../.S./...|S=gtceu:empty_mold|gtceu:ingot_extruder_mold
 shaped/shape_extruder_cell|shaped||.../.Sx/...|S=gtceu:ring_extruder_mold|gtceu:cell_extruder_mold
@@ -313,25 +313,25 @@ shaped/shape_extruder_rod|shaped||.../.Sx/...|S=gtceu:empty_mold|gtceu:rod_extru
 shaped/shape_extruder_plate|shaped||x../.S./...|S=gtceu:foil_extruder_mold|gtceu:plate_extruder_mold
 shaped/shape_extruder_gear_small|shaped||.x./.S./...|S=gtceu:ring_extruder_mold|gtceu:small_gear_extruder_mold
 shaped/shape_extruder_foil|shaped||.../.S./..x|S=gtceu:empty_mold|gtceu:foil_extruder_mold
-shaped/shape_extruder_rotor|shaped||.../.S./x..|S=gtceu:empty_mold|gtceu:rotor_extruder_mold
-shaped/shape_mold_pill|shaped||..h/..S/...|S=gtceu:empty_mold|gtceu:pill_casting_mold
+shaped/shape_extruder_rotor|shaped||F../.S./x..|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:rotor_extruder_mold
+shaped/shape_mold_pill|shaped||F.h/..S/...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:pill_casting_mold
 shaped/shape_mold_rotor|shaped||..h/.S./...|S=gtceu:empty_mold|gtceu:rotor_casting_mold
 shaped/shape_mold_gear_small|shaped||.../.../h.S|S=gtceu:empty_mold|gtceu:small_gear_casting_mold
 shaped/shape_mold_name|shaped||..S/.../h..|S=gtceu:empty_mold|gtceu:name_casting_mold
 shaped/shape_mold_anvil|shaped||..S/.../.h.|S=gtceu:empty_mold|gtceu:anvil_casting_mold
 shaped/shape_mold_cylinder|shaped||..S/.../..h|S=gtceu:empty_mold|gtceu:cylinder_casting_mold
-shaped/shape_mold_nugget|shaped||S.h/.../...|S=gtceu:empty_mold|gtceu:nugget_casting_mold
+shaped/shape_mold_nugget|shaped||SFh/.../...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:nugget_casting_mold
 shaped/shape_mold_block|shaped||.../hS./...|S=gtceu:empty_mold|gtceu:block_casting_mold
 shaped/shape_mold_ball|shaped||.../.S./h..|S=gtceu:empty_mold|gtceu:ball_casting_mold
 shaped/shape_mold_ingot|shaped||.../.S./.h.|S=gtceu:empty_mold|gtceu:ingot_casting_mold
-shaped/shape_mold_bottle|shaped||.../.S./..h|S=gtceu:empty_mold|gtceu:bottle_casting_mold
-shaped/shape_mold_gear|shaped||.../.Sh/...|S=gtceu:empty_mold|gtceu:gear_casting_mold
+shaped/shape_mold_bottle|shaped||F../.S./..h|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:bottle_casting_mold
+shaped/shape_mold_gear|shaped||F../.Sh/...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:gear_casting_mold
 shaped/shape_mold_plate|shaped||.h./.S./...|S=gtceu:empty_mold|gtceu:plate_casting_mold
-shaped/shape_mold_pipe_huge|shaped||.../.../hS.|S=gtceu:empty_mold|gtceu:huge_pipe_casting_mold
-shaped/shape_mold_pipe_large|shaped||.../h../.S.|S=gtceu:empty_mold|gtceu:large_pipe_casting_mold
-shaped/shape_mold_pipe_normal|shaped||.../.h./.S.|S=gtceu:empty_mold|gtceu:normal_pipe_casting_mold
-shaped/shape_mold_pipe_small|shaped||.../..h/.S.|S=gtceu:empty_mold|gtceu:small_pipe_casting_mold
-shaped/shape_mold_pipe_tiny|shaped||.../.../.Sh|S=gtceu:empty_mold|gtceu:tiny_pipe_casting_mold
+shaped/shape_mold_pipe_huge|shaped||F../.../hS.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:huge_pipe_casting_mold
+shaped/shape_mold_pipe_large|shaped||F../h../.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:large_pipe_casting_mold
+shaped/shape_mold_pipe_normal|shaped||F../.h./.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:normal_pipe_casting_mold
+shaped/shape_mold_pipe_small|shaped||F../..h/.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:small_pipe_casting_mold
+shaped/shape_mold_pipe_tiny|shaped||F../.../.Sh|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:tiny_pipe_casting_mold
 shaped/nightvision_goggles|shaped||CSC/RBR/LdL|C=#gtceu:circuits/ulv S=#c:screws/steel R=#c:rings/rubber B=gtceu:lv_sodium_battery L=#c:lenses/glass|gtceu:nightvision_goggles
 shaped/fluid_jetpack|shaped||xCw/SUS/RIR|C=#gtceu:circuits/lv S=gtceu:steel_fluid_cell U=gtceu:lv_electric_pump R=#c:rotors/lead I=gtceu:potin_small_fluid_pipe|gtceu:liquid_fuel_jetpack
 shaped/electric_jetpack|shaped||xCd/TBT/I.I|C=#gtceu:circuits/mv T=gtceu:power_thruster B=gtceu:mv_lithium_battery I=gtceu:annealed_copper_double_wire|gtceu:electric_jetpack
@@ -346,8 +346,8 @@ shaped/face_mask|shaped||S.S/PPP|S=minecraft:string P=minecraft:paper|gtceu:face
 shaped/powderbarrel|shaped||PSP/GGG/PGP|P=#c:plates/wood S=minecraft:string G=#c:dusts/gunpowder|gtceu:powderbarrel
 shaped/basic_tape|shaped||.P./PSP/.P.|P=#c:plates/paper S=gtceu:sticky_resin|gtceu:basic_tape
 shapeless/drum_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_drum|gtceu:tungsten_steel_drum
-shaped/cell_nbt_regular|shaped||.C/..|C=gtceu:fluid_cell|gtceu:fluid_cell
-shaped/cell_nbt_universal|shaped||.C/..|C=gtceu:universal_fluid_cell|gtceu:universal_fluid_cell
+shaped/cell_nbt_regular|shaped||FC/..|C=gtceu:fluid_cell F=gtceu:brick_wooden_form|gtceu:fluid_cell
+shaped/cell_nbt_universal|shaped||FC/..|C=gtceu:universal_fluid_cell F=gtceu:brick_wooden_form|gtceu:universal_fluid_cell
 shapeless/cell_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_fluid_cell|gtceu:tungsten_steel_fluid_cell
 shapeless/cell_vial_nbt|shapeless||A|A=gtceu:glass_vial|gtceu:glass_vial
 shapeless/fluid_jetpack_clear|shapeless||A|A=gtceu:liquid_fuel_jetpack|gtceu:liquid_fuel_jetpack
@@ -399,16 +399,16 @@ shaped/warning_sign_radioactive_hazard|shaped||.YB/.M./...|M=gtceu:solid_machine
 shaped/warning_sign_bio_hazard|shaped||.Y./.MB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:bio_hazard_sign_block
 shaped/warning_sign_explosion_hazard|shaped||.Y./.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:explosion_hazard_sign_block
 shaped/warning_sign_fire_hazard|shaped||.Y./.M./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:fire_hazard_sign_block
-shaped/warning_sign_acid_hazard|shaped||.Y./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:acid_hazard_sign_block
-shaped/warning_sign_magic_hazard|shaped||.Y./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magic_hazard_sign_block
-shaped/warning_sign_frost_hazard|shaped||BY./.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:frost_hazard_sign_block
+shaped/warning_sign_acid_hazard|shaped||FY./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:acid_hazard_sign_block
+shaped/warning_sign_magic_hazard|shaped||FY./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:magic_hazard_sign_block
+shaped/warning_sign_frost_hazard|shaped||BYF/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:frost_hazard_sign_block
 shaped/warning_sign_noise_hazard|shaped||.../.M./BY.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:noise_hazard_sign_block
 shaped/warning_sign_generic_hazard|shaped||.../BM./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:generic_hazard_sign_block
 shaped/warning_sign_high_voltage_hazard|shaped||B../.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_voltage_hazard_sign_block
 shaped/warning_sign_magnetic_hazard|shaped||.B./.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magnetic_hazard_sign_block
-shaped/warning_sign_antimatter_hazard|shaped||..B/.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:antimatter_hazard_sign_block
-shaped/warning_sign_high_temperature_hazard|shaped||.../.MB/.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_temperature_hazard_sign_block
-shaped/warning_sign_void_hazard|shaped||.../.M./.YB|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:void_hazard_sign_block
+shaped/warning_sign_antimatter_hazard|shaped||F.B/.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:antimatter_hazard_sign_block
+shaped/warning_sign_high_temperature_hazard|shaped||F../.MB/.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:high_temperature_hazard_sign_block
+shaped/warning_sign_void_hazard|shaped||F../.M./.YB|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:void_hazard_sign_block
 shaped/warning_sign_mob_spawner_hazard|shaped||B../YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:mob_spawner_hazard_sign_block
 shaped/warning_sign_spatial_storage_hazard|shaped||.B./YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:spatial_storage_hazard_sign_block
 shaped/warning_sign_laser_hazard|shaped||..B/YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:laser_hazard_sign_block
@@ -416,8 +416,8 @@ shaped/warning_sign_mob_hazard|shaped||.../YMB/...|M=gtceu:solid_machine_casing 
 shaped/warning_sign_boss_hazard|shaped||.../YM./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:boss_hazard_sign_block
 shaped/warning_sign_gregification_hazard|shaped||.../YM./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:gregification_hazard_sign_block
 shaped/warning_sign_causality_hazard|shaped||.../YM./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:causality_hazard_sign_block
-shaped/warning_sign_turret_hazard|shaped||.../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:turret_hazard_sign_block
-shaped/warning_sign_high_pressure_hazard|shaped||.../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_pressure_hazard_sign_block
+shaped/warning_sign_turret_hazard|shaped||F../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:turret_hazard_sign_block
+shaped/warning_sign_high_pressure_hazard|shaped||F../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:high_pressure_hazard_sign_block
 shapeless/yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_a|gtceu:solid_machine_casing
 shapeless/small_yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_b|gtceu:solid_machine_casing
 shapeless/mob_hazard_to_steel_solid_casing|shapeless||A|A=gtceu:mob_infestation_hazard_sign_block|gtceu:solid_machine_casing

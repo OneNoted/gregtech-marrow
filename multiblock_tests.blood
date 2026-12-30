@@ -1,0 +1,57 @@
+namespace gregtech
+
+priv const BASE: Cell = Cell { x: 7, y: 64, z: -5 }
+
+priv fn example(p: Pattern, plan: Plan) -> Vec<u64> {
+    let blocks: Vec<u64> = Vec.filled(plan.bounds.volume(), 0)
+    let counts: [u32; 64] = [0; 64]
+    for c in plan.checks {
+        let best: u64 = 0
+        let score: u32 = 0
+        for key in p.legend[c.letter.to_u64()] {
+            let n: u64 = key.to_u64()
+            let rule: view Choice = p.choices[n]
+            let rank: u32 = if counts[n] < rule.least { 4 } else if rule.most == std.u32.MAX && rule.layer_max == std.u32.MAX { if rule.name.starts_with("@") { 2 } else { 3 } } else { 1 }
+            if rank > score { best = n; score = rank }
+        }
+        counts[best] += 1
+        blocks[c.index.to_u64()] = p.choices[best].blocks[0]
+    }
+    move blocks
+}
+
+priv fn check_plan(p: Pattern, plan: Plan, damage: bool) {
+    let blocks: Vec<u64> = example(p, plan)
+    assert p.check(plan, blocks) == .Formed
+    assert blocks[plan.bounds.index(BASE).to_u64()] == pattern_id(p.name)
+    if !damage { return }
+    for c in plan.checks {
+        let n: u64 = c.index.to_u64()
+        let old: u64 = blocks[n]
+        blocks[n] = 12345
+        assert p.check(plan, blocks) == .Wrong(c.index, c.letter)
+        blocks[n] = old
+    }
+}
+
+test "all controller orientations, mirrors, lengths and every required cell" {
+    let all: Vec<Pattern> = read_patterns()
+    assert all.len() == 71
+    let rigs: Rigs = Rigs.load()
+    for p in all {
+        let rig: view Rig = rigs.all[(rigs.by_block.lookup(pattern_id(p.name)) ?? 0).to_u64()]
+        assert rig.name == p.name
+        for front in 0..6u64 {
+            if front < 2 && rig.turn != .Anywhere || front != 2 && rig.turn == .Never { continue }
+            for roll in 0..4u64 {
+                if roll != 0 && !rig.rolls { break }
+                for flip in [false, true] {
+                    if flip && !p.axes.ends_with("+") { continue }
+                    for extra in 0..=p.extra {
+                        check_plan(p, p.plan(BASE, front, roll, flip, extra), true)
+                    }
+                }
+            }
+        }
+    }
+}

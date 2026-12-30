@@ -10,6 +10,7 @@ pub enum Job {
     Pipe
     Drum
     Crate
+    Miner
 }
 
 pub struct RecipeKind {
@@ -114,6 +115,7 @@ priv fn job_of(kind: str) -> Job {
         "SteamSolarBoiler" => .SolarBoiler,
         "Drum" => .Drum,
         "Crate" => .Crate,
+        "SteamMiner" => .Miner,
         _ => .Nothing,
     }
 }
@@ -186,6 +188,10 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
         match rig.job {
             .SolidBoiler | .SolarBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK],
             .LiquidBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK, STEAM_TANK],
+            .Miner => {
+                rig.items_out = 4
+                rig.tanks = [STEAM_TANK]
+            },
             _ => {},
         }
         configure_part(mut rig, m)

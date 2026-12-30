@@ -53,6 +53,7 @@ pub struct Machine {
     pub work: Work = Work {}
     pub boiler: Boiler = Boiler {}
     pub multi: Assembly = Assembly {}
+    pub drill: Drill = Drill {}
     pub energy: i64 = 0
     pub open: u8 = 0
     pub shut: u8 = 0
@@ -72,6 +73,7 @@ pub struct Plant {
     pub clock: u64 = 0
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub states: Map<(u16, u32), u32> = Map.new()
+    pub ores: Set<u64> = Set.new()
 }
 
 pub fn Plant.new(move rigs: Rigs, move book: RecipeBook) -> Plant {
@@ -92,7 +94,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         spot: s
         rig
         facing
-        side: if r.turn is .Never { UP.to_u8() } else { opposite(facing.to_u64()).to_u8() }
+        side: if r.turn is .Never || r.job is .Miner { UP.to_u8() } else { opposite(facing.to_u64()).to_u8() }
         items: Vec.filled(r.items_in + r.items_out, Stack {})
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
@@ -166,6 +168,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
         .Pipe => p.flow(i),
         .Drum => p.pour_out(i),
+        .Miner => p.mine(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
     }
@@ -212,7 +215,7 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     let holds: Tank = p.machines[i.to_u64()].tanks[tank]
     if holds.amount > 0 { return holds.fluid == fluid }
     let wanted: str = match p.rig(i).job {
-        .Steam => "c:steam",
+        .Steam | .Miner => "c:steam",
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
         .Nothing | .Pipe | .Crate => return false,

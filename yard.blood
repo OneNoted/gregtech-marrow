@@ -17,7 +17,8 @@ pub fn Plant.settle(mut p: Plant, s: Place, block: u64) -> Option<u32> needs { m
     .Some(i)
 }
 
-pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldWrite } {
+pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.rig(i).job is .Miner { p.pull_up_pipe(i) }
     let m: view Machine = p.machines[i.to_u64()]
     for s in m.items {
         if !s.is_empty() { let _ = marrow.WorldWrite.drop_item_ex(m.spot.dim, m.spot.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10) }
@@ -116,7 +117,7 @@ pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     }
 }
 
-pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.Core, marrow.WorldWrite } {
+pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let s: Place = Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }
     with_mod { m => m.plant.changed(s, true); if m.plant.find(s) is .Some(i) { m.plant.clear_out(i) } }
 }
@@ -144,7 +145,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
     }
 }
 
-pub fn on_hud_2d() needs { marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
         m.ears.keep()

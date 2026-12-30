@@ -1,0 +1,47 @@
+namespace gregtech
+
+priv const LINE: f32 = 10.0
+priv const WHITE_TEXT: u32 = 0xffffffff
+priv const GOLD: u32 = 0xffaa00ff
+priv const GREEN: u32 = 0x55ff55ff
+priv const RED: u32 = 0xaa0000ff
+
+pub fn Machine.miner_numbers(m: Machine) -> Vec<i32> {
+    let c: Cell = m.spot.cell
+    let last: Cell = m.drill.mined ?? Cell { x: c.x, y: m.drill.level, z: c.z }
+    [m.drill.level, last.x, last.y, last.z, if m.drill.done { 1 } else { 0 }, if m.drill.full { 1 } else { 0 }, if m.vent { 1 } else { 0 }]
+}
+
+pub fn miner_layout(metal: str) -> Layout {
+    Layout {
+        background: "base/background_$metal"
+        slot: "base/slot_$metal"
+        size: (176.0, 176.0)
+        bag: (7.0, 94.0)
+        bar_at: (0.0, 0.0)
+        slots: [(124.0, 18.0, ""), (142.0, 18.0, ""), (124.0, 36.0, ""), (142.0, 36.0, "")]
+    }
+}
+
+pub fn Window.miner_lines(w: Window, rig: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let kind: MinerKind = miner_kind(rig.steel)
+    write_text("gt.title", rig.title, x + 5.0, y + 5.0, 1.0, 0x404040ff)
+    let screen: str = if rig.steel { "base/display_steel" } else { "base/display_bronze" }
+    let _ = marrow.Ui.sprite(gui(screen), marrow.rect(0.0, 0.0, 105.0, 75.0), marrow.rect(x + 7.0, y + 16.0, 105.0, 75.0), WHITE_TEXT)
+    if w.view.numbers.len() < 7 { return }
+    let n: view Vec<i32> = w.view.numbers
+    let c: Cell = w.view.place.cell
+    let side: str = "${kind.radius * 2 + 1}"
+    let left: Vec<(str, u32)> = [
+        (filled(localized("gtceu.machine.miner.startx"), ["${c.x - kind.radius}"]), WHITE_TEXT)
+        (filled(localized("gtceu.machine.miner.starty"), ["${n[0]}"]), WHITE_TEXT)
+        (filled(localized("gtceu.machine.miner.startz"), ["${c.z - kind.radius}"]), WHITE_TEXT)
+        (filled(localized("gtceu.universal.tooltip.working_area"), [side.clone(), side]), WHITE_TEXT)
+    ]
+    let status: u8 = w.view.status
+    if n[4] == 1 { left.push((localized("gtceu.multiblock.large_miner.done"), GREEN)) } else if status == Status.Working.number() { left.push((localized("gtceu.multiblock.large_miner.working"), GOLD)) } else if status == Status.Paused.number() { left.push((localized("gtceu.multiblock.work_paused"), WHITE_TEXT)) }
+    if n[5] == 1 { left.push((localized("gtceu.multiblock.large_miner.invfull"), RED)) }
+    if n[6] == 1 && status == Status.Idle.number() { left.push((localized("gtceu.multiblock.large_miner.vent"), RED)) } else if !w.view.tanks.is_empty() && w.view.tanks[0].amount < kind.steam { left.push((localized("gtceu.multiblock.large_miner.steam"), RED)) }
+    for at in 0..left.len() { write_text("gt.miner.$at", left[at].0, x + 10.0, y + 19.0 + at.to_f32() * LINE, 0.8, left[at].1) }
+    for at in 0..3u64 { write_text("gt.mined.$at", filled(localized("gtceu.machine.miner.${["minex", "miney", "minez"][at]}"), ["${n[at + 1]}"]), x + 68.0, y + 19.0 + at.to_f32() * LINE, 0.8, WHITE_TEXT) }
+}

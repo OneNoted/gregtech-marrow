@@ -19,6 +19,7 @@ pub struct View {
     pub carried: Stack = Stack {}
     pub items: Vec<Stack> = []
     pub tanks: Vec<Tank> = []
+    pub numbers: Vec<i32> = []
 }
 
 pub struct Layout {
@@ -57,6 +58,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
         carried
         items: m.items.clone()
         tanks: m.tanks.clone()
+        numbers: if p.rig(i).job is .Miner { m.miner_numbers() } else { [] }
     }
 }
 
@@ -82,6 +84,8 @@ pub fn View.encode(v: View) -> Vec<u8> {
         b.push_u32_le(t.amount)
         b.push_u32_le(t.size)
     }
+    b.push_byte(v.numbers.len().to_u8())
+    for n in v.numbers { b.push_u32_le(n.to_u32()) }
     b.into_vec()
 }
 
@@ -114,6 +118,7 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     if carried.len() == 1 { v.carried = carried[0] }
     v.items = read_stacks(mut r)?
     for _ in 0..(r.u16_le() ?? fail BadSave {}) { v.tanks.push(Tank { fluid: long(mut r)?, amount: word(mut r)?, size: word(mut r)? }) }
+    for _ in 0..small(mut r)? { v.numbers.push(word(mut r)?.to_i32()) }
     move v
 }
 
@@ -213,6 +218,7 @@ pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
         },
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => .Some(boiler_layout(r.job, metal)),
         .Crate => .Some(crate_layout(r.items_in)),
+        .Miner => .Some(miner_layout(metal)),
         .Nothing | .Pipe | .Drum => .None,
     }
 }

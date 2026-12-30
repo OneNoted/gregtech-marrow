@@ -1,0 +1,211 @@
+namespace gregtech
+
+priv const REPLACED_BY: str = """
+deepslate|minecraft:cobbled_deepslate
+andesite|minecraft:andesite
+diorite|minecraft:diorite
+granite|minecraft:granite
+red_granite|gtceu:red_granite
+marble|gtceu:marble
+sand|minecraft:sand
+red_sand|minecraft:red_sand
+gravel|minecraft:gravel
+basalt|minecraft:basalt
+blackstone|minecraft:blackstone
+endstone|minecraft:end_stone
+netherrack|minecraft:netherrack
+tuff|minecraft:tuff
+"""
+pub const MINER_PIPE: str = "gtceu:miner_pipe"
+priv const MINING_TOOL: str = "gtceu:neutronium_pickaxe"
+priv const LAYERS_A_TICK: u32 = 8
+priv const EXPORT_BEAT: u64 = 5
+
+pub struct Drill {
+    pub level: i32 = 0
+    pub pipe: i32 = 0
+    pub mined: Option<Cell> = .None
+    pub ores: Vec<Cell> = []
+    pub begun: bool = false
+    pub done: bool = false
+    pub full: bool = false
+}
+
+@derive(Copy)
+pub struct MinerKind {
+    pub radius: i32
+    pub speed: u32
+    pub steam: u32
+}
+
+pub fn miner_kind(steel: bool) -> MinerKind {
+    if steel { MinerKind { radius: 6, speed: 240, steam: 32 } } else { MinerKind { radius: 4, speed: 320, steam: 16 } }
+}
+
+pub fn left_behind(ore: str) -> str {
+    for c in rows(REPLACED_BY) { if ore.starts_with("$NS:${c[0]}_") { return c[1].clone() } }
+    "minecraft:cobblestone"
+}
+
+pub fn Plant.read_ores(mut p: Plant) needs { marrow.Data } {
+    let ids: Vec<u64> = Vec.filled(1024, 0)
+    let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, id_of("c:ores"), mut ids)
+    if count > 1024 {
+        ids = Vec.filled(count.to_u64(), 0)
+        count = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, id_of("c:ores"), mut ids)
+    }
+    p.ores.clear()
+    for n in 0..std.num.clamp(count, 0, ids.len().to_i64()).to_u64() { p.ores.insert(ids[n]) }
+}
+
+priv fn Plant.scan_layer(mut p: Plant, i: u32, radius: i32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    let wide: u32 = (radius * 2 + 1).to_u32()
+    let states: [u32; 169] = [marrow.BLOCK_UNLOADED; 169]
+    let _ = marrow.WorldRead.get_blocks(s.dim, s.cell.x - radius, p.machines[n].drill.level, s.cell.z - radius, wide, 1, wide, mut states[0..(wide * wide).to_u64()])
+    for at in 0..(wide * wide).to_u64() { if states[at] == marrow.BLOCK_UNLOADED { return false } }
+    for at in 0..(wide * wide).to_i32() {
+        let state: u32 = states[at.to_u64()]
+        if state == 0 || !p.ores.contains(p.identify(state)) || facts_of(state).hardness < 0.0 { continue }
+        p.machines[n].drill.ores.push(Cell { x: s.cell.x - radius + at % (radius * 2 + 1), y: p.machines[n].drill.level, z: s.cell.z - radius + at / (radius * 2 + 1) })
+    }
+    p.machines[n].drill.ores.reverse()
+    true
+}
+
+priv fn Plant.look_deeper(mut p: Plant, i: u32, radius: i32) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let bottom: i32 = if marrow.WorldRead.world_info(p.machines[n].spot.dim) is .Some(w) { w.min_y } else { -64 }
+    for _ in 0..LAYERS_A_TICK {
+        if !p.machines[n].drill.ores.is_empty() { return }
+        if p.machines[n].drill.level <= bottom {
+            p.machines[n].drill.done = true
+            return
+        }
+        if !p.scan_layer(i, radius) { return }
+        if p.machines[n].drill.ores.is_empty() { p.machines[n].drill.level -= 1 }
+    }
+}
+
+priv fn Plant.lower_pipe(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    let y: i32 = p.machines[n].drill.pipe
+    if facts_of(marrow.WorldRead.get_block(s.dim, s.cell.x, y, s.cell.z)).hardness < 0.0 { return false }
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, y, s.cell.z, state_of(MINER_PIPE))
+    p.machines[n].drill.pipe -= 1
+    true
+}
+
+priv fn Plant.mine_one(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let dim: i32 = p.machines[n].spot.dim
+    while !p.machines[n].drill.ores.is_empty() {
+        let left: u64 = p.machines[n].drill.ores.len() - 1
+        let c: Cell = p.machines[n].drill.ores[left]
+        let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
+        if !p.ores.contains(p.identify(state)) {
+            p.machines[n].drill.ores.truncate(left)
+            continue
+        }
+        let drops: [marrow.LootStack; 16] = [marrow.loot_stack_empty(); 16]
+        let count: u64 = marrow.WorldWrite.roll_block_loot(dim, c.x, c.y, c.z, state, 0, id_of(MINING_TOOL), 0, 0, mut drops).to_u64()
+        let trial: Vec<Stack> = p.machines[n].items.clone()
+        for k in 0..count {
+            if !put_stack(mut trial, Stack { item: drops[k].item_hash, count: drops[k].count, meta: drops[k].meta_id }, FULL_STACK).is_empty() {
+                p.machines[n].drill.full = true
+                return
+            }
+        }
+        p.machines[n].items = move trial
+        p.machines[n].drill.full = false
+        p.machines[n].drill.mined = .Some(c)
+        p.machines[n].vent = true
+        p.machines[n].drill.ores.truncate(left)
+        marrow.WorldWrite.set_block(dim, c.x, c.y, c.z, state_of(left_behind(block_name(state))))
+        return
+    }
+}
+
+priv fn Plant.export(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    if m.items.find_index({ s => !s.is_empty() }) is .None { return false }
+    if (p.clock + m.offset.to_u64()) % EXPORT_BEAT != 0 { return true }
+    let side: u64 = m.facing.to_u64()
+    p.send_items(i, Place { dim: m.spot.dim, cell: m.spot.cell.step(side, 1) }, opposite(side).to_u8())
+}
+
+pub fn Plant.mine(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let kind: MinerKind = miner_kind(p.rig(i).steel)
+    let exports: bool = p.export(i)
+    if p.machines[n].work.status == .Paused || p.machines[n].drill.done { return exports }
+    if !p.machines[n].drill.begun {
+        let y: i32 = p.machines[n].spot.cell.y - 1
+        p.machines[n].drill = Drill { level: y, pipe: y, begun: true }
+    }
+    if p.machines[n].tanks[0].amount < kind.steam || p.machines[n].vent && !p.let_off(i) {
+        p.machines[n].work.status = .Idle
+        return exports || p.machines[n].vent
+    }
+    if p.machines[n].drill.full {
+        p.machines[n].work.status = .Waiting
+    } else {
+        let _ = p.machines[n].tanks[0].drain(kind.steam)
+        p.machines[n].work.status = .Working
+    }
+    let mined: i32 = if p.machines[n].drill.mined is .Some(c) { c.y } else { p.machines[n].spot.cell.y - 1 }
+    if mined < p.machines[n].drill.pipe && !p.lower_pipe(i) { p.machines[n].drill.done = true }
+    p.look_deeper(i, kind.radius)
+    if p.machines[n].drill.done {
+        p.machines[n].work.status = .Idle
+        return exports
+    }
+    if (p.clock + p.machines[n].offset.to_u64()) % kind.speed.to_u64() == 0 { p.mine_one(i) }
+    true
+}
+
+pub fn Plant.pull_up_pipe(p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let s: Place = p.machines[i.to_u64()].spot
+    let pipe: u32 = state_of(MINER_PIPE)
+    let y: i32 = s.cell.y - 1
+    while marrow.WorldRead.get_block(s.dim, s.cell.x, y, s.cell.z) == pipe {
+        marrow.WorldWrite.set_block(s.dim, s.cell.x, y, s.cell.z, 0)
+        y -= 1
+    }
+}
+
+pub fn Drill.put(d: Drill, mut b: std.bytes.Bytes) {
+    b.push_byte(if d.begun { 1 } else { 0 })
+    if !d.begun { return }
+    b.push_byte(if d.done { 1 } else { 0 })
+    let last: Cell = d.mined ?? Cell { x: 0, y: std.i32.MIN, z: 0 }
+    for v in [d.level, d.pipe, last.x, last.y, last.z] { b.push_u32_le(v.to_u32()) }
+}
+
+pub fn read_drill(mut r: std.bytes.Reader) -> Drill fails { BadSave } {
+    if small(mut r)? == 0 { return Drill {} }
+    let done: bool = small(mut r)? != 0
+    let (level, pipe): (i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32())
+    let last: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
+    Drill { level, pipe, mined: if last.y == std.i32.MIN { .None } else { .Some(last) }, begun: true, done }
+}
+
+pub fn register_miner_pipe(mut b: content.ContentPackBuilder) {
+    b.add_block(NS, "miner_pipe", content.BlockDef {
+        render_layer: content.RENDER_CUTOUT
+        flags: content.BLK_TICKLESS | content.BLK_SUB_BOX_SHAPE
+        ..plain_block(-1.0, 3600000.0, 0x707070)
+    })
+    let _ = b.set_block_shape_msh2(NS, "miner_pipe", content.MSH2_STATE_DEFAULT, [content.QuarterBox.from_pixels(4, 0, 4, 12, 16, 12)])
+}
+
+pub fn Writer.write_miner_pipe(mut w: Writer, mut clot: pack.ClotBuilder) {
+    let faces: Vec<str> = []
+    for f in FACES { faces.push("\"$f\":{\"texture\":\"${if f == "up" || f == "down" { "#end" } else { "#side" }}\"}") }
+    clot.add_asset("assets/$NS/models/block/miner_pipe.json", "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#side\",\"side\":\"$NS:block/pipe/miner_pipe\",\"end\":\"$NS:block/pipe/pipe_normal_in\"},\"elements\":[{\"from\":[4,0,4],\"to\":[12,16,12],\"faces\":{${std.text.join(faces, ",")}}}]}")
+    clot.add_asset("assets/$NS/blockstates/miner_pipe.json", "{\"variants\":{\"\":{\"model\":\"$NS:block/miner_pipe\"}}}")
+    w.lang.push("\"block.$NS.miner_pipe\":\"Miner Pipe\"")
+    for tag in ["dragon_immune", "wither_immune", "infiniburn_end", "features_cannot_replace", "geode_invalid_blocks"] { put_tag(mut w.block_tags, "minecraft:$tag", MINER_PIPE) }
+}

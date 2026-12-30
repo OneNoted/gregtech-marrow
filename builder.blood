@@ -269,6 +269,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     w.write_fluids(mut clot, book.materials)
     w.write_parts(mut clot)?
     w.write_machines(mut clot)
+    w.write_miner_pipe(mut clot)
     write_harms(mut clot)
     write_trees(mut clot)
     write_blobs(mut clot)

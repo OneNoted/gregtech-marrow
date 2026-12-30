@@ -22,6 +22,13 @@ priv fn picture_at(name: str, size: (f32, f32), at: (f32, f32)) needs { marrow.U
     let _ = marrow.Ui.sprite(gui(name), marrow.rect(0.0, 0.0, size.0, size.1), marrow.rect(at.0, at.1, size.0, size.1), WHITE_INK)
 }
 
+priv fn tall_picture(name: str, size: (f32, f32), at: (f32, f32)) needs { marrow.Ui } {
+    let top: f32 = std.num.min(size.1, 88.0)
+    let rest: f32 = size.1 - top
+    let _ = marrow.Ui.sprite(gui(name), marrow.rect(0.0, 0.0, size.0, top), marrow.rect(at.0, at.1, size.0, top), WHITE_INK)
+    let _ = marrow.Ui.sprite(gui(name), marrow.rect(0.0, 166.0 - rest, size.0, rest), marrow.rect(at.0, at.1 + top, size.0, rest), WHITE_INK)
+}
+
 priv fn item_view(s: Stack) -> marrow.ItemView {
     if s.is_empty() { return marrow.item_view_empty() }
     marrow.ItemView {
@@ -148,14 +155,14 @@ priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs 
     }
 }
 
-pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
+pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     let rig: view Rig = rigs.all[w.view.rig.to_u64()]
     let .Some(l) = rigs.layout(w.view.rig) else { return }
     let metal: str = if rig.steel { "steel" } else { "bronze" }
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
-    if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { picture_at(l.background, l.size, (x, y)) }
-    w.panel(rig, l, x, y)
+    if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { tall_picture(l.background, l.size, (x, y)) }
+    if rig.job is .Miner { w.miner_lines(rig, x, y) } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() { if n < w.view.tanks.len() { w.tank_at(n, (x + l.tanks[n].0, y + l.tanks[n].1), metal, rig.role) } }
     if l.heat is .Some(at) { w.draw_heat(rig, (x + at.0, y + at.1), metal) }
     for m in l.marks { picture_at(m.3, (m.2, m.2), (x + m.0, y + m.1)) }
@@ -187,7 +194,7 @@ pub fn Window.hear(mut w: Window) needs { marrow.Net } {
     }
 }
 
-pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
+pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     if !w.open { return }
     if marrow.Ui.gui_screen_open() {
         w.seen = true

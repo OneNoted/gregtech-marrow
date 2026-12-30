@@ -1,0 +1,33 @@
+namespace gregtech
+
+priv const INKS: str = "0:000000 1:0000aa 2:00aa00 3:00aaaa 4:aa0000 5:aa00aa 6:ffaa00 7:aaaaaa 8:555555 9:5555ff a:55ff55 b:55ffff c:ff5555 d:ff55ff e:ffff55 f:ffffff"
+
+pub fn ink_of(code: u8, plain: u32) -> u32 {
+    for one in INKS.split(" ") {
+        if one.byte(0) == code { return (std.num.parse_i64_radix(one[2..], 16) ?? 0).to_u32() << 8 | 255 }
+    }
+    plain
+}
+
+pub fn runs_of(text: str, plain: u32) -> Vec<(str, u32)> {
+    let out: Vec<(str, u32)> = []
+    let ink: u32 = plain
+    let parts: Vec<str> = text.split("§")
+    for n in 0..parts.len() {
+        let part: view str = parts[n]
+        if part.is_empty() { continue }
+        if n > 0 { ink = ink_of(part.byte(0), plain) }
+        let words: str = part[(if n > 0 { 1 } else { 0 })..].clone()
+        if !words.is_empty() { out.push((move words, ink)) }
+    }
+    move out
+}
+
+pub fn write_text(id: str, text: str, x: f32, y: f32, scale: f32, plain: u32) needs { marrow.Ui } {
+    let at: f32 = x
+    let runs: Vec<(str, u32)> = runs_of(text, plain)
+    for n in 0..runs.len() {
+        marrow.Ui.glyph_run(if n == 0 { id.clone() } else { "$id.$n" }, runs[n].0, at, y, 0, scale, runs[n].1, 0)
+        at += marrow.Ui.measure_text(runs[n].0, 0, scale, 0)
+    }
+}

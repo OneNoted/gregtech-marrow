@@ -1,0 +1,7 @@
+namespace gregtech
+
+test "colour codes split a text into runs" {
+    let runs: Vec<(str, u32)> = runs_of("§bWorking Area: §f9x9§r mm", 7)
+    assert runs.len() == 3 && runs[0] == ("Working Area: ", 0x55ffffff) && runs[1] == ("9x9", 0xffffffff) && runs[2] == (" mm", 7)
+    assert runs_of("蒸汽 plain", 7) == [("蒸汽 plain", 7)] && runs_of("§a", 7).is_empty() && runs_of("", 7).is_empty()
+}

@@ -40,7 +40,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
     true
 }
 
-priv fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let a: u64 = source.to_u64()
     let from: u64 = p.rig(source).items_in
     let to: Option<u32> = p.find(dest)

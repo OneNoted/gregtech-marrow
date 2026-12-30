@@ -241,6 +241,7 @@ pub fn on_world_load() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.S
         m.plant.book = RecipeBook.load()
         m.open_plant()
         m.plant.read_biomes()
+        m.plant.read_ores()
     }
 }
 

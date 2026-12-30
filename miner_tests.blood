@@ -1,0 +1,78 @@
+namespace gregtech
+
+priv const ORE: u32 = 800
+priv const PIPE: u32 = 801
+priv const COBBLE: u32 = 802
+priv const BEDROCK: u32 = 803
+priv const LEAD: str = "gtceu:deepslate_lead_ore"
+
+priv fn small_world(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    for (state, name, hardness) in [(ORE, LEAD, 4.5f32), (PIPE, MINER_PIPE, -1.0), (COBBLE, "minecraft:cobbled_deepslate", 3.5), (BEDROCK, "minecraft:bedrock", -1.0)] {
+        marrow.sim_register_block_state(sim, state, name, true, marrow.BLOCK_KNOWN | marrow.BLOCK_FULL_CUBE, hardness, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    }
+    for (x, z) in [(-1i32, -1i32), (-1, 0), (0, -1), (0, 0)] { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) }
+    marrow.sim_set_roll_block_loot(sim, ORE, false, [marrow.LootStack { item_hash: id_of("gtceu:raw_lead"), count: 1, meta_id: 0 }])
+}
+
+priv fn ready_miner(name: str) -> Plant {
+    let p: Plant = hammer_plant(10000)
+    let _ = p.place(name, 0)
+    p.ores.insert(id_of(LEAD))
+    p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+    move p
+}
+
+test "a miner takes the ores of its square layer by layer and leaves the stone they lay in" {
+    let p: Plant = ready_miner("hp_steam_miner")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for (x, y, z) in [(6i32, 63i32, 6i32), (-6, 60, 0), (7, 63, 0)] { marrow.WorldWrite.set_block(0, x, y, z, ORE) }
+        marrow.WorldWrite.set_block(0, 0, 55, 0, BEDROCK)
+        for _ in 0..500 { p.tick(); p.machines[0].tanks[0].amount = STEAM_TANK }
+        assert marrow.WorldRead.get_block(0, 6, 63, 6) == COBBLE && marrow.WorldRead.get_block(0, -6, 60, 0) == COBBLE
+        assert marrow.WorldRead.get_block(0, 7, 63, 0) == ORE
+        assert p.machines[0].items[0] == Stack { item: id_of("gtceu:raw_lead"), count: 2 }
+        assert marrow.WorldRead.get_block(0, 0, 62, 0) == PIPE && marrow.WorldRead.get_block(0, 0, 60, 0) != PIPE
+        let bytes: Vec<u8> = p.save([])
+        let q: Plant = ready_miner("hp_steam_miner")
+        q.forget()
+        q.load(bytes, { _ => 0 })?
+        assert q.machines[0].drill.begun && q.machines[0].drill.pipe == p.machines[0].drill.pipe
+        q.clear_out(0)
+        assert marrow.WorldRead.get_block(0, 0, 63, 0) == 0 && marrow.WorldRead.get_block(0, 0, 61, 0) == 0
+    }
+}
+
+test "a full miner waits with its ore in the ground and uses no steam" {
+    let p: Plant = ready_miner("lp_steam_miner")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 1, 63, 1, ORE)
+        for n in 0..4u64 { p.machines[0].items[n] = Stack { item: 5, count: 64 } }
+        for _ in 0..330 { p.tick() }
+        assert p.machines[0].drill.full && marrow.WorldRead.get_block(0, 1, 63, 1) == ORE
+        let steam: u32 = p.machines[0].tanks[0].amount
+        for _ in 0..100 { p.tick() }
+        assert p.machines[0].tanks[0].amount == steam && p.machines[0].work.status == .Waiting
+        p.machines[0].items[2] = Stack {}
+        for _ in 0..330 { p.tick() }
+        assert marrow.WorldRead.get_block(0, 1, 63, 1) == COBBLE
+    }
+}
+
+test "a miner waits for land that is not loaded, and without ore below it is done and sleeps" {
+    let p: Plant = ready_miner("lp_steam_miner")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for _ in 0..60 { p.tick() }
+        assert !p.machines[0].drill.done && p.machines[0].drill.level == 63
+        small_world(sim)
+        for _ in 0..60 { p.tick() }
+        assert p.machines[0].drill.done && p.awake.is_empty()
+    }
+}

@@ -215,7 +215,7 @@ pub fn Plant.read_roll(mut p: Plant, i: u32) needs { marrow.WorldRead } {
     p.machines[i.to_u64()].roll = match roll { "east" => 1, "south" => 2, "west" => 3, _ => 0 }
 }
 
-priv fn Plant.identify(mut p: Plant, state: u32) -> u64 needs { marrow.WorldRead } {
+pub fn Plant.identify(mut p: Plant, state: u32) -> u64 needs { marrow.WorldRead } {
     if state == 0 { return 0 }
     if state == marrow.BLOCK_UNLOADED { return std.u64.MAX }
     if p.structures.names.lookup(state) is .Some(id) { return id }

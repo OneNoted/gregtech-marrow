@@ -36,7 +36,7 @@ pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs
         p.machines[at].facing = side.to_u8()
         if p.machines[at].side.to_u64() == side { p.machines[at].side = opposite(side).to_u8() }
     } else {
-        if !p.rig(i).vents { return false }
+        if !p.rig(i).vents || p.rig(i).job is .Miner { return false }
         p.machines[at].side = side.to_u8()
     }
     p.redraw(i)
@@ -48,7 +48,7 @@ pub fn Plant.mallet(mut p: Plant, i: u32, player: u32, sneaks: bool) -> bool nee
     let at: u64 = i.to_u64()
     match p.rig(i).job {
         .Drum => return !sneaks && p.pour_down(i, player),
-        .Steam => {},
+        .Steam | .Miner => {},
         _ => return false,
     }
     say(player, if p.machines[at].work.switch() { TOLD_ON } else { TOLD_OFF })

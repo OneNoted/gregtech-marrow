@@ -1,0 +1,130 @@
+namespace gregtech
+
+priv fn erect(mut p: Plant, plan: Plan, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for j in 0..blocks.len() {
+        let c: Cell = plan.bounds.cell(j.to_u32())
+        let state: u32 = if blocks[j] == 0 { 0 } else { j.to_u32() + 200 }
+        if state != 0 { p.structures.names.insert(state, blocks[j]) }
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, state)
+    }
+    p.inspect_changes()
+}
+
+priv fn tower(mut p: Plant, name: str, levels: Vec<i32>) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i: u32 = plant_at(mut p, name, BASE)
+    let k: u64 = p.rig(i).pattern ?? 999
+    let shape: view Pattern = p.rigs.patterns[k]
+    let plan: Plan = shape.plan(BASE, 2, 0, false, 3)
+    let blocks: Vec<u64> = example(shape, plan)
+    let placed: Vec<i32> = []
+    for c in plan.checks {
+        let j: u64 = c.index.to_u64()
+        let y: i32 = plan.bounds.cell(c.index).y - BASE.y
+        for key in shape.legend[c.letter.to_u64()] {
+            let rule: view Choice = shape.choices[key.to_u64()]
+            if rule.name == "@export_fluids_1x" && levels.contains(y) && !placed.contains(y) {
+                blocks[j] = pattern_id("lv_output_hatch")
+                placed.push(y)
+            }
+            if !rule.blocks.contains(blocks[j]) { continue }
+            if rule.name == "@input_energy" { blocks[j] = pattern_id("hv_energy_input_hatch") }
+            if rule.name == "@import_fluids" { blocks[j] = pattern_id("lv_input_hatch") }
+        }
+    }
+    assert placed.len() == levels.len()
+    erect(mut p, plan, blocks)
+    assert p.machines[0].multi.formed == !levels.is_empty()
+    if levels.is_empty() { return }
+    let h: u64 = named_part(p, "hv_energy_input_hatch")
+    p.machines[h].energy = 32000
+}
+
+priv fn fraction(p: Plant, level: u64) -> u64 {
+    (p.machines[0].current.grid.layers[level - 1] ?? 999).to_u64()
+}
+
+test "distillation tower routes wood tar by height across a gap, trims higher fractions and resumes after reload" {
+    let p: Plant = production_plant()?
+    let tar: u64 = pattern_id("wood_tar")
+    p.book.tags.fluids.add(id_of("c:wood_tar"), tar)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        tower(mut p, "distillation_tower", [1, 3])
+        let feed: u64 = named_part(p, "lv_input_hatch")
+        p.machines[feed].tanks[0] = Tank { fluid: tar, amount: 1000, size: 16000 }
+        let low: u64 = fraction(p, 1)
+        let high: u64 = fraction(p, 3)
+        p.machines[high].tanks[0] = Tank { fluid: tar, amount: 1, size: 16000 }
+        assert !p.run_batch(0) && p.machines[feed].tanks[0].amount == 1000
+        p.machines[high].tanks[0] = Tank { size: 16000 }
+        p.wake(high.to_u32())
+        assert p.run_batch(0) && p.machines[0].work.ticks == 40
+        for _ in 0..20 { assert p.run_batch(0) }
+        restore(mut p)?
+        for _ in 0..20 { let _ = p.run_batch(0) }
+        assert p.machines[low].tanks[0].fluid == pattern_id("creosote") && p.machines[low].tanks[0].amount == 300
+        assert p.machines[high].tanks[0].fluid == pattern_id("benzene") && p.machines[high].tanks[0].amount == 350
+    }
+}
+
+test "large distillery needs an export and single distillery mode fills the first real layer even with fluid voiding" {
+    let p: Plant = production_plant()?
+    let water: u64 = id_of("minecraft:water")
+    p.book.tags.fluids.add(id_of("c:water"), water)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        tower(mut p, "large_distillery", [])
+        p.forget()
+        tower(mut p, "large_distillery", [2, 3])
+        let feed: u64 = named_part(p, "lv_input_hatch")
+        p.machines[feed].tanks[0] = Tank { fluid: water, amount: 5, size: 16000 }
+        p.control(feed.to_u32(), 16)
+        p.control(0, 9)
+        p.control(0, 3)
+        p.control(0, 3)
+        let low: u64 = fraction(p, 2)
+        let high: u64 = fraction(p, 3)
+        p.machines[low].tanks[0] = Tank { fluid: water, amount: 1, size: 16000 }
+        assert !p.run_batch(0)
+        p.machines[low].tanks[0] = Tank { size: 16000 }
+        p.wake(low.to_u32())
+        assert p.run_batch(0)
+        let ticks: u32 = p.machines[0].work.ticks
+        for _ in 0..ticks { let _ = p.run_batch(0) }
+        assert p.machines[low].tanks[0].fluid == pattern_id("distilled_water") && p.machines[low].tanks[0].amount == 5
+        assert p.machines[high].tanks[0].amount == 0
+        p.machines[feed].tanks[0] = Tank { fluid: water, amount: 5, size: 16000 }
+        p.wake(feed.to_u32())
+        assert p.run_batch(0)
+        p.remove(high.to_u32())
+        assert !p.machines[0].multi.formed && p.machines[0].work.ticks == 0
+    }
+}
+
+test "distillation tower sleeps while idle and working ticks allocate nothing" {
+    let p: Plant = production_plant()?
+    let acid: u64 = pattern_id("diluted_hydrochloric_acid")
+    p.book.tags.fluids.add(id_of("c:diluted_hydrochloric_acid"), acid)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        tower(mut p, "distillation_tower", [1, 2])
+        for _ in 0..10 { p.tick() }
+        assert !p.awake.contains(0)
+        let feed: u64 = named_part(p, "lv_input_hatch")
+        p.machines[feed].tanks[0] = Tank { fluid: acid, amount: 2000, size: 16000 }
+        p.wake(feed.to_u32())
+        assert p.run_batch(0)
+        let start: u64 = std.perf.now_ns()
+        let allocations: u64 = std.perf.heap_allocs()
+        for _ in 0..100 { assert p.run_batch(0) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == allocations && p.machines[0].work.progress == 100
+        let _ = dbg("Distillation tower, ns per working batch tick ${elapsed / 100}")
+    }
+}

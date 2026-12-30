@@ -4,6 +4,7 @@ priv const COILS: [str; 8] = ["cupronickel", "kanthal", "nichrome", "rtm_alloy",
 priv const COIL_HEAT: [u32; 8] = [1800, 2700, 3600, 4500, 5400, 7200, 9001, 10800]
 
 pub struct Grid {
+    pub layers: Vec<Option<u32>> = []
     pub hatches: Vec<u32> = []
     pub voltage: i64 = 0
     pub tier: u8 = 0
@@ -18,6 +19,20 @@ priv fn parallel_limit(r: Rig, m: Machine) -> u32 {
 
 pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], plan: Plan) -> bool {
     let grid: Grid = Grid {}
+    if p.rig(i).name is "distillation_tower" | "large_distillery" {
+        let base: i32 = p.machines[i.to_u64()].spot.cell.y
+        for j in parts {
+            let r: view Rig = p.rig(j)
+            if r.role != .Output || r.tanks.len() != 1 { continue }
+            let y: i32 = p.machines[j.to_u64()].spot.cell.y - base
+            if y <= 0 { continue }
+            while grid.layers.len() < y.to_u64() { grid.layers.push(.None) }
+            let layer: u64 = y.to_u64() - 1
+            if grid.layers[layer] is .Some(_) { return false }
+            grid.layers[layer] = .Some(j)
+        }
+        if grid.layers.is_empty() { return false }
+    }
     let (total, amps, peak, count): (i64, i64, i64, u32) = (0, 0, 0, 0)
     for j in parts {
         let r: view Rig = p.rig(j)

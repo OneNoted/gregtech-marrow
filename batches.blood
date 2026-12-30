@@ -46,6 +46,14 @@ priv fn Plant.batch_inputs(p: Plant, i: u32, bus: Option<u32>, mut items: [Recip
     (a, b, circuits)
 }
 
+priv fn outlet(m: Machine, layer: u64) -> Option<u32> {
+    let layers: [Option<u32>] = m.current.grid.layers.view_of()
+    if m.current.recipe_type == 1 {
+        for h in layers { if h is .Some(_) { return h } }
+    }
+    if layer < layers.len() { layers[layer] } else { .None }
+}
+
 pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
     let m: view Machine = p.machines[i.to_u64()]
     let items: [Stack; 40] = [Stack {}; 40]
@@ -67,10 +75,20 @@ pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
             b += 1
         }
     }
+    let layer: u64 = 0
     for n in order.outputs.0..order.outputs.1 {
         let s: Stuff = p.book.table.stuff[n]
         if runs > 0 && s.amount > std.u32.MAX / runs { return false }
         if s.is_fluid() {
+            if !m.current.grid.layers.is_empty() {
+                let target: Option<u32> = outlet(m, layer)
+                layer += 1
+                let .Some(h) = target else { continue }
+                if m.current.recipe_type == 0 && m.multi.voiding & 2 != 0 { continue }
+                let tank: Tank = p.machines[h.to_u64()].tanks[0]
+                if tank.amount != 0 && tank.fluid != s.what || tank.size - tank.amount < s.amount * runs { return false }
+                continue
+            }
             if m.multi.voiding & 2 == 0 && pour(mut liquids[..b], s.what, s.amount * runs) != 0 { return false }
         } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { meta: if s.kind != EXACT && s.data > UNUSED { marrow.META_ID_INVALID } else { s.pile(1).meta }, ..s.pile(s.amount * runs) }, FULL_STACK).is_empty() { return false }
     }
@@ -303,11 +321,20 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         if p.machines[n].work.recipe is .Some(recipe) {
             let r: MachineRecipe = p.book.table.recipes[recipe]
             let range: (u64, u64) = if role == .Parallel { p.first_output(r) } else { electric_range(p.rig(i), r) }
+            let layer: u64 = 0
             for k in range.0..range.1 {
                 let s: Stuff = p.book.table.stuff[k]
                 let made: u32 = 0
                 for _ in 0..p.machines[n].work.parallel { made += p.times(i, k) }
-                if made > 0 { p.distribute(i, s, made * s.amount) }
+                if s.is_fluid() && !p.machines[n].current.grid.layers.is_empty() {
+                    let target: Option<u32> = outlet(p.machines[n], layer)
+                    layer += 1
+                    if made == 0 { continue }
+                    if target is .Some(h) {
+                        let _ = pour(mut p.machines[h.to_u64()].tanks, s.what, made * s.amount)
+                        p.wake(h)
+                    }
+                } else if made > 0 { p.distribute(i, s, made * s.amount) }
             }
         }
         if role == .Large || p.rig(i).name is "electric_blast_furnace" | "multi_smelter" { p.recover_ash(i) }

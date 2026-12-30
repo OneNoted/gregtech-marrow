@@ -1,0 +1,47 @@
+namespace gregtech
+
+priv fn world_tags(table: MachineTable) -> RecipeTags needs { marrow.Data } fails { BadRecipeFile } {
+    let tags: RecipeTags = RecipeTags {}
+    let seen: Set<(u8, u64)> = Set.new()
+    let members: Vec<u64> = Vec.filled(16, 0)
+    for s in table.stuff {
+        if s.kind != ITEM_TAG && s.kind != FLUID_TAG { continue }
+        if !seen.insert((s.kind, s.what)) { continue }
+        let registry: u8 = if s.kind == ITEM_TAG { marrow.TAG_KIND_ITEM } else { marrow.TAG_KIND_FLUID }
+        let count: i64 = marrow.Data.resolved_tag_entries(registry, s.what, mut members)
+        if count < 0 { fail BadRecipeFile {} }
+        if count.to_u64() > members.len() {
+            members = Vec.filled(count.to_u64(), 0)
+            if marrow.Data.resolved_tag_entries(registry, s.what, mut members) != count { fail BadRecipeFile {} }
+        }
+        for i in 0..count.to_u64() {
+            if s.kind == ITEM_TAG { tags.items.add(s.what, members[i]) } else { tags.fluids.add(s.what, members[i]) }
+        }
+    }
+    move tags
+}
+
+pub fn RecipeBook.load() -> RecipeBook needs { marrow.Assets, marrow.Data, marrow.Core } {
+    let file: u64 = id_of(MACHINE_FILE)
+    let empty: Vec<u8> = []
+    let size: i64 = marrow.Assets.read_asset(file, mut empty)
+    if size < 24 || size > 16777204 { return RecipeBook {} }
+    let bytes: Vec<u8> = Vec.filled(size.to_u64(), 0)
+    if marrow.Assets.read_asset(file, mut bytes) != size { return RecipeBook {} }
+    let table: MachineTable = MachineTable.decode(bytes) catch { _ => {
+        marrow.Core.log(marrow.LogLevel.Error, "Invalid GregTech machine recipe file")
+        return RecipeBook {}
+    } }
+    let book: RecipeBook = RecipeBook.index(move table, RecipeTags {})
+    book.refresh()
+    move book
+}
+
+pub fn RecipeBook.refresh(mut book: RecipeBook) needs { marrow.Data } {
+    if book.table.recipes.is_empty() { return }
+    let revision: u64 = marrow.Data.data_revision()
+    if book.revision == revision { return }
+    let tags: RecipeTags = world_tags(book.table) catch { _ => return }
+    book.tags = move tags
+    book.revision = revision
+}

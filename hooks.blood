@@ -8,6 +8,7 @@ pub struct HeldTool {
 }
 
 pub struct Mod {
+    pub machines: RecipeBook = RecipeBook {}
     pub materials: Materials
     pub kinds: Vec<ToolType>
     pub tools: Map<u64, HeldTool>
@@ -209,8 +210,11 @@ priv fn Mod.on_loot(m: Mod, info: marrow.LootContextInfo, actors: marrow.LootAct
     pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
 }
 
-pub fn on_world_load() needs { marrow.Core } {
-    with_mod { m => m.forget() }
+pub fn on_world_load() needs { marrow.Core, marrow.Data, marrow.Assets } {
+    with_mod { m =>
+        m.forget()
+        m.machines = RecipeBook.load()
+    }
 }
 
 priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
@@ -226,6 +230,7 @@ pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
 }
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    m.machines.refresh()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }
     if !m.fellings.is_empty() { m.fell_on() }

@@ -310,6 +310,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     write_blobs(mut clot)
     w.write_forms(mut clot, book)?
     w.tag_extras(book)
+    machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
     write_sounds(mut clot)
     for c in rows(TEXTS) { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }

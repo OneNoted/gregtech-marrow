@@ -1,0 +1,30 @@
+namespace gregtech
+
+priv const MACHINE_ITEMS: str = """
+basalt|minecraft:basalt
+granite_red|gtceu:red_granite
+marble|gtceu:marble
+chests/wooden|minecraft:chest minecraft:trapped_chest
+dough|gtceu:dough
+glass|minecraft:glass minecraft:tinted_glass
+gravel|minecraft:gravel
+sand|minecraft:sand minecraft:red_sand
+storage_blocks/concrete|gtceu:light_concrete gtceu:dark_concrete
+"""
+
+pub fn machine_tags(mut tags: Map<str, Vec<str>>) {
+    for c in rows(MACHINE_ITEMS) {
+        for item in words(c[1]) { put_tag(mut tags, "c:${c[0]}", item) }
+    }
+    for coral in ["brain", "bubble", "fire", "horn", "tube"] {
+        put_tag(mut tags, "c:corals", "minecraft:${coral}_coral")
+        put_tag(mut tags, "c:coral_blocks", "minecraft:${coral}_coral_block")
+    }
+    for colour in COLOURS {
+        if colour != "white" { put_tag(mut tags, "c:lenses/$colour", "gtceu:${colour}_glass_lens") }
+        put_tag(mut tags, "c:concretes", "minecraft:${colour}_concrete")
+        put_tag(mut tags, "c:glass", "minecraft:${colour}_stained_glass")
+        put_tag(mut tags, "c:stained_glass", "minecraft:${colour}_stained_glass")
+        put_tag(mut tags, "c:stained_glass_panes", "minecraft:${colour}_stained_glass_pane")
+    }
+}

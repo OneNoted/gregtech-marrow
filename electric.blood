@@ -142,15 +142,22 @@ pub fn Plant.emit(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     p.machines[n].energy >= voltage
 }
 
-pub fn Plant.indicate(mut p: Plant, i: u32) needs { marrow.WorldWrite } {
-    let e: Power = p.rig(i).power
-    if e.capacity == 0 || e.kind is .Inlet | .Outlet | .Diode | .Hull { return }
-    let m: view Machine = p.machines[i.to_u64()]
-    let level: u8 = if m.energy <= 0 { 0 } else { (m.energy * 14 / e.capacity).to_u8() + 1 }
+pub fn Machine.indicate(mut m: Machine, energy: i64, capacity: i64) needs { marrow.WorldWrite } {
+    let level: u8 = if energy <= 0 || capacity <= 0 { 0 } else { (energy.to_f32() / capacity.to_f32() * 14.0).to_u8() + 1 }
     if m.current.signal == level { return }
     let s: Place = m.spot
     marrow.WorldWrite.comparator_set(s.dim, s.cell.x, s.cell.y, s.cell.z, level)
-    p.machines[i.to_u64()].current.signal = level
+    m.current.signal = level
+}
+
+pub fn Plant.indicate(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let e: Power = p.rig(i).power
+    if e.kind is .Inlet | .Outlet | .Diode | .Hull { return }
+    let n: u64 = i.to_u64()
+    let (energy, capacity): (i64, i64) = if e.kind is .Buffer | .Charger {
+        battery_totals(p.machines[n].items, p.rigs.cells)
+    } else { (p.machines[n].energy, e.capacity) }
+    p.machines[n].indicate(energy, capacity)
 }
 
 pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {

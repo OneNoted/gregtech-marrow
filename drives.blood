@@ -106,8 +106,10 @@ pub fn Plant.advance(mut p: Plant, i: u32) -> bool needs { marrow.WorldWrite } {
     let .Some(recipe) = m.work.recipe else { return false }
     let row: view MachineRecipe = p.book.table.recipes[recipe]
     if row.conditions < row.end { return false }
-    p.machines[n].energy -= p.machines[n].work.eu
+    let capacity: i64 = r.power.capacity
+    let next: i64 = m.energy - m.work.eu
+    p.machines[n].energy = next
     p.machines[n].work.progress += 1
-    p.indicate(i)
+    p.machines[n].indicate(next, capacity)
     true
 }

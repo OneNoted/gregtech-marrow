@@ -140,3 +140,14 @@ pub fn Plant.valid_cells(p: Plant, i: u32, s: storage.ContainerSession) -> bool 
     }
     true
 }
+
+priv fn battery_totals(items: [Stack], cells: Map<u64, Battery>) -> (i64, i64) needs { marrow.WorldRead } {
+    let (energy, capacity): (i64, i64) = (0, 0)
+    for s in items {
+        if cells.lookup(s.item) is .Some(b) {
+            capacity += std.num.min(b.capacity, std.i64.MAX - capacity)
+            energy += std.num.min(b.charge(s), std.i64.MAX - energy)
+        }
+    }
+    (energy, capacity)
+}

@@ -52,17 +52,9 @@ pub fn Window.electric_panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32, c
     frame("base/title_bar_background", (x + 8.0, y - 16.0), (156.0, 16.0))
     marrow.Ui.glyph_run("gt.title", w.labels.get("block.gtceu.${r.name}"), x + 12.0, y - 12.0, 0, 0.9, INK, 0)
     let tier: str = voltage_name(w.view.tier)
-    let (energy, capacity): (i64, i64) = (w.view.energy, w.view.capacity)
-    if r.power.kind is .Charger | .Buffer {
-        energy = 0
-        capacity = 0
-        for s in w.view.items {
-            if cells.lookup(s.item) is .Some(b) {
-                capacity += std.num.min(b.capacity, std.i64.MAX - capacity)
-                energy += std.num.min(b.charge(s), std.i64.MAX - energy)
-            }
-        }
-    }
+    let (energy, capacity): (i64, i64) = if r.power.kind is .Charger | .Buffer {
+        battery_totals(w.view.items, cells)
+    } else { (w.view.energy, w.view.capacity) }
     let area: marrow.Rect = marrow.rect(x + 175.0, y + 3.0, 28.0, 60.0)
     let part: f32 = if capacity == 0 { 0.0 } else { std.num.clamp(energy.to_f32() / capacity.to_f32(), 0.0, 1.0) }
     picture_at("widget/energy_bar_background", (28.0, 60.0), (area.x, area.y))

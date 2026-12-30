@@ -28,6 +28,7 @@ pub struct Mod {
     pub tips: Tips = Tips {}
     pub chunks_seen: u64 = 0
     pub save_broken: bool = false
+    pub opened: bool = false
 }
 
 pub struct Anchor {
@@ -235,14 +236,16 @@ priv fn Mod.on_loot(m: Mod, info: marrow.LootContextInfo, actors: marrow.LootAct
     pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
 }
 
-pub fn on_world_load() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Save, marrow.WorldWrite } {
-    with_mod { m =>
-        m.forget()
-        m.plant.book = RecipeBook.load()
-        m.open_plant()
-        m.plant.read_biomes()
-        m.plant.read_ores()
-    }
+pub fn on_world_load() needs { marrow.Core } {
+    with_mod { m => m.forget() }
+}
+
+priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    m.opened = true
+    m.plant.book = RecipeBook.load()
+    m.plant.read_biomes()
+    m.plant.read_ores()
+    m.open_plant()
 }
 
 priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
@@ -251,10 +254,17 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.fellings.clear()
     m.leaves = Canopy {}
     m.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
+    m.opened = false
+    m.viewers.clear()
+    m.listeners.clear()
+    m.window.open = false
+    m.ears = Ears {}
+    m.plant.forget()
 }
 
-pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+pub fn on_server_tick() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Net, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     with_mod { m =>
+        if !m.opened { m.open_world() }
         m.tick()
         m.run_plant()
     }

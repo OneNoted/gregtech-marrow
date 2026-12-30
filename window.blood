@@ -185,12 +185,20 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets
     }
 }
 
-pub fn Window.hear(mut w: Window) needs { marrow.Net } {
-    let bytes: Vec<u8> = Vec.zeroed_u8(8192)
-    while marrow.Net.recv(id_of(TO_PLAYER), mut bytes.view_of_mut()) is .Some((_, size)) {
-        if size > 8192 { continue }
-        w.view = View.decode(bytes.view_of()[..size.to_u64()]) catch { _ => continue }
+pub fn Window.hear(mut w: Window) needs { marrow.Net, marrow.Ui } {
+    let none: [u8; 0] = []
+    while marrow.Net.peek(id_of(TO_PLAYER), mut none) is .Some(next) {
+        let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
+        let _ = marrow.Net.recv(id_of(TO_PLAYER), mut bytes.view_of_mut())
+        w.view = View.decode(bytes) catch { _ => continue }
         w.open = true
+        if w.view.patches.is_empty() { continue }
+        let names: Map<u32, u32> = Map.new()
+        for p in w.view.patches {
+            let own: u32 = marrow.Ui.component_intern_client(p.1)
+            if own != marrow.META_ID_INVALID { names.insert(p.0, own) }
+        }
+        w.view.rename_metas(names)
     }
 }
 

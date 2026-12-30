@@ -64,13 +64,8 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.Wo
     m.serve_ears()
 }
 
-pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldWrite } {
-    m.viewers.clear()
-    m.listeners.clear()
-    m.ears = Ears {}
-    m.window.open = false
+pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     m.chunks_seen = 0
-    m.plant.forget()
     m.plant.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
     m.save_broken = false
     let none: [u8; 0] = []
@@ -82,19 +77,29 @@ pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.World
     } else {
         m.plant.load(bytes, { patch => marrow.WorldWrite.component_merge(0, patch) }) catch { _ => m.save_broken = true }
     }
-    for n in 0..m.plant.machines.len() { m.plant.machines[n].away = true }
-    if m.save_broken { marrow.Core.log(marrow.LogLevel.Error, "GregTech cannot read the machines of this world. It leaves the file alone and starts without them.") }
+    if m.save_broken {
+        m.plant.forget()
+        marrow.Core.log(marrow.LogLevel.Error, "GregTech cannot read the machines of this world. It leaves the file alone and starts without them.")
+    }
+    for i in 0..m.plant.machines.len() {
+        let s: Place = m.plant.machines[i].spot
+        m.plant.machines[i].away = marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z) == marrow.BLOCK_UNLOADED
+    }
+}
+
+pub fn patch_of(meta: u32) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let none: [u8; 0] = []
+    let size: i64 = marrow.WorldRead.component_export(meta, mut none)
+    if size <= 0 { return .None }
+    let bytes: Vec<u8> = Vec.zeroed_u8(size.to_u64())
+    if marrow.WorldRead.component_export(meta, mut bytes.view_of_mut()) == size { .Some(move bytes) } else { .None }
 }
 
 priv fn Mod.write_plant(m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead } {
-    if m.save_broken { return }
+    if m.save_broken || !m.opened { return }
     let metas: Vec<(u32, Vec<u8>)> = []
     for meta in m.plant.metas() {
-        let none: [u8; 0] = []
-        let size: i64 = marrow.WorldRead.component_export(meta, mut none)
-        if size <= 0 { continue }
-        let bytes: Vec<u8> = Vec.zeroed_u8(size.to_u64())
-        if marrow.WorldRead.component_export(meta, mut bytes.view_of_mut()) == size { metas.push((meta, move bytes)) }
+        if patch_of(meta) is .Some(bytes) { metas.push((meta, move bytes)) }
     }
     if !marrow.Save.save_blob(id_of(SAVE_KEY), m.plant.save(metas)) { marrow.Core.log(marrow.LogLevel.Error, "GregTech could not save its machines.") }
 }

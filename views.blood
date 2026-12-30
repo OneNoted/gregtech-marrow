@@ -20,6 +20,7 @@ pub struct View {
     pub items: Vec<Stack> = []
     pub tanks: Vec<Tank> = []
     pub numbers: Vec<i32> = []
+    pub patches: Vec<(u32, Vec<u8>)> = []
 }
 
 pub struct Layout {
@@ -86,6 +87,12 @@ pub fn View.encode(v: View) -> Vec<u8> {
     }
     b.push_byte(v.numbers.len().to_u8())
     for n in v.numbers { b.push_u32_le(n.to_u32()) }
+    b.push_byte(v.patches.len().to_u8())
+    for p in v.patches {
+        b.push_u32_le(p.0)
+        b.push_u32_le(p.1.len().to_u32())
+        b.push_bytes(p.1)
+    }
     b.into_vec()
 }
 
@@ -119,7 +126,24 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     v.items = read_stacks(mut r)?
     for _ in 0..(r.u16_le() ?? fail BadSave {}) { v.tanks.push(Tank { fluid: long(mut r)?, amount: word(mut r)?, size: word(mut r)? }) }
     for _ in 0..small(mut r)? { v.numbers.push(word(mut r)?.to_i32()) }
+    for _ in 0..small(mut r)? {
+        let meta: u32 = word(mut r)?
+        let size: u64 = word(mut r)?.to_u64()
+        v.patches.push((meta, std.slice.to_vec(r.take(size) ?? fail BadSave {})))
+    }
     move v
+}
+
+pub fn View.metas(v: View) -> Vec<u32> {
+    let out: Vec<u32> = []
+    if v.carried.meta != 0 { out.push(v.carried.meta) }
+    for s in v.items { if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) } }
+    move out
+}
+
+pub fn View.rename_metas(mut v: View, names: Map<u32, u32>) {
+    v.carried.meta = names.lookup(v.carried.meta) ?? 0
+    for s in mut v.items { s.meta = names.lookup(s.meta) ?? 0 }
 }
 
 priv fn block_size(count: u64, extra: u64) -> (f32, f32) {

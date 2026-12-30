@@ -79,9 +79,15 @@ pub fn Mod.close(mut m: Mod, player: u32) needs { marrow.WorldWrite } {
     let _ = m.viewers.swap_remove(at) catch { _ => return }
 }
 
-priv fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net } {
+priv const MOST_PATCHES: u64 = 255
+
+priv fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net, marrow.WorldRead } {
     let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
-    let bytes: Vec<u8> = m.plant.view(i, m.viewers[at].carried).encode()
+    let view: View = m.plant.view(i, m.viewers[at].carried)
+    if !m.sees_own_plant() {
+        for meta in view.metas() { if view.patches.len() < MOST_PATCHES { if patch_of(meta) is .Some(bytes) { view.patches.push((meta, move bytes)) } } }
+    }
+    let bytes: Vec<u8> = view.encode()
     let sum: u64 = std.hash.xxh64(bytes, 1)
     if m.viewers[at].sent == sum { return }
     if marrow.Net.send_player(m.viewers[at].player, id_of(TO_PLAYER), bytes) { m.viewers[at].sent = sum }

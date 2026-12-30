@@ -74,3 +74,21 @@ test "a hopper on an item pipe reaches the crate behind it" {
     assert p.machines[1].items[0] == s
     assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 0, s, false)) == 0
 }
+
+test "a super chest shows and gives all it holds" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } { let _ = p.place("lv_super_chest", 0) }
+    let s: Stack = Stack { item: id_of("minecraft:emerald"), count: 100000 }
+    let back: u8 = opposite(p.machines[0].facing.to_u64()).to_u8()
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, back, s, false)) == 0
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 1, s, false)) == 100000
+    assert p.machines[0].items[0] == s
+    marrow.sim_set_port_io_request(sim, .Some(asked_port(marrow.PORT_IO_OP_QUERY, 0, 1, Stack {}, false)))
+    provide { marrow.SimHost(sim) } { p.trade(asked_port(marrow.PORT_IO_OP_QUERY, 0, 1, Stack {}, false)) }
+    let .Some(told) = marrow.sim_take_port_io_reply(sim) else { assert false; return }
+    assert told.slots.len() == 1 && told.slots[0].amount == 100000 && told.slots[0].capacity == 100000
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 1, s.of(5000), false)) == 5000
+    assert p.machines[0].items[0].count == 95000
+}

@@ -57,3 +57,14 @@ test "electric EU energy hatches accept only on the front and generators send on
     p.pass(2)
     assert p.machines[b].energy == 64 && p.machines[a].energy == 64
 }
+
+test "electric EU world accelerator draws three or six packets and stops without power" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_world_accelerator", 0)
+    p.machines[n].energy = 288
+    p.pass(1)
+    assert p.machines[n].energy == 192
+    p.machines[n].current.mode = 1
+    p.pass(2)
+    assert p.machines[n].energy == 0 && p.awake.is_empty()
+}

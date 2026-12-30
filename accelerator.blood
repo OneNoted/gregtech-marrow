@@ -1,0 +1,37 @@
+namespace gregtech
+
+pub fn Plant.accelerate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status == .Paused { return false }
+    let random: bool = p.machines[n].current.mode == 0
+    let tier: u8 = p.rig(i).tier
+    let cost: i64 = volts(tier) * (if random { 3 } else { 6 })
+    if p.machines[n].energy < cost { p.machines[n].work.status = .Idle; return false }
+    p.machines[n].energy -= cost
+    p.machines[n].work.status = .Working
+    let s: Place = p.machines[n].spot
+    if !random {
+        for side in 0..6u64 {
+            let at: Place = neighbour(s, side)
+            if p.find(at) is .Some(_) { continue }
+            let c: Cell = at.cell
+            let _ = marrow.WorldWrite.tick_block_entity(s.dim, c.x, c.y, c.z, (1u16 << tier.to_u16()) - 1)
+        }
+        return true
+    }
+    let t: u64 = tier.to_u64()
+    let count: u64 = t * t * t
+    let left: u64 = count
+    for _ in 0..count * 3 {
+        let c: Cell = Cell {
+            x: s.cell.x + (p.dice.next_u64() % (2 * t + 1)).to_i32() - tier.to_i32()
+            y: s.cell.y + (p.dice.next_u64() % (2 * t + 1)).to_i32() - tier.to_i32()
+            z: s.cell.z + (p.dice.next_u64() % (2 * t + 1)).to_i32() - tier.to_i32()
+        }
+        if c != s.cell && marrow.WorldWrite.random_tick_block(s.dim, c.x, c.y, c.z) {
+            left -= 1
+            if left == 0 { break }
+        }
+    }
+    true
+}

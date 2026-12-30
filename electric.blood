@@ -44,8 +44,9 @@ priv fn voltage_tier(v: i64) -> u8 {
 priv fn power_of(m: MachineKind) -> Power {
     let v: i64 = volts(m.tier)
     let kind: Supply = match m.kind {
-        "SimpleTiered" | "RockCrusher" | "Miner" | "Pump" | "Fisher" | "BlockBreaker" | "ItemCollector" | "AirScrubber" | "WorldAccelerator" => .Consumer,
+        "SimpleTiered" | "RockCrusher" | "Miner" | "Pump" | "Fisher" | "BlockBreaker" | "ItemCollector" | "AirScrubber" => .Consumer,
         "SimpleGenerator" => .Generator,
+        "WorldAccelerator" => return Power { kind: .Consumer, capacity: v * 256, voltage: v, amps: 8 },
         "BatteryBuffer" | "Charger" => {
             let count: i64 = if m.id.ends_with("_16x") { 16 } else if m.id.ends_with("_8x") { 8 } else { 4 }
             return Power { kind: if m.kind == "Charger" { .Charger } else { .Buffer }, capacity: 32 * count * v, voltage: v, amps: count }
@@ -71,7 +72,7 @@ pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
     match e.kind {
         .Consumer => {
             let active: bool = m.work.status is .Working | .Waiting
-            (v, if active && m.energy < e.capacity / 2 { 2 } else { 1 })
+            (v, if active && e.amps == 1 && m.energy < e.capacity / 2 { 2 } else { e.amps })
         },
         .Inlet if front && m.work.status != .Paused => (v, e.amps),
         .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },
@@ -167,6 +168,8 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
             if sneaks { m.plant.machines[n].current.allow ^= 3 } else { m.plant.machines[n].current.automatic ^= 3 }
         } else { return false }
     } else { match m.plant.rig(i).power.kind {
+        .Consumer if m.plant.rig(i).job == .Accelerator && tool.name == "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
+        .Consumer if m.plant.rig(i).job == .Accelerator && tool.name == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
         .Transformer if tool.name is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
         .Diode if tool.name == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
         .Inlet | .Outlet | .Consumer | .Generator if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },

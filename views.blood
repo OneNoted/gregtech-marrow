@@ -213,6 +213,6 @@ pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
         },
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => .Some(boiler_layout(r.job, metal)),
         .Crate => .Some(crate_layout(r.items_in)),
-        .Nothing | .Pipe | .Cable | .Grid | .Electric | .Drum => .None,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Electric | .Drum => .None,
     }
 }

@@ -237,13 +237,13 @@ priv fn Plant.identify(mut p: Plant, state: u32) -> u64 needs { marrow.WorldRead
     id
 }
 
-pub fn Plant.read_box(mut p: Plant, dim: i32, b: Bounds) -> Vec<u64> needs { marrow.WorldRead } {
+pub fn Plant.read_box(mut p: Plant, dim: i32, b: Bounds) -> (Vec<u64>, Vec<u32>) needs { marrow.WorldRead } {
     let c: Cell = b.low
     let states: Vec<u32> = Vec.filled(b.volume(), marrow.BLOCK_UNLOADED)
     let _ = marrow.WorldRead.get_blocks(dim, c.x, c.y, c.z, (b.high.x - c.x + 1).to_u32(), (b.high.y - c.y + 1).to_u32(), (b.high.z - c.z + 1).to_u32(), mut states)
     let blocks: Vec<u64> = Vec.with_capacity(states.len())
     for state in states { blocks.push(p.identify(state)) }
-    move blocks
+    (move blocks, move states)
 }
 
 priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -260,7 +260,7 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
     let b: Bounds = pattern.bounds(s.cell, front, roll, false)
     if mirror { b = b.union(pattern.bounds(s.cell, front, roll, true)) }
     p.machines[n].multi.bounds = .Some(b)
-    let blocks: Vec<u64> = p.read_box(s.dim, b)
+    let (blocks, states): (Vec<u64>, Vec<u32>) = p.read_box(s.dim, b)
     let sleeping: bool = false
     for flip in [false, true] {
         if flip && !mirror { break }
@@ -280,7 +280,7 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
                     }
                 },
                 .Formed => {
-                    if p.attach(i, plan, blocks) {
+                    if p.attach(i, plan, blocks, states) {
                         if !p.machines[n].multi.formed && p.machines[n].work.chances.is_empty() {
                             p.machines[n].work.chances = Vec.with_capacity(4)
                         }

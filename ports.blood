@@ -1,6 +1,6 @@
 namespace gregtech
 
-pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u32]) -> bool needs { marrow.WorldRead } {
     let n: u64 = i.to_u64()
     let parts: Vec<u32> = []
     let steam: Option<u32> = .None
@@ -11,7 +11,9 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
         let role: Role = p.rigs.all[r.to_u64()].role
         let s: Place = Place { dim: p.machines[n].spot.dim, cell: plan.bounds.cell(c.index) }
         if s == p.machines[n].spot { continue }
-        let .Some(part) = p.settle(s, block) else { return false }
+        let part: u32 = if p.find(s) is .Some(found) { found } else {
+            p.add(s, r, (facing_of(states[c.index.to_u64()]) ?? 2).to_u8())
+        }
         let m: view Machine = p.machines[part.to_u64()]
         if m.rig != r || m.away { return false }
         if p.rig(part).exclusive && !m.multi.owners.is_empty() && !m.multi.owners.contains(i) {

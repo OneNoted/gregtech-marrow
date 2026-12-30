@@ -386,7 +386,8 @@ test "multiblock controllers release exclusive parts and wake both owners of a s
                 let wall: Cell = BASE.step(5, 1)
                 blocks[plan.bounds.index(wall).to_u64()] = pattern_id(if shared { "steam_input_bus" } else { "coke_oven_hatch" })
                 assert p.rigs.patterns[k].check(plan, blocks) == .Formed
-                assert p.attach(i, plan, blocks) == (shared || i == a)
+                let states: Vec<u32> = Vec.filled(blocks.len(), 0)
+                assert p.attach(i, plan, blocks, states) == (shared || i == a)
             }
             let h: u32 = p.find(Place { dim: 0, cell: BASE.step(5, 1) }) ?? 999
             assert p.machines[h.to_u64()].multi.owners.len() == (if shared { 2 } else { 1 })
@@ -493,5 +494,36 @@ test "multiblock maintenance consumes one tape and a blocked muffler prevents ig
         assert !p.ready_boiler(i)
         p.machines[exhaust].facing = 3
         assert p.ready_boiler(i)
+    }
+}
+
+test "multiblock brittle charcoal drops one to three charcoal without a tool" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let info: marrow.LootContextInfo = marrow.loot_context_info_empty()
+        info.flags = marrow.LOOT_FLAG_HAS_BLOCK
+        info.block_hash = id_of("gtceu:brittle_charcoal")
+        let block: marrow.LootStack = marrow.LootStack { item_hash: info.block_hash, count: 1, meta_id: 0 }
+        marrow.sim_begin_loot_modify(sim, info, [block])
+        on_loot_modify()
+        let got: Vec<marrow.LootStack> = marrow.sim_finish_loot_modify(sim)
+        assert got.len() == 1 && got[0].item_hash == id_of("minecraft:charcoal")
+        assert got[0].count >= 1 && got[0].count <= 3
+    }
+}
+
+test "multiblock matchbox gives paper on the sixteenth use" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 1, 0, BASE.middle())
+    provide { marrow.SimHost(sim) } {
+        let u: User = User { player: 1, dim: 0, slot: 0, creative: false }
+        let box: Stack = Stack { item: id_of("gtceu:matchbox"), count: 1 }
+        assert marrow.WorldWrite.set_player_slot(1, 0, to_handle(box))
+        for _ in 0..15 { assert use_match(u) }
+        assert from_handle(marrow.WorldRead.player_slot_get(1, 0)).item == box.item
+        assert use_match(u)
+        assert from_handle(marrow.WorldRead.player_slot_get(1, 0)).item == id_of("minecraft:paper")
     }
 }

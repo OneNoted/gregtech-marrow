@@ -25,6 +25,7 @@ pub struct Work {
     pub attempts: u32 = 0
     pub delay: u32 = 0
     pub chances: Vec<(u64, i32)> = []
+    pub cooks: u64 = 0
 }
 
 pub struct Boiler {

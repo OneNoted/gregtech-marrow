@@ -154,3 +154,53 @@ test "saving and loading keeps everything, and a damaged save is refused" {
         assert (try half.load(saved.view_of()[..cut], { _ => 0 })).is_err()
     }
 }
+
+test "a steam furnace learns what the game can smelt, and a save in the middle of it loses nothing" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_furnace", 0)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_add_cooking_recipe(sim, marrow.COOKING_SMELTING, RAW, marrow.CookingMatch {
+        result: marrow.StackHandle { key: resource.key_from_bits(HAMMERED), amount: 1, aux_val: 0 }
+        experience: 0.7
+        cooking_time: 200
+    })
+    provide { marrow.SimHost(sim) } {
+        p.machines[at].items[0] = Stack { item: RAW, count: 2 }
+        p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+        for _ in 0..100 { p.tick() }
+        assert p.machines[at].work.progress > 90 && p.machines[at].items[0].count == 1
+        let bytes: Vec<u8> = p.save([])
+        let q: Plant = hammer_plant(10000)
+        q.load(bytes, { _ => 0 })?
+        for _ in 0..320 { q.tick() }
+        assert q.machines[0].items[1] == Stack { item: HAMMERED, count: 2 }
+        q.machines[0].items[0] = Stack { item: HAMMERED, count: 1 }
+        q.wake(0)
+        for _ in 0..5 { q.tick() }
+        assert q.awake.is_empty()
+    }
+}
+
+test "a rock crusher works only between lava and water" {
+    let p: Plant = small_plant(
+        [MachineRecipe { id: 1, kind: id_of("gtceu:rock_breaker"), category: 0, ticks: 16, eu: 7, start: 0, outputs: 1, conditions: 2, end: 4 }],
+        [Stuff { kind: ITEM, what: RAW, chance: 0 }, Stuff { kind: ITEM, what: RAW }, Stuff { kind: ADJACENT_FLUID, what: 31 }, Stuff { kind: ADJACENT_FLUID, what: 32 }],
+    )
+    let at: u64 = p.place("hp_steam_rock_crusher", 0)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_fluid_block(sim, 31, 901, 0)
+    marrow.sim_set_fluid_block(sim, 32, 902, 0)
+    provide { marrow.SimHost(sim) } {
+        p.machines[at].items[0] = Stack { item: RAW, count: 1 }
+        p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+        marrow.WorldWrite.set_block(0, -1, 64, 0, 901)
+        marrow.WorldWrite.set_block(0, 1, 65, 1, 902)
+        for _ in 0..40 { p.tick() }
+        assert p.machines[at].work.status == .Idle && p.awake.len() == 1
+        marrow.WorldWrite.set_block(0, 1, 65, 0, 902)
+        for _ in 0..40 { p.tick() }
+        assert p.machines[at].items[1].count >= 1 && p.machines[at].items[0].count == 1
+    }
+}

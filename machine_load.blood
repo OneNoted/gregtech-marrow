@@ -50,5 +50,6 @@ pub fn RecipeBook.refresh(mut book: RecipeBook) needs { marrow.Data } {
     let tags: RecipeTags = world_tags(book.table) catch { _ => return }
     if marrow.Data.data_revision() != revision { return }
     book.tags = move tags
+    book.asked.clear()
     book.revision = revision
 }

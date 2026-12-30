@@ -207,7 +207,7 @@ priv fn Writer.tag(mut w: Writer, form: Form, m: Material, id: str, own: bool) {
     if form.name == "endstone" { put_tag(mut w.block_tags, "minecraft:dragon_immune", id) }
 }
 
-priv fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<str>>) {
+pub fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<str>>) {
     tags.for_each { tag, ids =>
         let p: Vec<str> = tag.split(":")
         clot.add_asset("data/${p[0]}/tags/$folder/${p[1]}.json", "{\"values\":[\"${std.text.join(ids, "\",\"")}\"]}")
@@ -290,6 +290,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     w.write_fluids(mut clot, book.materials)
     w.write_parts(mut clot)?
     w.write_machines(mut clot)
+    w.write_harms(mut clot)
     write_trees(mut clot)
     write_blobs(mut clot)
     w.write_forms(mut clot, book)?

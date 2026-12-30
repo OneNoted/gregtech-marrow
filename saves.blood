@@ -133,7 +133,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         p.machines[i].vent = flags[3] != 0
         p.machines[i].work = Work {
             status: status_of(flags[4]), stop_after: flags[5] != 0, recipe: recipes.lookup(recipe), eu
-            ticks: words[0], progress: words[1], attempts: words[2], delay: words[3]
+            ticks: words[0], progress: words[1], attempts: words[2], delay: words[3], cooks: if recipes.contains(recipe) { 0 } else { recipe }
         }
         p.machines[i].boiler = Boiler { heat: words[4], cooling: words[5], dry, burns }
         p.machines[i].energy = energy

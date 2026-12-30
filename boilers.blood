@@ -193,10 +193,7 @@ pub fn Plant.let_off(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
     let c: Cell = s.cell.step(side, 1)
     clear_snow(s.dim, c, marrow.WorldRead.get_block(s.dim, c.x, c.y, c.z))
     if plugged(s.dim, c) { return false }
-    let near: [ai.EntityId; 16] = [ai.EntityId.null(); 16]
-    let low: marrow.Vec3d = marrow.Vec3d { x: c.x.to_f64(), y: c.y.to_f64(), z: c.z.to_f64() }
-    let count: u32 = marrow.WorldRead.entity_query_box(s.dim, low, marrow.Vec3d { x: low.x + 1.0, y: low.y + 1.0, z: low.z + 1.0 }, mut near)
-    for n in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[n], id_of("gtceu:heat"), if p.rig(i).steel { 12.0 } else { 6.0 }, ai.EntityId.null()) }
+    hurt_near(Place { dim: s.dim, cell: c }, 0.0, "gtceu:heat", if p.rig(i).steel { 12.0 } else { 6.0 })
     puff(s, side)
     p.machines[i.to_u64()].vent = false
     true

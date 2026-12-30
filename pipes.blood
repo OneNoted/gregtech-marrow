@@ -146,20 +146,6 @@ priv fn cloud(s: Place, kind: str, count: u32) needs { marrow.WorldWrite } {
     let _ = marrow.WorldWrite.spawn_particle(s.dim, id_of(kind), s.cell.middle(), marrow.Vec3d { x: 0.1, y: 0.3, z: 0.1 }, 0.1, count, 0, 0)
 }
 
-priv fn hurt_near(s: Place, far: f64, damage: str, amount: f32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let c: marrow.Vec3d = s.cell.middle()
-    let near: [ai.EntityId; 16] = [ai.EntityId.null(); 16]
-    let reach: f64 = far + 0.5
-    let count: u32 = marrow.WorldRead.entity_query_box(s.dim, marrow.Vec3d { x: c.x - reach, y: c.y - reach, z: c.z - reach }, marrow.Vec3d { x: c.x + reach, y: c.y + reach, z: c.z + reach }, mut near)
-    for n in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[n], id_of(damage), amount, ai.EntityId.null()) }
-}
-
-pub fn burn_damage(kelvin: u32, times: f32, most: f32) -> (str, f32) {
-    if kelvin > 320 { return ("gtceu:heat", std.num.min(std.f32.floor(times * (kelvin - 300).to_f32() / 50.0), most)) }
-    if kelvin < 260 { return ("minecraft:freeze", std.num.min(std.f32.floor(times * (273 - kelvin).to_f32() / 25.0), most)) }
-    ("gtceu:heat", 0.0)
-}
-
 priv fn Plant.lucky(mut p: Plant, one_in: u64) -> bool {
     p.dice.next_u64() % one_in == 0
 }

@@ -1,0 +1,35 @@
+namespace gregtech
+
+priv const HARMS: str = """
+heat|bypasses_armor is_fire|%s was boiled alive|%s was boiled alive by %s
+chemical|bypasses_armor|%s had a chemical accident|
+electric|is_lightning|%s was electrocuted|
+explosion|is_explosion|%s exploded|%s exploded with help of %s
+radiation|bypasses_armor|%s glows with joy now|
+turbine|bypasses_armor|%s put their head into a turbine|
+"""
+
+pub fn Writer.write_harms(mut w: Writer, mut clot: pack.ClotBuilder) {
+    let tags: Map<str, Vec<str>> = Map.new()
+    for c in rows(HARMS) {
+        clot.add_asset("data/$NS/damage_type/${c[0]}.json", "{\"exhaustion\":0.0,\"message_id\":\"$NS.${c[0]}\",\"scaling\":\"when_caused_by_living_non_player\"}")
+        for tag in c[1].split(" ") { put_tag(mut tags, "minecraft:$tag", "$NS:${c[0]}") }
+        w.lang.push("\"death.attack.$NS.${c[0]}\":\"${c[2]}\"")
+        if !c[3].is_empty() { w.lang.push("\"death.attack.$NS.${c[0]}.player\":\"${c[3]}\"") }
+    }
+    write_tags(mut clot, "damage_type", tags)
+}
+
+pub fn burn_damage(kelvin: u32, times: f32, most: f32) -> (str, f32) {
+    if kelvin > 320 { return ("gtceu:heat", std.num.min(std.f32.floor(times * (kelvin - 300).to_f32() / 50.0), most)) }
+    if kelvin < 260 { return ("minecraft:freeze", std.num.min(std.f32.floor(times * (273 - kelvin).to_f32() / 25.0), most)) }
+    ("gtceu:heat", 0.0)
+}
+
+pub fn hurt_near(s: Place, far: f64, damage: str, amount: f32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let c: marrow.Vec3d = s.cell.middle()
+    let near: [ai.EntityId; 16] = [ai.EntityId.null(); 16]
+    let reach: f64 = far + 0.5
+    let count: u32 = marrow.WorldRead.entity_query_box(s.dim, marrow.Vec3d { x: c.x - reach, y: c.y - reach, z: c.z - reach }, marrow.Vec3d { x: c.x + reach, y: c.y + reach, z: c.z + reach }, mut near)
+    for n in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[n], id_of(damage), amount, ai.EntityId.null()) }
+}

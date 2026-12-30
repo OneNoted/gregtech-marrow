@@ -32,10 +32,14 @@ priv struct Branch {
     children: bool = false
 }
 
+pub const COOKS: str = "gtceu:electric_furnace"
+priv const COOK_EU: i64 = 4
+
 pub struct RecipeBook {
     pub table: MachineTable = MachineTable {}
     pub tags: RecipeTags = RecipeTags {}
     revision: u64 = std.u64.MAX
+    pub asked: Map<u64, Option<u64>> = Map.new()
     roots: Map<u64, u64> = Map.new()
     paths: Map<(u64, u8, u64, u64), u64> = Map.new()
     branches: Vec<Branch> = []
@@ -85,6 +89,21 @@ pub fn RecipeBook.index(move table: MachineTable, move tags: RecipeTags) -> Reci
         book.branches[parent].leaf = .Some(n)
     }
     move book
+}
+
+pub fn RecipeBook.cook(mut book: RecipeBook, dim: i32, item: u64) -> Option<u64> needs { marrow.WorldRead } {
+    if item == 0 { return .None }
+    if book.asked.lookup(item) is .Some(known) { return known }
+    let found: Option<u64> = .None
+    if marrow.WorldRead.match_cooking(dim, marrow.COOKING_SMELTING, item, 0) is .Some(hit) {
+        let start: u64 = book.table.stuff.len()
+        book.table.stuff.push(Stuff { kind: ITEM, what: item })
+        book.table.stuff.push(Stuff { kind: ITEM, what: hit.result.key.bits, amount: hit.result.amount.to_u32() })
+        book.table.recipes.push(MachineRecipe { id: item, kind: id_of(COOKS), category: id_of(COOKS), ticks: hit.cooking_time, eu: COOK_EU, start, outputs: start + 1, conditions: start + 2, end: start + 2 })
+        found = .Some(book.table.recipes.len() - 1)
+    }
+    book.asked.insert(item, found)
+    found
 }
 
 priv fn accepts(s: Stuff, slot: RecipeSlot, tags: Tags) -> bool {

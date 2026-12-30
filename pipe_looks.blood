@@ -49,7 +49,7 @@ priv fn pipe_look(form: Form, wood: bool) -> PipeLook {
 }
 
 pub fn pipe_colours(form: Form, m: Material) -> Vec<u32> {
-    if form.name.ends_with("_cable") { [RUBBER_GREY, m.rgb, RUBBER_GREY] } else { [m.rgb, m.rgb] }
+    if form.name.ends_with("_cable") { [RUBBER_GREY, m.rgb, RUBBER_GREY] } else { [m.rgb, m.rgb, 0xffffff] }
 }
 
 priv fn PipeLook.box(l: PipeLook, low: (f64, f64, f64), high: (f64, f64, f64), sides: [u64], ends: [u64], culls: bool) -> str {
@@ -64,7 +64,12 @@ priv fn PipeLook.box(l: PipeLook, low: (f64, f64, f64), high: (f64, f64, f64), s
         if !pictures[layer * 2 + 1].is_empty() {
             for f in ends { faces.push("\"${FACES[f]}\":{\"texture\":\"#p${layer * 2 + 1}\"${tint_index(1 + layer)}${if culls { ",\"cullface\":\"${FACES[f]}\"" } else { "" }}}") }
         }
-        if !faces.is_empty() { out.push("{\"from\":[${low.0 - grow},${low.1 - grow},${low.2 - grow}],\"to\":[${high.0 + grow},${high.1 + grow},${high.2 + grow}],\"faces\":{${std.text.join(faces, ",")}}}") }
+        if faces.is_empty() { continue }
+        let past: f64 = if pictures[layer * 2 + 1].is_empty() { 0.0 } else { grow }
+        let (from, to): (Vec<str>, Vec<str>) = ([], [])
+        for v in [low.0, low.1, low.2] { from.push("${std.num.max(v - grow, -past)}") }
+        for v in [high.0, high.1, high.2] { to.push("${std.num.min(v + grow, 16.0 + past)}") }
+        out.push("{\"from\":[${std.text.join(from, ",")}],\"to\":[${std.text.join(to, ",")}],\"faces\":{${std.text.join(faces, ",")}}}")
     }
     "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#p0\",${std.text.join(textures, ",")}},\"elements\":[${std.text.join(out, ",")}]}"
 }

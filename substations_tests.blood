@@ -75,3 +75,39 @@ test "active transformer fills standard outputs first without losing the overflo
         assert p.find(Place { dim: 0, cell: BASE }) is .None
     }
 }
+
+test "power substation rejects empty banks and pays scaled loss without allocating per tick" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = plant_at(mut p, "power_substation", BASE)
+        let k: u64 = p.rig(i).pattern ?? 999
+        let plan: Plan = p.rigs.patterns[k].plan(BASE, 2, 0, false, 0)
+        let blocks: Vec<u64> = example(p.rigs.patterns[k], plan)
+        blocks[plan.checks[0].index.to_u64()] = pattern_id("configurable_maintenance_hatch")
+        erect(mut p, plan, blocks)
+        assert !p.machines[0].multi.formed
+        blocks[plan.checks[56].index.to_u64()] = pattern_id("uv_lapotronic_battery")
+        p.recheck(0)
+        erect(mut p, plan, blocks)
+        assert p.machines[0].multi.formed
+        for _ in 0..10 { p.tick() }
+        assert !p.awake.contains(0)
+        let service: u64 = part_of(p, 0, .Maintenance)
+        p.machines[service].multi.fixed = 60
+        p.machines[service].multi.duration = 90
+        assert p.passive_loss(0) == 1498
+        let j: u64 = p.machines[0].current.grid.bank.outlets[0].to_u64()
+        p.machines[j].energy = p.rig(j.to_u32()).power.capacity
+        p.machines[0].current.grid.bank.stored = Charge { low: 96000000000 }
+        let start: u64 = std.perf.now_ns()
+        let allocations: u64 = std.perf.heap_allocs()
+        for _ in 0..10000 { assert p.run_bank(0) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        assert p.machines[0].current.grid.bank.stored.low == 96000000000 - 14980000
+        assert std.perf.heap_allocs() == allocations
+        let _ = dbg("Power substation, ns per working tick ${elapsed / 10000}")
+    }
+}

@@ -4,6 +4,7 @@ pub struct Window {
     pub view: View = View {}
     pub open: bool = false
     pub seen: bool = false
+    pub me: u32 = 0
     pub fluids: Map<u64, str> = Map.new()
 }
 
@@ -93,11 +94,12 @@ priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
     }
 }
 
-priv fn Window.tank_at(w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data } {
+priv fn Window.tank_at(w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data, marrow.Net } {
     let t: Tank = w.view.tanks[n]
     let area: marrow.Rect = marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)
     picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
     if t.amount > 0 { liquid(t, area) }
+    if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { ask([ASK_TANK, n.to_u8()]) }
     if marrow.Ui.hit_test(area) {
         let name: str = if t.amount == 0 { "Empty" } else { w.fluids.lookup(t.fluid) ?? "?" }
         kit_vanilla.mc_tooltip_sdk("gt.tank", name, ["${t.amount} / ${t.size} mB"])
@@ -177,7 +179,8 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input,
     if !w.open { return }
     if marrow.Ui.gui_screen_open() {
         w.seen = true
-        w.draw(rigs, (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32())
+        w.me = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
+        w.draw(rigs, w.me)
     } else if w.seen {
         w.open = false
         w.seen = false

@@ -176,15 +176,26 @@ priv fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRea
         while r.i16_le() is .Some(slot) { let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), .QuickCraft, base + 1, creative, true) }
         let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2, creative, true)
     } else {
-        return
+        return if bytes[0] == ASK_TANK { m.on_tank(at, i, player, (r.u8() ?? 0).to_u64()) }
     }
     m.keep(at, i, s)
+}
+
+priv fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldWrite } {
+    let held: Stack = m.viewers[at].carried
+    let .Some(got) = m.swap_bucket(i, held.item, .Some(tank)) else { return }
+    if held.count == 1 {
+        m.viewers[at].carried = Stack { item: got, count: 1 }
+    } else {
+        m.viewers[at].carried = held.of(held.count - 1)
+        give(player, Stack { item: got, count: 1 })
+    }
 }
 
 pub fn Mod.hear_players(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let bytes: [u8; 128] = [0; 128]
     for _ in 0..MOST_ASKS {
         let .Some((player, size)) = marrow.Net.recv(id_of(TO_SERVER), mut bytes) else { return }
-        if size <= 128 { m.on_ask(player, bytes[..size.to_u64()]) }
+        if size <= 128 { m.on_ask(if player == 0 { m.window.me } else { player }, bytes[..size.to_u64()]) }
     }
 }

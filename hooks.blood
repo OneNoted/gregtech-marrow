@@ -20,6 +20,7 @@ pub struct Mod {
     pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub plant: Plant
+    pub buckets: Buckets = Buckets {}
     pub viewers: Vec<Viewer> = []
     pub window: Window = Window {}
     pub chunks_seen: u64 = 0
@@ -40,7 +41,7 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
         let .Some(stuff) = m.tool else { continue }
         for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic }) }
     }
-    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: empty_plant(), window: Window { fluids: fluid_names(Materials.load()?) } }
+    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: empty_plant(), window: Window { fluids: fluid_names(Materials.load()?) }, buckets: Buckets.load(Materials.load()?) }
 }
 
 priv fn empty_plant() -> Plant {

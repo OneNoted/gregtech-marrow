@@ -1,0 +1,67 @@
+namespace gregtech
+
+pub const BUCKET: u32 = 1000
+pub const EMPTY_BUCKET: str = "minecraft:bucket"
+
+pub struct Buckets {
+    pub full: Map<u64, u64> = Map.new()
+    pub of: Map<u64, u64> = Map.new()
+}
+
+pub fn Buckets.load(materials: Materials) -> Buckets {
+    let b: Buckets = Buckets {}
+    for m in materials.all {
+        for f in m.fluids {
+            b.full.insert(id_of(f.bucket), id_of(f.id))
+            b.of.insert(id_of(f.id), id_of(f.bucket))
+        }
+    }
+    move b
+}
+
+priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32) -> Option<u64> {
+    for t in 0..p.machines[i.to_u64()].tanks.len() {
+        let holds: Tank = p.machines[i.to_u64()].tanks[t]
+        if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.size - holds.amount >= amount { return .Some(t) }
+    }
+    .None
+}
+
+priv fn Mod.tank_to_empty(m: Mod, i: u32) -> Option<u64> {
+    let tanks: Vec<Tank> = m.plant.machines[i.to_u64()].tanks.clone()
+    for own in [true, false] {
+        for t in 0..tanks.len() {
+            if m.plant.gives_away(i, t) == own && tanks[t].amount >= BUCKET && m.buckets.of.contains(tanks[t].fluid) { return .Some(t) }
+        }
+    }
+    .None
+}
+
+pub fn Mod.swap_bucket(mut m: Mod, i: u32, held: u64, only: Option<u64>) -> Option<u64> {
+    let n: u64 = i.to_u64()
+    if m.buckets.full.lookup(held) is .Some(fluid) {
+        let .Some(t) = m.plant.tank_with_room(i, fluid, BUCKET) else { return .None }
+        if only is .Some(wanted) { if wanted != t { return .None } }
+        m.plant.machines[n].tanks[t] = Tank { fluid, amount: m.plant.machines[n].tanks[t].amount + BUCKET, size: m.plant.machines[n].tanks[t].size }
+        m.plant.wake(i)
+        return .Some(id_of(EMPTY_BUCKET))
+    }
+    if held != id_of(EMPTY_BUCKET) { return .None }
+    let .Some(t) = m.tank_to_empty(i) else { return .None }
+    if only is .Some(wanted) { if wanted != t { return .None } }
+    let fluid: u64 = m.plant.machines[n].tanks[t].fluid
+    let _ = m.plant.machines[n].tanks[t].drain(BUCKET)
+    m.plant.wake(i)
+    m.buckets.of.lookup(fluid)
+}
+
+pub fn Mod.use_bucket(mut m: Mod, i: u32, player: u32, creative: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let slot: u16 = main_hand(player)
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    let .Some(got) = m.swap_bucket(i, held.item, .None) else { return false }
+    if creative { return true }
+    if held.count == 1 { return marrow.WorldWrite.set_player_slot(player, slot, to_handle(Stack { item: got, count: 1 })) }
+    let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(held.of(held.count - 1)))
+    give(player, Stack { item: got, count: 1 })
+    true
+}

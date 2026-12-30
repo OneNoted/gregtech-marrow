@@ -13,7 +13,7 @@ priv fn line_of_wire(mut p: Plant, count: i32, name: str) -> u32 {
 test "electric EU cable loss, cut and restored connections, broken middle and reused index" {
     let p: Plant = hammer_plant(10000)
     let b: u32 = line_of_wire(mut p, 3, "tin_single_cable")
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         assert p.conduct(0, 4, 3, 1) == 0
@@ -36,7 +36,7 @@ test "electric EU cable loss, cut and restored connections, broken middle and re
 test "electric EU voltage and current overload heat the weakest cable, then it cools or burns" {
     let p: Plant = hammer_plant(10000)
     let _ = line_of_wire(mut p, 1, "tin_single_cable")
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         assert p.conduct(0, 4, 128, 2) == 2 && p.machines[1].energy == 64
@@ -54,7 +54,7 @@ test "electric EU voltage and current overload heat the weakest cable, then it c
 test "electric EU a thousand superconducting wires carry a packet without loss or allocation" {
     let p: Plant = hammer_plant(10000)
     let b: u32 = line_of_wire(mut p, 1000, "manganese_phosphide_single_wire")
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         assert p.conduct(0, 4, 32, 1) == 1
@@ -76,5 +76,24 @@ test "electric EU a thousand superconducting wires carry a packet without loss o
         }
         let refresh: u64 = std.perf.now_ns() - changed
         let _ = dbg("1000 wires, ns per packet ${cost / 100000}, ns per invalidation and rebuild ${refresh / 100}")
+    }
+}
+
+test "electric EU a nearer receiver fills first and a removed branch invalidates the route" {
+    let p: Plant = hammer_plant(10000)
+    let far: u32 = line_of_wire(mut p, 4, "tin_double_cable")
+    let place: Place = neighbour(p.machines[0].spot, UP)
+    let near: u32 = p.add(place, p.machines[far.to_u64()].rig, DOWN.to_u8())
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.cut(0, UP, true)
+        assert p.conduct(0, 4, 32, 1) == 1
+        assert p.machines[near.to_u64()].energy == 31 && p.machines[far.to_u64()].energy == 0
+        assert p.conduct(0, 4, 32, 2) == 2
+        assert p.machines[near.to_u64()].energy == 62 && p.machines[far.to_u64()].energy == 28
+        p.remove(near)
+        p.clock += 1
+        assert p.conduct(0, 4, 32, 1) == 1 && p.machines[far.to_u64()].energy == 56
     }
 }

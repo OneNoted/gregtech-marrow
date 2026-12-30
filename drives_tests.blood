@@ -46,7 +46,7 @@ test "electric EU an active hammer tick allocates nothing and idle machines leav
     p.book.table.recipes[0].ticks = 100002
     p.machines[n].items[0] = Stack { item: RAW, count: 1 }
     p.machines[n].energy = 2048
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         p.tick()
@@ -71,7 +71,7 @@ test "electric EU working hammer including scheduling and comparator" {
     p.book.table.recipes[0].ticks = 100002
     p.machines[n].items[0] = Stack { item: RAW, count: 1 }
     p.machines[n].energy = 2048
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         p.tick()
@@ -97,7 +97,7 @@ test "electric EU scheduled cost per machine in a factory" {
         p.machines[n].items[0] = Stack { item: RAW, count: 1 }
         p.machines[n].energy = 2048
     }
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         p.tick()

@@ -3,7 +3,7 @@ namespace gregtech
 test "electric EU whole packets share the same limit on all sides and active machines draw extra below half" {
     let p: Plant = hammer_plant(10000)
     let i: u64 = p.place("lv_forge_hammer", 0)
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         assert p.receive(0, 0, 32, 4) == 1
@@ -27,7 +27,7 @@ test "electric EU a transformer accepts high voltage at the front then sends low
     let a: u64 = p.place("lv_transformer_1a", 0)
     let b: u64 = p.place("lv_diode", 1)
     p.machines[b].current.mode = 2
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         assert p.receive(0, 4, 128, 1) == 0

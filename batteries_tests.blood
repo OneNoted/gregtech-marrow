@@ -8,7 +8,7 @@ test "electric EU a battery carries charge between an LV buffer, machine and cha
     let item: Stack = Stack { item: id_of("gtceu:lv_lithium_battery"), count: 1 }
     let .Some(cell) = p.rigs.cells.lookup(item.item) else { assert false; return }
     assert cell.capacity == 120000 && p.machines[a].items.len() == 4 && p.machines[b].items.len() == 3
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         p.machines[a].facing = 5

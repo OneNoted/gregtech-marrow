@@ -4,7 +4,7 @@ test "electric EU a formed blast furnace draws from its hatch and smelts steel" 
     let p: Plant = production_plant()?
     let oxygen: u64 = id_of("gtceu:oxygen")
     p.book.tags.fluids.add(id_of("c:oxygen"), oxygen)
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
     provide { marrow.SimHost(sim) } {

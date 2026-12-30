@@ -65,7 +65,7 @@ test "electric EU real recipes finish in each electric family at both ends of it
         }
     }
     let p: Plant = Plant.new(Rigs.load(source.materials), RecipeBook.index(MachineTable.decode(source.machine_file()?)?, move tags))
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     let _ = marrow.sim_set_dimension_name(sim, 0, "minecraft:overworld")
     marrow.sim_set_fluid_block(sim, id_of("minecraft:water"), 901, 0)
@@ -96,7 +96,7 @@ test "electric EU the scanner rejects low voltage and records research on a data
     let p: Plant = production_plant()?
     let stick: u64 = id_of("gtceu:data_stick")
     let orb: u64 = id_of("gtceu:lapotronic_energy_orb")
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         for tier in ["lv", "mv", "hv"] {

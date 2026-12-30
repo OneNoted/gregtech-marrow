@@ -21,3 +21,11 @@ The pump has a virtual head. It lowers through air every two cycles. It follows 
 Scanner output carries the 64-bit recipe research identifier in the gtceu:research component. The hash is local to this port. Assembly line research checks are still separate work.
 
 The electric miner reads one row per scan in the square below it, starting in the northwest corner. An unloaded row waits for the chunk. A tagged ore costs 160 / tier powered ticks and rolls loot with a diamond pickaxe and Fortune equal to the tier. It leaves cobblestone and waits if the drops do not fit. The cursor survives a save. It does not place physical pipes or drill the center column.
+
+## Scope and checks
+
+The table supplies 36 SimpleTiered families, the rock crusher, three generators and the air scrubber. The family test tries real inputs on the lowest and highest usable tiers. It skips air scrubbing because there is no pollution state. The LV and MV scanners have their own rejection test. The furnace test uses an MV input hatch, maintenance, a muffler, iron and oxygen. Other electric patterns share that code but do not have individual production tests. Distillation output still uses the general output hatches without layer selection. Parallel hatches use their maximum. Input buses are pooled.
+
+The scheduled benchmark measures 512 working LV hammers across 1,000 world ticks, including readiness, comparator changes and the shared block-change query. The single-machine world benchmark pays that query once per hammer. The recipe benchmark measures just the work step. The cable benchmark uses 1,000 superconducting wires, one source and an input hatch. The rebuild measurement includes invalidation, route discovery and the first delivery. Bare lossy wire and shared routes have additional per-link work.
+
+Battery meters and charge tooltips are in the GregTech windows. Vanilla inventory overlays, per-second energy counters, FE conversion, weather explosions, quantum storage and environmental hazards are outside this implementation. The dedicated cleanroom, assembly line, fusion, research, large miner, large turbine, engine, power substation and active transformer logic is still needed.

@@ -162,6 +162,7 @@ priv fn verify_site(mut p: Plant, recipe: u64) needs { marrow.WorldRead, marrow.
     let boiler: bool = p.rig(0).role == .Large
     p.machines[0].work.stop_after = true
     for _ in 0..=r.ticks * 2 + 300 {
+        if p.rig(0).job == .Electric { p.machines[0].energy = p.rig(0).power.capacity }
         for j in 0..p.machines[0].current.grid.hatches.len() {
             let h: u32 = p.machines[0].current.grid.hatches[j]
             if p.rig(h).power.kind == .Inlet { p.machines[h.to_u64()].energy = p.rig(h).power.capacity }

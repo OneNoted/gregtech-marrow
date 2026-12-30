@@ -45,9 +45,13 @@ lv_assembler|assembler/diode_glass
 lv_assembler|assembler/coil_cupronickel
 lv_chemical_reactor|chemical_reactor/polyethylene_from_air
 mv_mixer|mixer/stainless_steel_from_elements
+mv_circuit_assembler|circuit_assembler/integrated_circuit_lv
+mv_circuit_assembler|circuit_assembler/integrated_circuit_mv
 mv_circuit_assembler|circuit_assembler/integrated_circuit_hv
 mv_mixer|mixer/kanthal
 mv_assembler|assembler/coil_kanthal
+hv_circuit_assembler|circuit_assembler/processor_mv
+hv_circuit_assembler|circuit_assembler/processor_assembly_hv
 hv_circuit_assembler|circuit_assembler/workstation_ev
 hv_mixer|mixer/nichrome
 hv_assembler|assembler/coil_nichrome
@@ -57,9 +61,16 @@ ev_circuit_assembler|circuit_assembler/mainframe_iv
 ev_mixer|mixer/rtm_alloy
 ev_assembler|assembler/coil_rtm_alloy
 iv_mixer|mixer/hssg
+iv_mixer|mixer/hsse
+iv_mixer|mixer/hsss
+iv_mixer|mixer/ruridit
+iv_assembler|assembler/energy_hatch_iv
 iv_assembler|assembler/coil_hssg
 iv_mixer|mixer/niobium_titanium
 iv_mixer|mixer/rhodium_plated_palladium
+iv_circuit_assembler|circuit_assembler/nano_processor_hv
+iv_circuit_assembler|circuit_assembler/nano_processor_assembly_ev
+iv_circuit_assembler|circuit_assembler/nano_computer_iv
 iv_circuit_assembler|circuit_assembler/nano_mainframe_luv
 iv_chemical_reactor|chemical_reactor/polybenzimidazole
 luv_mixer|mixer/vanadium_gallium
@@ -67,11 +78,22 @@ luv_mixer|mixer/indium_tin_barium_titanium_cuprate
 luv_mixer|mixer/osmiridium
 luv_mixer|mixer/naquadah_alloy
 luv_assembler|assembler/coil_naquadah
+luv_circuit_assembler|circuit_assembler/quantum_processor_ev
+luv_circuit_assembler|circuit_assembler/quantum_assembly_iv
+luv_circuit_assembler|circuit_assembler/quantum_computer_luv
 luv_circuit_assembler|circuit_assembler/quantum_mainframe_zpm
 luv_assembler|assembler/superconducting_coil_luv
+luv_circuit_assembler|circuit_assembler/crystal_processor_iv
+luv_circuit_assembler|circuit_assembler/crystal_assembly_luv
+luv_circuit_assembler|circuit_assembler/crystal_computer_zpm
+luv_assembler|assembler/fusion_casing
+zpm_assembler|assembler/coil_trinium
+zpm_mixer|mixer/uranium_rhodium_dinaquadide
+zpm_wiremill|wiremill/mill_uranium_rhodium_dinaquadide_wire
 zpm_mixer|mixer/yttrium_barium_cuprate
 zpm_fluid_solidifier|fluid_solidifier/solidify_europium_to_ingot
 zpm_assembler|assembler/fusion_coil
+zpm_assembler|assembler/fusion_casing_mk2
 zpm_fluid_solidifier|fluid_solidifier/solidify_darmstadtium_to_ingot
 """
 
@@ -106,7 +128,7 @@ priv fn attach_site(mut p: Plant, plan: Plan, blocks: [u64]) needs { marrow.Worl
     p.machines[0].multi.formed = true
 }
 
-priv fn start_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64), u64>) needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn run_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64), u64>) needs { marrow.WorldRead, marrow.WorldWrite } {
     let k: u64 = journey_recipe(p, path)
     let r: MachineRecipe = p.book.table.recipes[k]
     p.forget()
@@ -122,29 +144,31 @@ priv fn start_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64)
     assert p.run_batch(0)
     assert p.machines[0].work.recipe == .Some(k)
     assert p.machines[0].work.eu <= p.rig(0).power.voltage
+    verify_site(mut p, k)
 }
 
-test "journey: from low voltage to ultimate each hull and its parts start on earlier machines" {
+test "journey: from low voltage to ultimate each hull and its parts finish on earlier machines" {
     let samples: Map<(u8, u64), u64> = Map.new()
     let p: Plant = journey_book(mut samples)?
     let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     small_world(sim)
     provide { marrow.SimHost(sim) } {
-        for row in rows(JOURNEY_STEPS) { start_step(mut p, row[0], row[1], samples) }
+        for row in rows(JOURNEY_STEPS) { run_step(mut p, row[0], row[1], samples) }
         for row in rows(HULL_STEPS) {
             let at: str = row[0]
             let next: str = row[1]
-            start_step(mut p, "${at}_bender", "bender/bend_${row[2]}_to_plate", samples)
-            start_step(mut p, "${at}_wiremill", "wiremill/mill_${row[3]}_wire", samples)
-            start_step(mut p, "${at}_assembler", "assembler/cover_${row[3]}_wire_gt_single_${row[4]}", samples)
-            start_step(mut p, "${at}_assembler", "assembler/casing_$next", samples)
-            start_step(mut p, "${at}_assembler", "assembler/hull_$next", samples)
+            run_step(mut p, "${at}_bender", "bender/bend_${row[2]}_to_plate", samples)
+            run_step(mut p, "${at}_wiremill", "wiremill/mill_${row[3]}_wire", samples)
+            run_step(mut p, "${at}_assembler", "assembler/cover_${row[3]}_wire_gt_single_${row[4]}", samples)
+            run_step(mut p, "${at}_assembler", "assembler/casing_$next", samples)
+            run_step(mut p, "${at}_assembler", "assembler/hull_$next", samples)
         }
     }
 }
 
 priv const FURNACE_STEPS: str = """
+lv|cupronickel|aluminium_from_sapphire_gem
 lv|cupronickel|blast_aluminium
 mv|cupronickel|blast_stainless_steel
 hv|kanthal|titanium_from_tetrachloride
@@ -161,6 +185,12 @@ iv|rtm_alloy|blast_hssg
 iv||cool_hot_hssg_ingot
 iv|rtm_alloy|blast_niobium_titanium
 iv||cool_hot_niobium_titanium_ingot
+iv|hssg|blast_hsse
+iv||cool_hot_hsse_ingot
+iv|hssg|blast_hsss
+iv||cool_hot_hsss_ingot
+iv|hssg|blast_ruridit
+iv||cool_hot_ruridit_ingot
 iv|hssg|blast_naquadah
 iv||cool_hot_naquadah_ingot
 luv|rtm_alloy|blast_vanadium_gallium
@@ -171,6 +201,8 @@ luv|naquadah|blast_trinium
 luv||cool_hot_trinium_ingot
 luv|naquadah|blast_indium_tin_barium_titanium_cuprate
 luv||cool_hot_indium_tin_barium_titanium_cuprate_ingot
+zpm|trinium|blast_uranium_rhodium_dinaquadide
+zpm||cool_hot_uranium_rhodium_dinaquadide_ingot
 zpm|rtm_alloy|blast_yttrium_barium_cuprate
 zpm||cool_hot_yttrium_barium_cuprate_ingot
 hv||cool_hot_titanium_ingot
@@ -179,7 +211,7 @@ iv||cool_hot_rhodium_plated_palladium_ingot
 luv||cool_hot_naquadah_alloy_ingot
 """
 
-test "journey: hull metals start with the coils and energy hatches available before the upgrade" {
+test "journey: hull metals finish with the coils and energy hatches available before the upgrade" {
     let samples: Map<(u8, u64), u64> = Map.new()
     let p: Plant = journey_book(mut samples)?
     let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
@@ -220,17 +252,24 @@ test "journey: hull metals start with the coils and energy hatches available bef
             }
             assert p.run_batch(i) && p.machines[0].work.recipe == .Some(k)
             assert p.run_batch(i) && p.machines[0].work.progress == 1
+            verify_site(mut p, k)
         }
     }
 }
 
 priv const LINE_STEPS: str = """
+iv|electric_motor_luv|iv_electric_motor|data_stick
+iv|electric_pump_luv|iv_electric_pump|data_stick
+iv|emitter_luv|iv_emitter|data_stick
+iv|field_generator_luv|iv_field_generator|data_stick
+iv|energy_hatch_luv|iv_energy_input_hatch|data_stick
+luv|energy_hatch_zpm|luv_energy_input_hatch|data_orb
 luv|fusion_reactor_mk1|indium_tin_barium_titanium_cuprate_single_wire|data_stick
 luv|crystal_mainframe_uv|crystal_processor_computer|data_orb
 zpm|fusion_reactor_mk2|luv_fusion_reactor|data_orb
 """
 
-test "journey: fusion controllers and the UV circuit require the earlier research and ordered inputs" {
+test "journey: the assembly line needs research for the hatches, fusion parts and UV circuit" {
     let samples: Map<(u8, u64), u64> = Map.new()
     let p: Plant = journey_book(mut samples)?
     let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
@@ -258,12 +297,7 @@ test "journey: fusion controllers and the UV circuit require the earlier researc
                 }
                 data = p.machines[0].items[1]
             } else {
-                start_step(mut p, "iv_scanner", "scanner/1_x_gtceu_indium_tin_barium_titanium_cuprate_single_wire", samples)
-                for _ in 0..1200 {
-                    p.machines[0].energy = p.rig(0).power.capacity
-                    p.clock += 1
-                    let _ = p.run_batch(0)
-                }
+                run_step(mut p, "iv_scanner", "scanner/1_x_gtceu_${row[2]}", samples)
                 data = p.machines[0].items[p.rig(0).items_in]
             }
             assert noted(data.meta, STUDIED) == .Some(id_of(research).to_i64())
@@ -275,6 +309,8 @@ test "journey: fusion controllers and the UV circuit require the earlier researc
             for (j, port) in [(0u64, "iv_input_hatch"), (2, "iv_input_hatch"), (9, "${row[0]}_energy_input_hatch"), (16, "basic_data_access_hatch")] {
                 blocks[plan.checks[j].index.to_u64()] = pattern_id(port)
             }
+            let upgrade: bool = row[1].starts_with("energy_hatch_")
+            if upgrade { blocks[plan.checks[19].index.to_u64()] = pattern_id("${row[0]}_energy_input_hatch") }
             attach_site(mut p, plan, blocks)
             let k: u64 = journey_recipe(p, "assembly_line/${row[1]}")
             let r: MachineRecipe = p.book.table.recipes[k]
@@ -298,8 +334,10 @@ test "journey: fusion controllers and the UV circuit require the earlier researc
                     item += 1
                 }
             }
-            let power: u32 = p.machines[0].current.grid.hatches[0]
-            p.machines[power.to_u64()].energy = p.rig(power).power.voltage
+            for j in 0..p.machines[0].current.grid.hatches.len() {
+                let h: u32 = p.machines[0].current.grid.hatches[j]
+                p.machines[h.to_u64()].energy = p.rig(h).power.voltage * p.rig(h).power.amps
+            }
             assert p.ordered(0, r, 1)
             assert !p.permitted(0, r)
             let _ = p.run_batch(0)
@@ -309,6 +347,7 @@ test "journey: fusion controllers and the UV circuit require the earlier researc
             p.wake(0)
             assert p.run_batch(0) && p.machines[0].work.recipe == .Some(k)
             assert p.run_batch(0) && p.machines[0].work.progress == 1
+            verify_site(mut p, k)
         }
     }
 }

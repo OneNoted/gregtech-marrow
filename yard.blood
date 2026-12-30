@@ -56,6 +56,7 @@ priv fn Mod.follow_chunks(mut m: Mod) needs { marrow.WorldRead } {
 
 pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     m.follow_chunks()
+    m.hear_myself()
     m.plant.tick()
     m.serve_viewers()
 }
@@ -126,7 +127,12 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net } {
 }
 
 pub fn on_hud_2d() needs { marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
-    with_mod { m => m.window.show(m.plant.rigs) }
+    with_mod { m =>
+        m.window.show(m.plant.rigs)
+        if m.window.asks.is_empty() || m.sees_own_plant() { return }
+        for one in m.window.asks { let _ = marrow.Net.send_server(id_of(TO_SERVER), one) }
+        m.window.asks.clear()
+    }
 }
 
 pub fn on_player_leave() needs { marrow.Core, marrow.WorldWrite } {

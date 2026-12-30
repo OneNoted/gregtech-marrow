@@ -155,7 +155,7 @@ priv fn action_of(n: u8) -> Option<storage.SlotAction> {
     }
 }
 
-priv fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
     if bytes.is_empty() { return }
     if bytes[0] == ASK_CLOSE { return m.close(player) }
@@ -192,10 +192,20 @@ priv fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs {
     }
 }
 
+pub fn Mod.sees_own_plant(m: Mod) -> bool {
+    m.viewers.find_index({ v => v.player == m.window.me }) is .Some(_)
+}
+
+pub fn Mod.hear_myself(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !m.sees_own_plant() { return }
+    let asks: Vec<Vec<u8>> = std.mem.replace(mut m.window.asks, [])
+    for one in asks { m.on_ask(m.window.me, one) }
+}
+
 pub fn Mod.hear_players(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let bytes: [u8; 128] = [0; 128]
     for _ in 0..MOST_ASKS {
         let .Some((player, size)) = marrow.Net.recv(id_of(TO_SERVER), mut bytes) else { return }
-        if size <= 128 { m.on_ask(if player == 0 { m.window.me } else { player }, bytes[..size.to_u64()]) }
+        if size <= 128 { m.on_ask(player, bytes[..size.to_u64()]) }
     }
 }

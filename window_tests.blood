@@ -1,0 +1,44 @@
+namespace gregtech
+
+priv const COAL: str = "minecraft:coal"
+
+priv fn click(slot: i16, action: u8, more: u8) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(ASK_CLICK)
+    b.push_u16_le(slot.to_u16())
+    b.push_byte(action)
+    b.push_byte(more)
+    b.into_vec()
+}
+
+priv fn stack_in(slot: u16) -> Stack needs { marrow.WorldRead } {
+    from_handle(marrow.WorldRead.player_slot_get(7, slot))
+}
+
+test "clicks move coal between the bag, the hand and the boiler, and nothing gets lost" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let place: Place = Place { dim: 0, cell: Cell { x: 5, y: 64, z: 5 } }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 3.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:lp_steam_solid_boiler")) ?? 0
+        let i: u64 = m.plant.add(place, rig, 2).to_u64()
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(Stack { item: id_of(COAL), count: 40 }))
+        assert m.open(7, place)
+        m.on_ask(7, click(29, 0, 0))
+        assert m.viewers[0].carried.count == 40 && stack_in(0).is_empty()
+        m.on_ask(7, click(0, 1, 0))
+        assert m.plant.machines[i].items[0].count == 1 && m.viewers[0].carried.count == 39
+        m.on_ask(7, click(1, 0, 0))
+        assert m.plant.machines[i].items[1].is_empty() && m.viewers[0].carried.count == 39
+        m.on_ask(7, click(2, 0, 0))
+        assert stack_in(9).count == 39 && m.viewers[0].carried.is_empty()
+        m.on_ask(7, click(2, 2, 0))
+        assert m.plant.machines[i].items[0].count == 40 && stack_in(9).is_empty()
+        m.on_ask(7, click(0, 0, 0))
+        m.on_ask(7, [ASK_CLOSE])
+        assert m.viewers.is_empty() && m.plant.machines[i].items[0].is_empty() && stack_in(0).count == 40
+    }
+}

@@ -5,6 +5,7 @@ pub struct Window {
     pub open: bool = false
     pub seen: bool = false
     pub me: u32 = 0
+    pub asks: Vec<Vec<u8>> = []
     pub fluids: Map<u64, str> = Map.new()
 }
 
@@ -44,33 +45,29 @@ priv fn click_of(a: marrow.SlotAction) -> Option<(u8, u8)> {
     }
 }
 
-pub fn ask(bytes: [u8]) needs { marrow.Net } {
-    let _ = marrow.Net.send_server(id_of(TO_SERVER), bytes)
-}
-
-priv fn ask_drag(right: bool) needs { marrow.Net, marrow.Ui } {
+priv fn Window.ask_drag(mut w: Window, right: bool) needs { marrow.Ui } {
     let over: [u32; 60] = [0; 60]
     let count: u32 = marrow.Ui.drag_slots(mut over)
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_byte(ASK_DRAG)
     b.push_byte(if right { 1 } else { 0 })
     for n in 0..count.to_u64() { b.push_u16_le(over[n].to_u16()) }
-    ask(b.view_of())
+    w.asks.push(b.into_vec())
 }
 
-priv fn slot_at(n: u64, s: Stack, at: (f32, f32), looks: str, over: str) needs { marrow.Net, marrow.Ui, marrow.Input } {
+priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: str, over: str) needs { marrow.Ui, marrow.Input } {
     picture_at(looks, (18.0, 18.0), at)
     if s.is_empty() && !over.is_empty() { picture_at(over, (18.0, 18.0), at) }
     let area: marrow.Rect = marrow.rect(at.0, at.1, 18.0, 18.0)
     let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(s), area, marrow.SLOT_FLAG_NO_FRAME)
-    if did is .QuickCraft { drag_mode, .. } { ask_drag(drag_mode == 1) }
+    if did is .QuickCraft { drag_mode, .. } { w.ask_drag(drag_mode == 1) }
     if click_of(did) is .Some((action, more)) {
         let b: std.bytes.Bytes = std.bytes.Bytes.new()
         b.push_byte(ASK_CLICK)
         b.push_u16_le(n.to_u16())
         b.push_byte(action)
         b.push_byte(more)
-        ask(b.view_of())
+        w.asks.push(b.into_vec())
     }
     if !s.is_empty() && marrow.Ui.hit_test(area) {
         let (x, y): (f32, f32) = marrow.Input.mouse_pos()
@@ -94,12 +91,12 @@ priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
     }
 }
 
-priv fn Window.tank_at(w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data, marrow.Net } {
+priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data } {
     let t: Tank = w.view.tanks[n]
     let area: marrow.Rect = marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)
     picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
     if t.amount > 0 { liquid(t, area) }
-    if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { ask([ASK_TANK, n.to_u8()]) }
+    if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { w.asks.push([ASK_TANK, n.to_u8()]) }
     if marrow.Ui.hit_test(area) {
         let name: str = if t.amount == 0 { "Empty" } else { w.fluids.lookup(t.fluid) ?? "?" }
         kit_vanilla.mc_tooltip_sdk("gt.tank", name, ["${t.amount} / ${t.size} mB"])
@@ -136,7 +133,7 @@ priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs 
     }
 }
 
-pub fn Window.draw(w: Window, rigs: Rigs, player: u32) needs { marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     let rig: view Rig = rigs.all[w.view.rig.to_u64()]
     let .Some(l) = rigs.layout(w.view.rig) else { return }
     let metal: str = if rig.steel { "steel" } else { "bronze" }
@@ -151,12 +148,12 @@ pub fn Window.draw(w: Window, rigs: Rigs, player: u32) needs { marrow.Data, marr
     if l.warning is .Some(at) { if w.view.status == Status.Waiting.number() { picture_at(at.2, (18.0, 18.0), (x + at.0, y + at.1)) } }
     for n in 0..l.slots.len() {
         let s: Stack = if n < w.view.items.len() { w.view.items[n] } else { Stack {} }
-        slot_at(n, s, (x + l.slots[n].0, y + l.slots[n].1), l.slot, l.slots[n].2)
+        w.slot_at(n, s, (x + l.slots[n].0, y + l.slots[n].1), l.slot, l.slots[n].2)
     }
     for n in 0..36u64 {
         let own: u16 = (if n < 27 { n + 9 } else { n - 27 }).to_u16()
         let at: (f32, f32) = (x + 7.0 + (n % 9 * 18).to_f32(), y + 84.0 + (n / 9 * 18).to_f32() + (if n >= 27 { 4.0 } else { 0.0 }))
-        slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "")
+        w.slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "")
     }
     if !w.view.carried.is_empty() {
         let (mx, my): (f32, f32) = marrow.Input.mouse_pos()
@@ -175,7 +172,7 @@ pub fn Window.hear(mut w: Window) needs { marrow.Net } {
     }
 }
 
-pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     if !w.open { return }
     if marrow.Ui.gui_screen_open() {
         w.seen = true
@@ -184,6 +181,6 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input,
     } else if w.seen {
         w.open = false
         w.seen = false
-        ask([ASK_CLOSE])
+        w.asks.push([ASK_CLOSE])
     }
 }

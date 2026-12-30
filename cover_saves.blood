@@ -18,17 +18,24 @@ priv fn put_cover(mut b: std.bytes.Bytes, c: Cover) {
     put_cover_stack(mut b, c.filter)
     for s in c.samples { put_cover_stack(mut b, s) }
     b.push_u64_le(c.tag)
+    b.push_byte(c.expression.size)
+    b.push_bytes(c.expression.bytes[..c.expression.size.to_u64()])
     for n in [c.rate, c.amount, c.low, c.high, c.channel] { b.push_u32_le(n) }
     for n in [c.side.to_u8(), c.mode, c.manual, c.distribution, c.smart] { b.push_byte(n) }
     for on in [c.enabled, c.inward, c.inverted, c.latch, c.blacklist] { b.push_byte(if on { 1 } else { 0 }) }
 }
 
-priv fn read_cover(mut r: std.bytes.Reader, metas: Map<u32, u32>, types: Map<u64, CoverType>) -> Cover fails { BadSave } {
+priv fn read_cover(mut r: std.bytes.Reader, metas: Map<u32, u32>, types: Map<u64, CoverType>, version: u16) -> Cover fails { BadSave } {
     let item: Stack = cover_stack(mut r, metas)?
     let spec: CoverType = types.lookup(item.item) ?? fail BadSave {}
     let c: Cover = Cover { item, spec, side: 0, filter: cover_stack(mut r, metas)? }
     for j in 0..9u64 { c.samples[j] = cover_stack(mut r, metas)? }
     c.tag = long(mut r)?
+    if version >= 10 {
+        let len: u64 = small(mut r)?.to_u64()
+        if len > 128 { fail BadSave {} }
+        if len > 0 { c.set_expression(r.take(len) ?? fail BadSave {}) }
+    }
     c.rate = std.num.min(spec.rate, word(mut r)?)
     c.left = c.rate
     c.amount = std.num.clamp(word(mut r)?, 1, 1000000000)
@@ -68,12 +75,13 @@ priv fn put_covers(mut b: std.bytes.Bytes, m: Machine) {
     for s in m.pocket { put_cover_stack(mut b, s) }
 }
 
-pub fn Plant.read_covers(mut p: Plant, i: u64, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+pub fn Plant.read_covers(mut p: Plant, i: u64, mut r: std.bytes.Reader, metas: Map<u32, u32>, version: u16) fails { BadSave } {
     let count: u8 = small(mut r)?
     if count > 6 { fail BadSave {} }
     for _ in 0..count {
-        let c: Cover = read_cover(mut r, metas, p.covers.types)?
+        let c: Cover = read_cover(mut r, metas, p.covers.types, version)?
         if p.machines[i].cover_at(c.side).is_some() { fail BadSave {} }
+        if c.expression.size > 0 { p.covers.changed = true }
         if c.spec.period > 0 { p.covers.active.push((i.to_u32(), c.side)) }
         if c.spec.kind == .Storage { p.machines[i].pocket = Vec.filled(18, Stack {}) }
         p.machines[i].covers.push(c)

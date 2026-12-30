@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 9
+priv const SAVE_VERSION: u16 = 10
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -184,7 +184,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
             if kind.to_u64() < p.rig(i.to_u32()).recipes.len() { p.machines[i].current.recipe_type = kind }
         }
         if version >= 7 { p.machines[i].current.cursor = word(mut r)? }
-        if version >= 8 { p.read_covers(i, mut r, metas)? }
+        if version >= 8 { p.read_covers(i, mut r, metas, version)? }
         if version >= 9 && small(mut r)? != 0 { p.machines[i].store = read_store(mut r, metas)? }
         if rig is .None { p.remove(i.to_u32()) }
     }

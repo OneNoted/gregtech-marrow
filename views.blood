@@ -136,7 +136,7 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if small(mut r)? != VIEW_MARK { fail BadSave {} }
     let store: Store = read_store(mut r, Map.new())?
-    let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, Map.new(), cover_types())?) } else { .None }
+    let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, Map.new(), cover_types(), SAVE_VERSION)?) } else { .None }
     let v: View = View { cover, store, rig: r.u16_le() ?? fail BadSave {} }
     v.energy = long(mut r)?.to_i64()
     v.capacity = long(mut r)?.to_i64()

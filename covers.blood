@@ -59,6 +59,7 @@ pub struct Cover {
     pub blacklist: bool = false
     pub smart: u8 = 0
     pub tag: u64 = 0
+    pub expression: TagText = TagText {}
 }
 
 @derive(Copy)
@@ -69,6 +70,9 @@ pub struct Ender {
 }
 
 pub struct Covers {
+    pub changed: bool = false
+    pub revision: u64 = 0
+    pub rules: Map<(u64, bool), TagRule> = Map.new()
     pub types: Map<u64, CoverType> = cover_types()
     pub active: Vec<(u32, u64)> = []
     pub channels: Map<u32, Ender> = Map.new()
@@ -147,6 +151,7 @@ pub fn Plant.unmount(mut p: Plant, i: u32, side: u64) -> Option<Cover> {
     let .Some(k) = p.machines[n].cover_at(side) else { return .None }
     p.covers.active.retain({ pair => pair != (i, side) })
     let c: Cover = p.machines[n].covers.swap_remove(k) ?? return .None
+    if c.expression.size > 0 { p.covers.changed = true }
     if c.spec.kind == .Storage { p.machines[n].pocket.clear() }
     .Some(c)
 }
@@ -157,7 +162,8 @@ pub fn Machine.drawn(m: Machine) -> u8 {
     mask
 }
 
-pub fn RecipeBook.filter_amount(book: RecipeBook, c: Cover, s: Stack, fluid: bool) -> u32 {
+pub fn Plant.filter_amount(p: Plant, c: Cover, s: Stack, fluid: bool) -> u32 {
+    let book: view RecipeBook = p.book
     if c.filter.is_empty() { return c.amount }
     let count: u32 = 0
     if c.filter.item == pattern_id("item_smart_filter") {
@@ -171,7 +177,10 @@ pub fn RecipeBook.filter_amount(book: RecipeBook, c: Cover, s: Stack, fluid: boo
             }
         }
     } else if c.filter.item == pattern_id("item_tag_filter") || c.filter.item == pattern_id("fluid_tag_filter") {
-        let match_tag: bool = if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
+        let match_tag: bool = if c.expression.size > 0 {
+            let .Some(rule) = p.covers.rules.get_view((c.tag, fluid)) else { return 0 }
+            rule.matches(s.item)
+        } else if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
         if match_tag { count = c.amount }
     } else {
         for sample in c.samples { if sample.same(s) { count = std.num.max(1, sample.count); break } }
@@ -180,8 +189,8 @@ pub fn RecipeBook.filter_amount(book: RecipeBook, c: Cover, s: Stack, fluid: boo
     count
 }
 
-pub fn RecipeBook.matches_filter(book: RecipeBook, c: Cover, s: Stack, fluid: bool) -> bool {
-    book.filter_amount(c, s, fluid) > 0
+pub fn Plant.matches_filter(p: Plant, c: Cover, s: Stack, fluid: bool) -> bool {
+    p.filter_amount(c, s, fluid) > 0
 }
 
 pub fn Plant.allows(p: Plant, i: u32, side: u64, s: Stack, fluid: bool, input: bool) -> bool {
@@ -196,6 +205,6 @@ pub fn Plant.allows(p: Plant, i: u32, side: u64, s: Stack, fluid: bool, input: b
     let filter: bool = if fluid { kind == .FluidFilter } else { kind == .ItemFilter }
     let motor: bool = if fluid { kind is .Pump | .Regulator } else { kind is .Conveyor | .Arm }
     if !filter && !motor { return true }
-    if filter && (c.mode == 2 || (c.mode == 0) == input) || motor && c.inward == input { return p.book.matches_filter(c, s, fluid) }
-    c.manual == 2 || c.manual == 1 && p.book.matches_filter(c, s, fluid)
+    if filter && (c.mode == 2 || (c.mode == 0) == input) || motor && c.inward == input { return p.matches_filter(c, s, fluid) }
+    c.manual == 2 || c.manual == 1 && p.matches_filter(c, s, fluid)
 }

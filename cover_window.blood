@@ -74,7 +74,7 @@ priv fn Window.filter_grid(mut w: Window, c: Cover, x: f32, y: f32) needs { marr
     }
     let tag: bool = c.filter.item == pattern_id("fluid_tag_filter") || c.filter.item == pattern_id("item_tag_filter")
     if tag {
-        w.setting(x, y, 96.0, 15, "", cover_text("cover.conveyor.tag.title.0", "Tag Name"))
+        w.setting(x, y, 96.0, 15, c.expression.text(), cover_text("cover.conveyor.tag.title.0", "Tag Name"))
     } else {
         for j in 0..9u64 {
             let at: marrow.Rect = marrow.rect(x + (j % 3 * 18).to_f32(), y + (j / 3 * 18).to_f32(), 18.0, 18.0)

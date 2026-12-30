@@ -357,6 +357,37 @@ test "covers smart filters read the batch size from each recipe family" {
             stuff: [Stuff { kind: ITEM, what: s.item, amount: 7 }]
         }, RecipeTags {})
         let c: Cover = Cover { side: 5, spec: CoverType { kind: .Arm }, item: Stack {}, smart: k, filter: Stack { item: pattern_id("item_smart_filter"), count: 1 } }
-        assert book.filter_amount(c, s, false) == 7
+        let p: Plant = hammer_plant(10000)
+        p.book = move book
+        assert p.filter_amount(c, s, false) == 7
+    }
+}
+
+test "covers resolve tag expressions, wildcard names, untagged items and reloads" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let iron: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+    let gold: Stack = Stack { item: id_of("minecraft:gold_ingot"), count: 1 }
+    let water: u64 = id_of("minecraft:water")
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_ITEM, "c:ingots/iron", [iron.item])
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_ITEM, "c:ingots/gold", [gold.item])
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_FLUID, "c:water", [water])
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("steel_drum", 1)
+    fit(mut p, a, 4, "item_tag_filter")
+    fit(mut p, b, 5, "fluid_tag_filter")
+    p.machines[a].covers[0].set_expression("ingots/* & !(forge:ingots/gold | c:ingots/zinc)")
+    p.machines[b].covers[0].set_expression("water ^ c:steam")
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([]), { _ => 0 })?
+    provide { marrow.SimHost(sim) } {
+        q.refresh_rules()
+        assert q.allows(0, 4, iron, false, true)
+        assert !q.allows(0, 4, gold, false, true)
+        assert q.offer_fluid(q.machines[b].spot, 5, water, 1000) == 1000
+        assert compile_tags(marrow.TAG_KIND_ITEM, "$").matches(id_of("minecraft:diamond"))
+        assert !compile_tags(marrow.TAG_KIND_ITEM, "$").matches(iron.item)
+        assert !compile_tags(marrow.TAG_KIND_ITEM, "!(ingots/*").matches(iron.item)
     }
 }

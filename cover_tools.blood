@@ -86,6 +86,8 @@ pub fn Mod.filter_slot(mut m: Mod, at: u64, mut c: Cover) {
     }
     c.samples = [Stack {}; 9]
     c.tag = 0
+    c.expression = TagText {}
+    m.plant.covers.changed = true
     c.blacklist = false
 }
 
@@ -113,7 +115,7 @@ pub fn Mod.configure_cover(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { mar
         12 => if number < c.high { c.low = number },
         13 => if number > c.low { c.high = number },
         14 => c.channel = number,
-        15 => c.tag = id_of(value),
+        15 if c.filter.item == pattern_id("item_tag_filter") || c.filter.item == pattern_id("fluid_tag_filter") => { c.set_expression(bytes[2..]); m.plant.covers.changed = true },
         j if j >= 20 && j < 29 => {
             let s: Stack = m.viewers[at].carried
             if c.fluid() && !s.is_empty() { s = Stack { item: m.buckets.full.lookup(s.item) ?? 0, count: BUCKET } }

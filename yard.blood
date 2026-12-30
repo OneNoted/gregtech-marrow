@@ -2,7 +2,6 @@ namespace gregtech
 
 priv const SAVE_KEY: str = "gtceu:plant"
 priv const MOST_SAVED: i64 = 0x4000000
-priv const EVENTS: u64 = 256
 
 priv fn chunk_of(c: Cell) -> (i32, i32) {
     (c.x >> 4, c.z >> 4)
@@ -45,7 +44,7 @@ pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool)
 }
 
 priv fn Mod.follow_chunks(mut m: Mod) needs { marrow.WorldRead } {
-    let events: [marrow.ChunkEvent; 256] = [marrow.chunk_event_empty(); 256]
+    let events: [marrow.ChunkEvent; 32] = [marrow.chunk_event_empty(); 32]
     while true {
         let count: u64 = marrow.WorldRead.chunk_events(m.chunks_seen, mut events).to_u64()
         for n in 0..count {
@@ -55,7 +54,7 @@ priv fn Mod.follow_chunks(mut m: Mod) needs { marrow.WorldRead } {
             if e.kind_mask & marrow.CHUNK_EVENT_UNLOAD != 0 { m.plant.chunk_changed(e.dim, e.cx, e.cz, false) }
             if e.kind_mask & marrow.CHUNK_EVENT_LOAD != 0 { m.plant.chunk_changed(e.dim, e.cx, e.cz, true) }
         }
-        if count < EVENTS { return }
+        if count < 32 { return }
     }
 }
 
@@ -177,7 +176,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marr
 pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Gpu, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
-        if !m.window.seen { m.draw_suit_lines() }
+        if !m.window.seen { for n in 0..m.flight.lines.len() { write_text("gt.suit.$n", m.flight.lines[n], 1.0, 1.0 + 9.0 * n.to_f32(), 1.0, WHITE_INK) } }
         if m.window.seen {
             match m.window.sheet { AREA_MARK => m.draw_area(), SETTINGS_MARK => m.draw_settings(), PROSPECT_MARK => m.draw_chart(), _ => {} }
         }

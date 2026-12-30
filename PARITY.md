@@ -13,7 +13,7 @@ The numbers come from the running original, not from its source.
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
-| Covers | 67 | 67 |
+| Covers | 67 | 65 |
 | Sounds | 39 | 39 |
 | Names and tooltips, in six languages | 8,808 | 8,808 |
 
@@ -45,6 +45,7 @@ An age is done when it can be played from its first item to its last one in surv
 - The nano and quark suits do not change their look when an advanced chestplate is worn with them.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
+- The computer monitor cover and the wireless transmitter cover cannot be mounted yet, and a monitor knows four of the 48 words of the original's little language.
 - Coils, glass, casings and lamps do not join their textures with their neighbours (Marrow issue 4092).
 - Capes, as Marrow has no way to give a player one.
 - A hatch in a burning firebox shows no fire of its own.

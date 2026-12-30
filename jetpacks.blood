@@ -3,9 +3,10 @@ namespace gregtech
 pub struct Flight {
     pub sent: u8 = 0
     pub spring: f64 = 0.0
+    pub lines: Vec<str> = []
 }
 
-pub fn on_client_tick() needs { marrow.Core, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
+pub fn on_client_tick() needs { marrow.Assets, marrow.Core, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
     with_mod { m => m.fly() }
 }
 
@@ -13,9 +14,10 @@ priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {
     let _ = marrow.Net.send_server(id_of(TO_SERVER), [kind, what])
 }
 
-priv fn Mod.fly(mut m: Mod) needs { marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
+priv fn Mod.fly(mut m: Mod) needs { marrow.Assets, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
     let .Some(body) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
     let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
+    m.flight.lines = m.suit_lines(me)
     let (yaw, _): (f32, f32) = marrow.Input.view_angles()
     for n in 0..SUIT_KEYS.len() { if marrow.Input.keybind_just_pressed(content.id_hash(NS, SUIT_KEYS[n].0)) { ask_suit(ASK_SUIT, n.to_u8()) } }
     let (jump, sneak, forward): (bool, bool, bool) = (marrow.Input.action_down(marrow.ACTION_JUMP), marrow.Input.action_down(marrow.ACTION_SNEAK), marrow.Input.action_down(marrow.ACTION_FORWARD))
@@ -102,23 +104,20 @@ pub fn Flight.leap(mut f: Flight, mut v: marrow.Vec3d, ground: bool, wet: bool, 
     true
 }
 
-pub fn Mod.draw_suit_lines(m: Mod) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
-    let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
-    let .Some((s, suit)) = m.worn_at(me, CHEST_SLOT) else { return }
+priv fn Mod.suit_lines(m: Mod, me: u32) -> Vec<str> needs { marrow.Assets, marrow.WorldRead } {
+    let .Some((s, suit)) = m.worn_at(me, CHEST_SLOT) else { return [] }
     let lines: Vec<str> = []
     if s.item == id_of("gtceu:liquid_fuel_jetpack") {
         let amount: u32 = fluid_in(s.meta).1
-        if amount == 0 { return }
+        if amount == 0 { return [] }
         lines.push(filled(localized("metaarmor.hud.fuel_lvl"), [percent(amount.to_f64(), FUEL_TANK.to_f64())]))
     } else {
-        let .Some(b) = battery_of(m.plant.rigs.cells, s) else { return }
-        if charge_of(s.meta) == 0 { return }
+        let .Some(b) = battery_of(m.plant.rigs.cells, s) else { return [] }
+        if charge_of(s.meta) == 0 { return [] }
         lines.push(filled(localized("metaarmor.hud.energy_lvl"), [percent(charge_of(s.meta).to_f64(), b.capacity.to_f64())]))
     }
-    if m.wardrobe.jets.contains(s.item) {
-        for line in flight_lines(s.meta, suit) { lines.push(line.clone()) }
-    }
-    for n in 0..lines.len() { write_text("gt.suit.$n", lines[n], 1.0, 1.0 + 9.0 * n.to_f32(), 1.0, WHITE_INK) }
+    if m.wardrobe.jets.contains(s.item) { for line in flight_lines(s.meta, suit) { lines.push(line.clone()) } }
+    move lines
 }
 
 priv fn percent(part: f64, all: f64) -> str {

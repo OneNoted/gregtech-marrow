@@ -150,6 +150,7 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
             if pair.1 != 0 { f.visible.push(FacePicture { cell, side, sprite: pair.1, layer: 1 }) }
         }
     }
+    f.visible.sort_by { (a: FacePicture, b: FacePicture) -> Ordering => if a.layer == b.layer { a.sprite.cmp(b.sprite) } else { a.layer.cmp(b.layer) } }
 }
 
 pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
@@ -208,6 +209,8 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
         f.epoch = epoch
     }
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
+    let run: Vec<marrow.MeshInstance> = []
+    let (sprite, mesh): (u64, u32) = (0, 0)
     for k in 0..f.visible.len() {
         let pic: FacePicture = f.visible[k]
         match pic.layer {
@@ -218,23 +221,28 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
             FUSION_LAYER => { f.draw_ring(pic, camera); continue },
             _ => {},
         }
-        let c: marrow.Vec3d = pic.cell.middle()
-        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[pic.side]
-        let distance: f64 = 0.504 + pic.layer.to_f64() * 0.002
-        let x: f64 = c.x + distance * dx.to_f64()
-        let y: f64 = c.y + distance * dy.to_f64()
-        let z: f64 = c.z + distance * dz.to_f64()
-        if (x - camera.x) * dx.to_f64() + (y - camera.y) * dy.to_f64() + (z - camera.z) * dz.to_f64() >= 0.0 { continue }
+        let at: marrow.Vec3d = toward(pic.cell.middle(), pic.side, 0.504 + pic.layer.to_f64() * 0.002)
+        if away_from(camera, at, pic.side) { continue }
         if pic.layer == FACADE_LAYER { draw_facade(pic); continue }
-        let mesh: u32 = f.mesh(pic.sprite, marrow.MESH_FLAG_CUTOUT)
+        if pic.sprite != sprite {
+            if !run.is_empty() { marrow.Gpu.mesh_draw_instanced(mesh, run) }
+            run.clear()
+            sprite = pic.sprite
+            mesh = f.mesh(sprite, marrow.MESH_FLAG_CUTOUT)
+        }
         if mesh == 0 { continue }
-        let instance: marrow.MeshInstance = marrow.MeshInstance {
-            rel_pos_sx: [(x - camera.x).to_f32(), (y - camera.y).to_f32(), (z - camera.z).to_f32(), 1.0]
+        run.push(marrow.MeshInstance {
+            rel_pos_sx: [(at.x - camera.x).to_f32(), (at.y - camera.y).to_f32(), (at.z - camera.z).to_f32(), 1.0]
             quat: ORIENT[pic.side], scale_yz: [1.0, 1.0], uv_rect: [0, 0, 65535, 65535]
             rgba_le: 0xffffffff, light_mat: [240, 240, 0, 255], meta: [0; 4]
-        }
-        marrow.Gpu.mesh_draw_instanced(mesh, [instance])
+        })
     }
+    if !run.is_empty() { marrow.Gpu.mesh_draw_instanced(mesh, run) }
+}
+
+pub fn away_from(camera: marrow.CameraPose, at: marrow.Vec3d, side: u64) -> bool {
+    let (x, y, z): (i32, i32, i32) = FACE_STEPS[side]
+    (at.x - camera.x) * x.to_f64() + (at.y - camera.y) * y.to_f64() + (at.z - camera.z) * z.to_f64() >= 0.0
 }
 
 pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Data, marrow.Gpu, marrow.WorldRead } {

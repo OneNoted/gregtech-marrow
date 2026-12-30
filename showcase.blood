@@ -78,8 +78,7 @@ priv fn flipped(rgba: u32) -> u32 {
 
 priv fn Faces.sheet(mut f: Faces, fluid: u64, at: marrow.Vec3d, side: u64, wide: f64, high: f64) needs { marrow.Data, marrow.Gpu } {
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
-    let (x, y, z): (i32, i32, i32) = FACE_STEPS[side]
-    if (at.x - camera.x) * x.to_f64() + (at.y - camera.y) * y.to_f64() + (at.z - camera.z) * z.to_f64() >= 0.0 { return }
+    if away_from(camera, at, side) { return }
     let (sprite, tint): (u64, u32) = fluid_look(fluid)
     let mesh: u32 = f.mesh(sprite, marrow.MESH_FLAG_TRANSLUCENT)
     if mesh == 0 { return }

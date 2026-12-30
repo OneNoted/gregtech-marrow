@@ -125,15 +125,16 @@ pub fn Mod.pace_of(mut m: Mod, state: u32) -> f64 needs { marrow.Data, marrow.Wo
 
 pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     for player in players() {
-        let who: ai.EntityId = marrow.player_entity(player)
-        let .Some(body) = marrow.WorldRead.entity_get(who) else { continue }
+        let .Some(v) = marrow.WorldRead.player_vitals(player) else { continue }
         let pace: f64 = 0.0
-        if body.flags & marrow.ENTITY_FLAG_ON_GROUND != 0 && body.flags & (marrow.ENTITY_FLAG_IN_WATER | marrow.ENTITY_FLAG_SNEAKING) == 0 {
-            pace = m.pace_of(marrow.WorldRead.get_block(body.dim, std.f64.floor(body.pos.x).to_i32(), std.f64.floor(body.pos.y - 0.00001).to_i32(), std.f64.floor(body.pos.z).to_i32()))
+        if v.flags & (marrow.PLAYER_FLAG_ON_GROUND | marrow.PLAYER_FLAG_IN_WATER | marrow.PLAYER_FLAG_SNEAKING) == marrow.PLAYER_FLAG_ON_GROUND {
+            let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+            pace = m.pace_of(marrow.WorldRead.get_block(marrow.WorldRead.player_dim(player), std.f64.floor(at.x).to_i32(), std.f64.floor(at.y - 0.00001).to_i32(), std.f64.floor(at.z).to_i32()))
         }
         let k: u64 = m.flyer(player)
         if m.flyers[k].pace == pace { continue }
         m.flyers[k].pace = pace
+        let who: ai.EntityId = marrow.player_entity(player)
         let speed: u64 = id_of("minecraft:movement_speed")
         let _ = if pace == 0.0 { marrow.WorldWrite.entity_attr_modifier_remove(who, speed, "gtceu:block_speed_boost") } else { marrow.WorldWrite.entity_attr_modifier_set(who, speed, "gtceu:block_speed_boost", pace, marrow.ATTR_OP_ADD_MULTIPLIED_BASE, false) }
     }

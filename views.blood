@@ -65,7 +65,13 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let issue: str = if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
     let energy: i64 = m.energy
     let capacity: i64 = p.rig(i).power.capacity
-    if p.rig(i).job == .Grid && m.multi.formed {
+    if p.rig(i).role == .Substation {
+        energy = m.current.grid.bank.stored.low
+        capacity = m.current.grid.bank.capacity.low
+    } else if p.rig(i).role == .ActiveTransformer && m.multi.formed {
+        for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
+        for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
+    } else if p.rig(i).job == .Grid && m.multi.formed {
         for h in m.current.grid.hatches {
             energy += p.machines[h.to_u64()].energy
             capacity += p.rig(h).power.capacity

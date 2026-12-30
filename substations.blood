@@ -1,0 +1,152 @@
+namespace gregtech
+
+priv const TRILLION: i64 = 1000000000000
+priv const LOSS_DIVISOR: i64 = 172800000
+
+@derive(Copy, Eq)
+pub struct Charge {
+    pub high: i64 = 0
+    pub low: i64 = 0
+}
+
+pub struct Bank {
+    pub stored: Charge = Charge {}
+    pub capacity: Charge = Charge {}
+    pub loss: i64 = 0
+    pub maintenance: Option<u32> = .None
+    pub outlets: Vec<u32> = []
+}
+
+pub fn Charge.add(mut c: Charge, eu: i64) {
+    c.high += eu / TRILLION
+    c.low += eu % TRILLION
+    if c.low >= TRILLION { c.high += 1; c.low -= TRILLION }
+    if c.low < 0 { c.high -= 1; c.low += TRILLION }
+}
+
+priv fn Charge.available(c: Charge, used: Charge) -> i64 {
+    let high: i64 = c.high - used.high
+    if high < 0 { return -1 }
+    if high > 1000 { return std.i64.MAX }
+    high * TRILLION + c.low - used.low
+}
+
+priv fn capacitor(id: u64) -> i64 {
+    for (name, eu) in [
+        ("ev_lapotronic_battery", 150000000i64), ("iv_lapotronic_battery", 1500000000),
+        ("luv_lapotronic_battery", 6000000000), ("zpm_lapotronic_battery", 24000000000),
+        ("uv_lapotronic_battery", 96000000000), ("uhv_ultimate_battery", std.i64.MAX),
+    ] { if id == pattern_id(name) { return eu } }
+    0
+}
+
+pub fn Plant.connect_bank(mut p: Plant, i: u32, parts: [u32], blocks: [u64], plan: Plan) -> bool {
+    let n: u64 = i.to_u64()
+    let g: Grid = Grid {}
+    for h in parts {
+        if p.rig(h).role == .Maintenance { g.bank.maintenance = .Some(h) }
+        if p.rig(h).power.kind == .Inlet { g.hatches.push(h) }
+    }
+    for rank in [0i64, 1, 2] {
+        for h in parts {
+            let e: Power = p.rig(h).power
+            if e.kind != .Outlet { continue }
+            let priority: i64 = if e.amps > 64 { 2 } else if e.amps == 64 { 1 } else { 0 }
+            if rank == priority { g.bank.outlets.push(h) }
+        }
+    }
+    if p.rig(i).role == .Substation {
+        let small: i64 = 0
+        for c in plan.checks {
+            let eu: i64 = capacitor(blocks[c.index.to_u64()])
+            if eu == 0 { continue }
+            g.bank.capacity.add(eu)
+            if eu / LOSS_DIVISOR >= 100000 { g.bank.loss += 100000 } else { small += eu }
+        }
+        if g.bank.capacity == (Charge {}) { return false }
+        g.bank.loss += small / LOSS_DIVISOR
+        g.bank.stored = p.machines[n].current.grid.bank.stored
+        if g.bank.capacity.available(g.bank.stored) < 0 { g.bank.stored = g.bank.capacity }
+    }
+    p.machines[n].current.grid = move g
+    true
+}
+
+pub fn Plant.passive_loss(p: Plant, i: u32) -> i64 {
+    let b: view Bank = p.machines[i.to_u64()].current.grid.bank
+    let .Some(h) = b.maintenance else { return b.loss }
+    let a: view Assembly = p.machines[h.to_u64()].multi
+    let scale: i64 = 1
+    for bit in 0..6u8 { if a.fixed & (1u8 << bit) == 0 { scale += 1 } }
+    b.loss * scale * a.duration.to_i64() / 100
+}
+
+priv fn Plant.supply_outlets(mut p: Plant, i: u32, available: i64) -> i64 {
+    let n: u64 = i.to_u64()
+    let left: i64 = available
+    for j in 0..p.machines[n].current.grid.bank.outlets.len() {
+        if left <= 0 { break }
+        let h: u32 = p.machines[n].current.grid.bank.outlets[j]
+        let amount: i64 = std.num.min(left, p.rig(h).power.capacity - p.machines[h.to_u64()].energy)
+        if amount <= 0 { continue }
+        p.machines[h.to_u64()].energy += amount
+        p.queue(h)
+        left -= amount
+    }
+    available - left
+}
+
+pub fn Plant.run_bank(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    if !p.machines[n].multi.formed || p.machines[n].work.status == .Paused { return false }
+    let incoming: i64 = 0
+    for h in p.machines[n].current.grid.hatches { incoming += p.machines[h.to_u64()].energy }
+    let busy: bool = false
+    if p.rig(i).role == .Substation {
+        let stored: Charge = p.machines[n].current.grid.bank.stored
+        let accepted: i64 = std.num.min(incoming, p.machines[n].current.grid.bank.capacity.available(stored))
+        if accepted > 0 { let _ = p.draw_grid(i, accepted); stored.add(accepted) }
+        let available: i64 = stored.available(Charge {})
+        let loss: i64 = std.num.min(available, p.passive_loss(i))
+        let sent: i64 = p.supply_outlets(i, available - loss)
+        stored.add(-loss - sent)
+        p.machines[n].current.grid.bank.stored = stored
+        busy = stored != Charge {} && (loss > 0 || sent > 0) || accepted > 0
+    } else {
+        let sent: i64 = p.supply_outlets(i, incoming)
+        if sent > 0 { let _ = p.draw_grid(i, sent); busy = true }
+    }
+    p.machines[n].work.status = if busy { .Working } else { .Idle }
+    busy
+}
+
+pub fn Plant.bank_numbers(p: Plant, i: u32) -> Vec<i32> {
+    let g: view Grid = p.machines[i.to_u64()].current.grid
+    if p.rig(i).role == .Substation {
+        return [g.bank.stored.high.to_i32(), g.bank.capacity.high.to_i32(), p.passive_loss(i).to_i32()]
+    }
+    []
+}
+
+priv fn charge_text(high: i32, low: i64) -> str {
+    if high == 0 { return "$low" }
+    let digits: str = "${TRILLION + low}"
+    "$high${digits[1..]}"
+}
+
+pub fn Window.bank_lines(w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let v: [i32] = w.view.numbers.view_of()
+    let lines: Vec<str> = []
+    if r.role == .Substation && v.len() == 3 {
+        lines.push(filled(localized("gtceu.multiblock.power_substation.stored"), [charge_text(v[0], w.view.energy)]))
+        lines.push(filled(localized("gtceu.multiblock.power_substation.capacity"), [charge_text(v[1], w.view.capacity)]))
+        lines.push(filled(localized("gtceu.multiblock.power_substation.passive_drain"), ["${v[2]}"]))
+    } else if r.role == .ActiveTransformer && w.view.formed {
+        let input: i64 = w.view.energy
+        let output: i64 = w.view.capacity
+        lines.push(filled(localized("gtceu.multiblock.active_transformer.max_input"), ["$input"]))
+        lines.push(filled(localized("gtceu.multiblock.active_transformer.max_output"), ["$output"]))
+        if w.view.status == 1 { lines.push(localized("gtceu.multiblock.active_transformer.danger_enabled")) }
+    }
+    for j in 0..lines.len() { write_text("gt.line.$j", lines[j], x + 11.0, y + 36.0 + j.to_f32() * 13.0, 0.72, WHITE_INK) }
+}

@@ -21,6 +21,8 @@ pub enum Role {
     Turbine
     Engine
     Rotor
+    Substation
+    ActiveTransformer
 }
 
 pub struct Assembly {
@@ -55,6 +57,7 @@ pub struct Assembly {
 pub struct Structures {
     pub controllers: Vec<u32> = []
     pub dirty: Vec<u32> = []
+    pub overloads: Vec<Place> = []
     pub names: Map<u32, u64> = Map.new()
     pub walls: Set<u64> = Set.new()
     pub rain: Map<u64, i32> = Map.new()
@@ -63,6 +66,7 @@ pub struct Structures {
 
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
+        "PowerSubstation" => .Substation, "ActiveTransformer" => .ActiveTransformer,
         "LargeTurbine" => .Turbine, "LargeCombustionEngine" => .Engine, "RotorHolderPart" => .Rotor,
         "ParallelHatchPart" => .ParallelHatch,
         "CokeOven" => .Coke, "PrimitiveBlastFurnace" => .Furnace, "CharcoalPileIgniter" => .Pile,
@@ -159,6 +163,9 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
             }
             p.machines[part].multi.waiting.clear()
         }
+    }
+    if reset && p.rig(i).role == .ActiveTransformer && p.machines[n].multi.formed && p.machines[n].work.status == .Working {
+        p.structures.overloads.push(p.machines[n].spot)
     }
     p.machines[n].multi.required.clear()
     p.machines[n].multi.parts.clear()
@@ -335,9 +342,21 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
         if count < 128 { break }
     }
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
+    while (try p.structures.overloads.pop()).ok() is .Some(s) {
+        let c: marrow.Vec3d = s.cell.middle()
+        if p.find(s) is .Some(i) { p.remove(i) }
+        marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, 0)
+        let _ = marrow.WorldWrite.explode(s.dim, c.x, c.y, c.z, 6.0, marrow.EXPLODE_BLOCKS, ai.EntityId.null())
+    }
 }
 
 priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
+    let stored: Charge = m.current.grid.bank.stored
+    if stored == (Charge {}) { b.push_byte(0) } else {
+        b.push_byte(1)
+        b.push_u32_le(stored.high.to_u32())
+        b.push_u64_le(stored.low.to_u64())
+    }
     b.push_u32_le(m.multi.rpm)
     b.push_u32_le(m.multi.running)
     b.push_byte(if m.multi.boost { 1 } else { 0 })
@@ -360,6 +379,12 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
 }
 
 priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails { BadSave } {
+    if small(mut r)? != 0 {
+        let high: i64 = word(mut r)?.to_i64()
+        let low: i64 = long(mut r)?.to_i64()
+        if low < 0 || low >= TRILLION { fail BadSave {} }
+        m.current.grid.bank.stored = Charge { high, low }
+    }
     m.multi.rpm = std.num.min(10000, word(mut r)?)
     m.multi.running = word(mut r)? % 72000
     m.multi.boost = small(mut r)? != 0

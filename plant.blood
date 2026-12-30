@@ -123,6 +123,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
     if r.store == .Energy { m.store.rate = 0; m.energy = r.power.capacity }
     if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
+    if r.name == "reservoir_hatch" { m.tanks[0].refill_water() }
     let i: u32 = p.machines.len().to_u32()
     if (try p.free.pop()) is .Ok(old) {
         i = old
@@ -347,5 +348,5 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
-    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
+    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke || p.rig(i).name == "reservoir_hatch" }
 }

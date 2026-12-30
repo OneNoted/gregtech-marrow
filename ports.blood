@@ -45,9 +45,9 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
 
 pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let a: u64 = source.to_u64()
-    let from: u64 = p.rig(source).items_in
+    let from: u64 = if p.rig(source).role == .Through { 0 } else { p.rig(source).items_in }
     let busy: bool = false
-    for j in from..from + p.rig(source).items_out {
+    for j in from..p.rig(source).items_in + p.rig(source).items_out {
         let s: Stack = p.machines[a].items[j]
         if s.is_empty() { continue }
         if !p.allows(source, opposite(face.to_u64()), s, false, false) { busy = true; continue }
@@ -82,7 +82,7 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
 pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
     for j in 0..p.machines[source.to_u64()].tanks.len() {
         let t: Tank = p.machines[source.to_u64()].tanks[j]
-        if t.amount == 0 || !p.gives_away(source, j) && p.rig(source).role != .Reservoir { continue }
+        if t.amount == 0 || !p.gives_away(source, j) && !(p.rig(source).role is .Reservoir | .Through) { continue }
         if !p.allows(source, opposite(face.to_u64()), Stack { item: t.fluid, count: 1 }, true, false) { continue }
         let moved: u32 = p.offer_fluid(dest, face.to_u64(), t.fluid, t.amount)
         if moved == 0 { continue }
@@ -93,6 +93,14 @@ pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
 
 pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if !p.machines[i.to_u64()].multi.automatic { return false }
+    if p.rig(i).name == "reservoir_hatch" {
+        let n: u64 = i.to_u64()
+        if p.machines[n].tanks[0].amount == p.machines[n].tanks[0].size { return false }
+        if (p.clock + p.machines[n].offset.to_u64()) % 20 != 0 { return true }
+        p.machines[n].tanks[0].refill_water()
+        p.wake(i)
+        return false
+    }
     let role: Role = p.rig(i).role
     let side: u64 = p.machines[i.to_u64()].facing.to_u64()
     if role == .Valve && side != DOWN { return false }
@@ -103,6 +111,17 @@ pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
     let input: bool = role == .Input || role == .SteamHatch
     let has_items: bool = !p.machines[own.to_u64()].items.is_empty()
     let neighbor: Option<u32> = p.find(other)
+    if role == .Through {
+        if (p.clock + p.machines[i.to_u64()].offset.to_u64()) % 5 != 0 { return true }
+        if neighbor is .Some(part) {
+            if p.proxy(part) is .Some(source) && source != i {
+                if has_items { let _ = p.send_items(source, s, side.to_u8()) } else { p.send_liquid(source, s, side.to_u8()) }
+            }
+        } else if has_items { let _ = p.pull_items(i, other, face) }
+        let dest: Place = neighbour(s, opposite(side))
+        if has_items { let _ = p.send_items(i, dest, side.to_u8()) } else { p.send_liquid(i, dest, side.to_u8()) }
+        return neighbor is .Some(_) || p.find(dest) is .Some(_) || has_items
+    }
     if neighbor is .None && !has_items { return false }
     if (p.clock + p.machines[i.to_u64()].offset.to_u64()) % 5 != 0 { return true }
     if input {
@@ -138,4 +157,9 @@ pub fn Mod.swap_bus(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.
     m.plant.changed(s, false)
     let _ = m.user_of(ev).wear(1)
     true
+}
+
+pub fn Tank.refill_water(mut t: Tank) {
+    t.fluid = id_of("minecraft:water")
+    t.amount = t.size
 }

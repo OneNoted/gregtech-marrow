@@ -1,0 +1,69 @@
+namespace gregtech
+
+test "remaining machines without a job, power handler or part role are accounted for" {
+    let rigs: Rigs = Rigs.load(Materials.load()?)
+    let all: Vec<MachineKind> = read_machines()
+    assert all.len() == 829
+    let missing: Vec<str> = []
+    let (forge, disabled): (u64, u64) = (0, 0)
+    for m in all {
+        let .Some(index) = rigs.by_block.lookup(pattern_id(m.id)) else { missing.push(m.id.clone()); continue }
+        let r: view Rig = rigs.all[index.to_u64()]
+        if r.job != .Nothing || r.power.kind != .None || r.role != .None { continue }
+        match m.kind {
+            "Converter" => forge += 1,
+            "BedrockOreMiner" => disabled += 1,
+            _ => missing.push(m.id.clone()),
+        }
+    }
+    assert forge == 40 && disabled == 3
+    assert std.text.join(missing, " ") == "advanced_monitor central_monitor long_distance_fluid_pipeline_endpoint long_distance_item_pipeline_endpoint monitor"
+}
+
+test "remaining reservoir hatch supplies two billion mB and refills every twenty ticks" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = plant_at(mut p, "reservoir_hatch", BASE)
+        assert p.rig(i).role == .Input && p.gives_away(i, 0)
+        assert p.machines[0].tanks[0].amount == 2000000000
+        assert p.machines[0].tanks[0].drain(1000) == 1000
+        assert !p.accepts_fluid(i, 0, id_of("minecraft:water"))
+        p.machines[0].offset = 0
+        p.clock = 19
+        assert p.run_multi(i) && p.machines[0].tanks[0].amount == 1999999000
+        p.clock += 1
+        assert !p.run_multi(i) && p.machines[0].tanks[0].amount == 2000000000
+        assert p.machines[0].tanks[0].fluid == id_of("minecraft:water")
+    }
+}
+
+test "remaining passthrough hatches pull from the front and push through the back every fifth tick" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for items in [true, false] {
+            p.forget()
+            let i: u32 = plant_at(mut p, if items { "lv_item_passthrough_hatch" } else { "lv_fluid_passthrough_hatch" }, BASE)
+            let a: u64 = plant_at(mut p, if items { "lv_output_bus" } else { "lv_output_hatch" }, BASE.step(2, 1)).to_u64()
+            let b: u64 = plant_at(mut p, if items { "lv_input_bus" } else { "lv_input_hatch" }, BASE.step(3, 1)).to_u64()
+            p.machines[0].offset = 0
+            if items {
+                assert p.machines[0].items.len() == 4
+                p.machines[a].items[0] = Stack { item: id_of("minecraft:stone"), count: 32 }
+            } else {
+                assert p.machines[0].tanks[0].size == 16000
+                p.machines[a].tanks[0] = fuel_tank("oxygen", 2000)
+            }
+            p.clock = 4
+            assert p.run_multi(i)
+            if items { assert p.machines[b].items[0].is_empty() } else { assert p.machines[b].tanks[0].amount == 0 }
+            p.clock += 1
+            assert p.run_multi(i)
+            if items { assert p.machines[b].items[0].count == 32 && p.machines[a].items[0].is_empty() }
+            else { assert p.machines[b].tanks[0].amount == 2000 && p.machines[a].tanks[0].amount == 0 }
+        }
+    }
+}

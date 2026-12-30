@@ -32,7 +32,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
         .ParallelHatch => {},
         .Reservoir => l.tanks = [(111.0, 39.0)],
         .Maintenance => if manual(r) { l.slots = [(144.0, 20.0, "overlay/duct_tape_overlay")] },
-        .Data | .Input | .Output | .Muffler | .SteamHatch => {
+        .Through | .Data | .Input | .Output | .Muffler | .SteamHatch => {
             let count: u64 = r.items_in + r.items_out
             let side: u64 = std.num.max(1, std.f64.sqrt(count.to_f64()).to_u64())
             if count > 0 {
@@ -234,7 +234,7 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
             w.control(x + 116.0, y + 38.0, 2, "[+]")
         }
     }
-    if r.role == .Input || r.role == .Output || r.role == .SteamHatch || r.role == .Reservoir {
+    if r.role == .Through || r.role == .Input || r.role == .Output || r.role == .SteamHatch || r.role == .Reservoir {
         let tank: bool = r.role == .Reservoir
         if !w.view.tanks.is_empty() && w.view.items.is_empty() {
             if tank { frame("base/background_inverse", (x + 43.0, y + 16.0), (90.0, 63.0)) }

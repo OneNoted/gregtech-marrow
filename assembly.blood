@@ -15,6 +15,7 @@ pub enum Role {
     CokeHatch
     SteamHatch
     Input
+    Through
     Output
     Maintenance
     Muffler
@@ -112,10 +113,11 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         "CokeOven" => .Coke, "PrimitiveBlastFurnace" => .Furnace, "CharcoalPileIgniter" => .Pile,
         "PrimitivePump" => .Pump, "LargeBoiler" => .Large, "SteamParallelMultiblock" => .Parallel,
         "MultiblockTank" => .Reservoir, "TankValvePart" => .Valve, "CokeOvenHatch" => .CokeHatch,
+        "ReservoirHatchPart" => .Input,
         "SteamHatchPart" => .SteamHatch, "MufflerPart" => .Muffler, "PumpHatchPart" => .Output,
         "MaintenanceHatchPart" | "CleaningMaintenanceHatchPart" | "AutoMaintenanceHatchPart" => .Maintenance,
         "SteamItemBusPart" | "ItemBusPart" | "FluidHatchPart" | "DualHatchPart" => {
-            if m.id.contains("input") { .Input } else if m.id.contains("output") { .Output } else { .None }
+            if m.id.ends_with("_passthrough_hatch") { .Through } else if m.id.contains("input") { .Input } else if m.id.contains("output") { .Output } else { .None }
         },
         _ => .None,
     }
@@ -146,9 +148,11 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         .Reservoir => {},
         .Muffler => r.items_out = size * size,
         .Maintenance => if manual(r) { r.items_in = 1 },
-        .Input | .Output => {
+        .Through | .Input | .Output => {
             let slots: u64 = 0
-            if m.kind == "PumpHatchPart" {
+            if m.kind == "ReservoirHatchPart" {
+                r.tanks = [2000000000]
+            } else if m.kind == "PumpHatchPart" {
                 r.tanks = [1000]
             } else if m.kind == "DualHatchPart" {
                 let side: u64 = size - 5
@@ -161,7 +165,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             } else {
                 slots = if m.kind == "SteamItemBusPart" { 4 } else { size * size }
             }
-            if r.role == .Input { r.items_in = slots } else { r.items_out = slots }
+            if r.role is .Through | .Input { r.items_in = slots } else { r.items_out = slots }
         },
         _ => {},
     }
@@ -182,7 +186,8 @@ pub fn Plant.part_accepts(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if t.amount > 0 && t.fluid != fluid { return false }
     match p.rig(i).role {
         .SteamHatch => fluid == id_of(STEAM_FLUID) || p.book.tags.fluids.holds(id_of("c:steam"), fluid),
-        .Input => true,
+        .Through => true,
+        .Input => p.rig(i).name != "reservoir_hatch",
         .Reservoir => p.machines[i.to_u64()].multi.formed && p.holds(i, fluid),
         _ => false,
     }

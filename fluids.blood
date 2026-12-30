@@ -1,0 +1,139 @@
+namespace gregtech
+
+pub const TAB_FLUIDS: str = "fluids"
+
+@derive(Eq)
+pub enum FluidKind {
+    Liquid
+    Gas
+    Plasma
+    Molten
+}
+
+pub struct Fluid {
+    pub id: str
+    pub kind: FluidKind
+    pub kelvin: u32
+    pub title: str
+    pub acid: bool
+    pub block: bool
+    pub picture: bool
+    pub rgb: u32
+    pub bucket: str
+}
+
+priv fn fluid_name(name: str, kind: FluidKind, first: bool) -> str {
+    match kind {
+        .Plasma => "${name}_plasma",
+        .Molten => "molten_$name",
+        .Liquid => if first { name.clone() } else { "liquid_$name" },
+        .Gas => if first { name.clone() } else { "${name}_gas" },
+    }
+}
+
+pub fn read_fluid(s: str, m: Material) -> Fluid fails { BadMaterial } {
+    let c: Vec<str> = s.split("/")
+    if c.len() != 5 { fail BadMaterial { line: s.clone(), why: "needs 5 fluid fields" } }
+    let kind: FluidKind = match c[0] {
+        "l" => .Liquid,
+        "g" => .Gas,
+        "p" => .Plasma,
+        "m" => .Molten,
+        _ => fail BadMaterial { line: s.clone(), why: "is no kind of fluid" },
+    }
+    let foreign: bool = c[2].starts_with("=")
+    let id: str = if foreign && m.name != "milk" { "minecraft:${m.name}" } else { "$NS:${fluid_name(m.name, kind, m.fluids.is_empty())}" }
+    Fluid {
+        kelvin: number(c[1])?
+        title: match c[2] { "L" => "Liquid %", "V" => "% Vapor", "G" => "% Gas", "P" => "% Plasma", "M" => "Molten %", _ => "%" }
+        acid: c[3].contains("a")
+        block: c[3].contains("b")
+        picture: c[4].starts_with("t")
+        rgb: if c[4].is_empty() { m.rgb } else { colour(c[4].replace("t", ""))? }
+        bucket: if foreign { "minecraft:${m.name}_bucket" } else { "${id}_bucket" }
+        id: move id
+        kind
+    }
+}
+
+pub fn Fluid.own(f: Fluid) -> bool {
+    f.id.starts_with("$NS:")
+}
+
+pub fn Fluid.light(f: Fluid, m: Material) -> u8 {
+    if f.kind is .Plasma || m.has("phosphorescent") { return 15 }
+    if (f.kind is .Liquid | .Molten) && m.dust is .Some(_) { 10 } else { 0 }
+}
+
+priv fn Fluid.density(f: Fluid) -> i32 {
+    match f.kind { .Liquid | .Molten => 1000, .Gas => -100, .Plasma => -100000 }
+}
+
+priv fn Fluid.viscosity(f: Fluid, m: Material) -> u32 {
+    match f.kind {
+        .Liquid | .Molten => if m.has("sticky") { 2000 } else { 1000 },
+        .Gas => 200,
+        .Plasma => 10,
+    }
+}
+
+pub fn Fluid.texture(f: Fluid, m: Material) -> str {
+    if f.picture { return "$NS:block/fluids/fluid.${m.name}${if f.kind is .Plasma { ".plasma" } else { "" }}" }
+    match f.kind {
+        .Liquid => "$NS:block/material_sets/${if m.icons == "fluid" { "fluid" } else { "dull" }}/liquid",
+        .Gas => "$NS:block/material_sets/dull/gas",
+        .Plasma => "$NS:block/material_sets/dull/plasma",
+        .Molten => "$NS:block/material_sets/dull/molten",
+    }
+}
+
+priv fn register_fluid(mut b: content.ContentPackBuilder, f: Fluid, m: Material) {
+    let path: str = f.id.replace("$NS:", "")
+    b.add_fluid(NS, path, content.FluidDef {
+        id_hash: 0, name_off: 0, name_len: 0, block_id: 0, bucket_id: 0, tex_still_id: 0, tex_flow_id: 0, flags: 0,
+        color_rgba: f.rgb << 8 | 0xff
+        density: f.density()
+        viscosity: f.viscosity(m)
+        temp_mk: f.kelvin * 1000
+        luminosity: f.light(m)
+        is_gas: f.density() < 0
+    })
+    let ex: content.FluidExtras = content.fluid_extras_default()
+    ex.bucket_hash = id_of(f.bucket)
+    ex.still_tex = f.texture(m)
+    ex.flow_tex = f.texture(m)
+    ex.flags = content.MFLX_TRANSLUCENT | (if f.block { 0 } else { content.MFLX_NO_BLOCK }) | (if f.picture { content.MFLX_NO_TINT } else { 0 })
+    b.set_fluid_extras(NS, path, ex)
+    if !f.bucket.starts_with("$NS:") { return }
+    let bucket: str = f.bucket.replace("$NS:", "")
+    b.add_item_in_tab(NS, bucket, content.ItemDef { category: content.ITEM_BUCKET, ..item_def(1, 0, false) }, NS, TAB_FLUIDS)
+    let left: content.ItemExtras = content.item_extras_empty()
+    left.craft_remainder = "minecraft:bucket"
+    if m.name == "creosote" { left.fuel_burn_ticks = 6400 }
+    let _ = b.set_item_extras(NS, bucket, left)
+}
+
+pub fn register_fluids(mut b: content.ContentPackBuilder, materials: Materials) {
+    for m in materials.all {
+        for f in m.fluids { if f.own() { register_fluid(mut b, f, m) } }
+    }
+}
+
+pub fn Writer.write_fluids(mut w: Writer, mut clot: pack.ClotBuilder, materials: Materials) {
+    clot.add_asset("assets/gtceu/models/item/bucket.json", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:item/bucket\",\"layer1\":\"$NS:item/bucket_fluid\"}}")
+    for m in materials.all {
+        for f in m.fluids {
+            let name: str = f.title.replace("%", w.titles.material(m.name))
+            put_tag(mut w.fluid_tags, "c:${f.id.split(":")[1]}", f.id)
+            put_tag(mut w.fluid_tags, match f.kind { .Gas => "c:gaseous", .Plasma => "$NS:plasmas", .Liquid | .Molten => "$NS:liquids" }, f.id)
+            if f.acid { put_tag(mut w.fluid_tags, "$NS:acids", f.id) }
+            if !f.own() { continue }
+            w.lang.push("\"fluid.gtceu.${f.id.replace("$NS:", "")}\":\"$name\"")
+            if f.block { w.lang.push("\"block.gtceu.${f.id.replace("$NS:", "")}\":\"$name\"") }
+            if !f.bucket.starts_with("$NS:") { continue }
+            let bucket: str = f.bucket.replace("$NS:", "")
+            w.lang.push("\"item.gtceu.$bucket\":\"$name Bucket\"")
+            clot.add_asset("assets/gtceu/items/$bucket.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/bucket\",\"tints\":[${tint(0xffffff)},${tint(f.rgb)}]}}")
+        }
+    }
+}

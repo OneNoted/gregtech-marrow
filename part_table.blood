@@ -1,0 +1,673 @@
+namespace gregtech
+
+pub const PART_ITEMS: str = """
+activity_detector_cover|Activity Detector|||||
+advanced_activity_detector_cover|Advanced Activity Detector|||||
+advanced_electric_jetpack||1||rare||c:armors/chestplates
+advanced_energy_detector_cover|Advanced Energy Detector|||||
+advanced_fluid_detector_cover|Advanced Fluid Detector|||||
+advanced_fluid_voiding_cover||||||
+advanced_integrated_circuit||||||gtceu:circuits/hv
+advanced_item_detector_cover|Advanced Item Detector|||||
+advanced_item_voiding_cover||||||
+advanced_nanomuscle_chestplate|Advanced NanoMuscle™ Suite Chestplate|1||rare||gtceu:ppe_armor c:armors/chestplates
+advanced_power_thruster||||rare||
+advanced_quarktech_chestplate|Advanced QuarkTech™ Suite Chestplate|1||epic||gtceu:ppe_armor c:armors/chestplates minecraft:freeze_immune_wearables
+advanced_smd_capacitor|Advanced SMD Capacitor|||||
+advanced_smd_diode|Advanced SMD Diode|||||
+advanced_smd_inductor|Advanced SMD Inductor|||||
+advanced_smd_resistor|Advanced SMD Resistor|||||
+advanced_smd_transistor|Advanced SMD Transistor|||||
+advanced_soc_wafer|ASoC Wafer|||||
+advanced_soc|ASoC|||||
+aluminium_fluid_cell|%s Aluminium Cell||||cell|
+anvil_casting_mold|Casting Mold (Anvil)|||||
+ball_casting_mold|Casting Mold (Ball)|||||
+basic_electronic_circuit||||||gtceu:circuits/lv
+basic_integrated_circuit||||||gtceu:circuits/lv
+basic_tape|Tape|||||
+bio_chaff||||||
+black_dye_spray_can|Spray Can (Black)|1||||
+black_glass_lens|Glass Lens (Black)|||||
+blacklight||||||
+block_casting_mold|Casting Mold (Block)|||||
+block_extruder_mold|Extruder Mold (Block)|||||
+blue_dye_spray_can|Spray Can (Blue)|1||||
+blue_glass_lens|Glass Lens (Blue)|||||
+bolt_extruder_mold|Extruder Mold (Bolt)|||||
+bottle_casting_mold|Casting Mold (Bottle)|||||
+bottle_extruder_mold|Extruder Mold (Bottle)|||||
+brick_wooden_form||1||||
+brown_dye_spray_can|Spray Can (Brown)|1||||
+brown_glass_lens|Glass Lens (Brown)|||||
+capacitor||||||gtceu:capacitors
+carbon_fiber_mesh||||||
+carbon_fiber_plate||||||
+carbon_fibers|Raw Carbon Fibers|||||
+cell_extruder_mold|Extruder Mold (Cell)|||||
+chemical_black_dye||||||c:dyes/black
+chemical_blue_dye||||||c:dyes/blue
+chemical_brown_dye||||||c:dyes/brown
+chemical_cyan_dye||||||c:dyes/cyan
+chemical_gray_dye||||||c:dyes/gray
+chemical_green_dye||||||c:dyes/green
+chemical_light_blue_dye||||||c:dyes/light_blue
+chemical_light_gray_dye||||||c:dyes/light_gray
+chemical_lime_dye||||||c:dyes/lime
+chemical_magenta_dye||||||c:dyes/magenta
+chemical_orange_dye||||||c:dyes/orange
+chemical_pink_dye||||||c:dyes/pink
+chemical_purple_dye||||||c:dyes/purple
+chemical_red_dye||||||c:dyes/red
+chemical_white_dye||||||c:dyes/white
+chemical_yellow_dye||||||c:dyes/yellow
+coke_oven_brick||||||
+compressed_clay||||||
+compressed_coke_clay||||||
+compressed_fireclay||||||
+computer_monitor_cover|Computer Monitor|||||
+cpu_chip|CPU Chip|||||
+cpu_wafer|CPU Wafer|||||
+crystal_cpu|Crystal CPU|||||
+crystal_processor_assembly||||||gtceu:circuits/luv
+crystal_processor_computer|Crystal Processor Supercomputer|||||gtceu:circuits/zpm
+crystal_processor_mainframe||||||gtceu:circuits/uv
+crystal_processor||||||gtceu:circuits/iv
+crystal_soc|Crystal SoC|||||
+cyan_dye_spray_can|Spray Can (Cyan)|1||||
+cyan_glass_lens|Glass Lens (Cyan)|||||
+cylinder_casting_mold|Casting Mold (Cylinder)|||||
+data_module||||||
+data_orb||||||
+data_stick||||||
+diamond_grinding_head||||||
+diode||||||gtceu:diodes
+dough||||||c:dough/wheat
+duct_tape|BrainTech Aerospace Advanced Reinforced Duct Tape FAL-84|||||
+dynamite||||||
+electric_jetpack||1||uncommon|electric_jetpack/*8|c:armors/chestplates
+empty_mold||||||
+empty_spray_can|Spray Can (Empty)|||||
+empty_wooden_form||||||
+ender_fluid_link_cover|Ender Fluid Link|||||
+ender_item_link_cover|Ender Item Link|||||
+ender_redstone_link_cover|Ender Redstone Link|||||
+energium_dust||||||
+energy_cluster|||||energy_cluster/*8|gtceu:batteries/uv
+energy_crystal|Energium Crystal||||energy_crystal/*8|gtceu:batteries/hv
+energy_detector_cover|Energy Detector|||||
+energy_module|||||energy_module/*8|gtceu:batteries/zpm
+engraved_crystal_chip||||||
+engraved_lapotron_crystal_chip||||||
+epoxy_circuit_board||||||
+epoxy_printed_circuit_board||||||
+ev_battery_hull|Small Vanadium Battery Hull|||||
+ev_conveyor_module|EV Conveyor Module|||||gtceu:conveyor_modules
+ev_electric_motor|EV Electric Motor|||||gtceu:electric_motors
+ev_electric_piston|EV Electric Piston|||||gtceu:electric_pistons
+ev_electric_pump|EV Electric Pump|||||gtceu:electric_pumps
+ev_emitter|EV Emitter|||||gtceu:emitters
+ev_field_generator|EV Field Generator|||||gtceu:field_generators
+ev_fluid_regulator|EV Fluid Regulator|||||gtceu:fluid_regulators
+ev_power_unit|EV Power Unit|8|||tools/power_unit_ev|
+ev_robot_arm|EV Robot Arm|||||gtceu:robot_arms
+ev_sensor|EV Sensor|||||gtceu:sensors
+ev_solar_panel|Extreme Voltage Solar Panel|||||
+ev_vanadium_battery|Small Vanadium Battery||||ev_vanadium_battery/*8|gtceu:batteries/ev
+ev_voltage_coil|Extreme Voltage Coil|||||
+facade_cover|%s Cover Facade|||||
+face_mask||1|110|||gtceu:ppe_armor c:armors/helmets
+fertilizer||||||
+fiber_reinforced_circuit_board|Fiber-Reinforced Circuit Board|||||
+fiber_reinforced_printed_circuit_board|Fiber-Reinforced Printed Circuit Board|||||
+firebrick||||||
+fluid_cell|%s Fluid Cell||||cell|
+fluid_detector_cover|Fluid Detector|||||
+fluid_filter||||||
+fluid_tag_filter||||||
+fluid_voiding_cover||||||
+foil_extruder_mold|Extruder Mold (Foil)|||||
+gear_casting_mold|Casting Mold (Gear)|||||
+gear_extruder_mold|Extruder Mold (Gear)|||||
+gelled_toluene||||||
+glass_tube||||||
+glass_vial|%s Glass Vial||||cell|
+good_electronic_circuit||||||gtceu:circuits/mv
+good_integrated_circuit||||||gtceu:circuits/mv
+gravi_star|Gravi-Star|||||
+gravitation_engine_unit||||epic||
+gray_dye_spray_can|Spray Can (Gray)|1||||
+gray_glass_lens|Glass Lens (Gray)|||||
+green_dye_spray_can|Spray Can (Green)|1||||
+green_glass_lens|Glass Lens (Green)|||||
+hazmat_boots|Hazardous Materials Suit Boots|1|260|uncommon||gtceu:ppe_armor c:armors/boots
+hazmat_chestpiece|Hazardous Materials Suit Chestpiece|1|320|uncommon||gtceu:ppe_armor c:armors/chestplates
+hazmat_headpiece|Hazardous Materials Suit Headpiece|1|220|uncommon||gtceu:ppe_armor c:armors/helmets
+hazmat_leggings|Hazardous Materials Suit Leggings|1|300|uncommon||gtceu:ppe_armor c:armors/leggings
+highly_advanced_soc_wafer|HASoC Wafer|||||
+highly_advanced_soc|HASoC|||||
+hpic_chip|HPIC Chip|||||
+hpic_wafer|HPIC Wafer|||||
+huge_pipe_casting_mold|Casting Mold (Huge Pipe)|||||
+huge_pipe_extruder_mold|Extruder Mold (Huge Pipe)|||||
+hv_battery_hull|Large Battery Hull|||||
+hv_cadmium_battery|Large Cadmium Battery||||hv_cadmium_battery/*8|gtceu:batteries/hv
+hv_conveyor_module|HV Conveyor Module|||||gtceu:conveyor_modules
+hv_electric_motor|HV Electric Motor|||||gtceu:electric_motors
+hv_electric_piston|HV Electric Piston|||||gtceu:electric_pistons
+hv_electric_pump|HV Electric Pump|||||gtceu:electric_pumps
+hv_emitter|HV Emitter|||||gtceu:emitters
+hv_field_generator|HV Field Generator|||||gtceu:field_generators
+hv_fluid_regulator|HV Fluid Regulator|||||gtceu:fluid_regulators
+hv_item_magnet|HV Item Magnet|1||||
+hv_lithium_battery|Large Lithium Battery||||hv_lithium_battery/*8|gtceu:batteries/hv
+hv_power_unit|HV Power Unit|8|||tools/power_unit_hv|
+hv_robot_arm|HV Robot Arm|||||gtceu:robot_arms
+hv_sensor|HV Sensor|||||gtceu:sensors
+hv_sodium_battery|Large Sodium Battery||||hv_sodium_battery/*8|gtceu:batteries/hv
+hv_solar_panel|High Voltage Solar Panel|||||
+hv_voltage_coil|High Voltage Coil|||||
+ilc_chip|IC Chip|||||
+ilc_wafer|ILC Wafer|||||
+image_module||||||
+inductor||||||gtceu:inductors
+infinite_water_cover||||||
+ingot_casting_mold|Casting Mold (Ingot)|||||
+ingot_extruder_mold|Extruder Mold (Ingot)|||||
+invar_lighter||1||||c:tools/igniter
+iron_minecart_wheels||||||
+item_detector_cover|Item Detector|||||
+item_filter||||||
+item_smart_filter|Smart Item Filter|||||
+item_tag_filter||||||
+item_voiding_cover||||||
+iv_battery_hull|Medium Vanadium Battery Hull|||||
+iv_conveyor_module|IV Conveyor Module|||||gtceu:conveyor_modules
+iv_electric_motor|IV Electric Motor|||||gtceu:electric_motors
+iv_electric_piston|IV Electric Piston|||||gtceu:electric_pistons
+iv_electric_pump|IV Electric Pump|||||gtceu:electric_pumps
+iv_emitter|IV Emitter|||||gtceu:emitters
+iv_field_generator|IV Field Generator|||||gtceu:field_generators
+iv_fluid_regulator|IV Fluid Regulator|||||gtceu:fluid_regulators
+iv_power_unit|IV Power Unit|8|||tools/power_unit_iv|
+iv_robot_arm|IV Robot Arm|||||gtceu:robot_arms
+iv_sensor|IV Sensor|||||gtceu:sensors
+iv_solar_panel|Insane Voltage Solar Panel|||||
+iv_vanadium_battery|Medium Vanadium Battery||||iv_vanadium_battery/*8|gtceu:batteries/iv
+iv_voltage_coil|Insane Voltage Coil|||||
+lapotron_crystal|||||lapotron_crystal/*8|gtceu:batteries/ev
+lapotronic_energy_orb_cluster|||||lapotronic_energy_orb_cluster/*8|gtceu:batteries/luv
+lapotronic_energy_orb|||||lapotronic_energy_orb/*8|gtceu:batteries/iv
+large_pipe_casting_mold|Casting Mold (Large Pipe)|||||
+large_pipe_extruder_mold|Extruder Mold (Large Pipe)|||||
+light_blue_dye_spray_can|Spray Can (Light Blue)|1||||
+light_blue_glass_lens|Glass Lens (Light Blue)|||||
+light_gray_dye_spray_can|Spray Can (Light Gray)|1||||
+light_gray_glass_lens|Glass Lens (Light Gray)|||||
+lime_dye_spray_can|Spray Can (Lime)|1||||
+lime_glass_lens|Glass Lens (Lime)|||||
+liquid_fuel_jetpack||1|||cell|c:armors/chestplates
+lpic_chip|LPIC Chip|||||
+lpic_wafer|LPIC Wafer|||||
+luv_battery_hull|Large Vanadium Battery Hull|||||
+luv_conveyor_module|LuV Conveyor Module|||||gtceu:conveyor_modules
+luv_electric_motor|LuV Electric Motor|||||gtceu:electric_motors
+luv_electric_piston|LuV Electric Piston|||||gtceu:electric_pistons
+luv_electric_pump|LuV Electric Pump|||||gtceu:electric_pumps
+luv_emitter|LuV Emitter|||||gtceu:emitters
+luv_field_generator|LuV Field Generator|||||gtceu:field_generators
+luv_fluid_regulator|LuV Fluid Regulator|||||gtceu:fluid_regulators
+luv_robot_arm|LuV Robot Arm|||||gtceu:robot_arms
+luv_sensor|LuV Sensor|||||gtceu:sensors
+luv_solar_panel|Ludicrous Voltage Solar Panel|||||
+luv_vanadium_battery|Large Vanadium Battery||||luv_vanadium_battery/*8|gtceu:batteries/luv
+luv_voltage_coil|Ludicrous Voltage Coil|||||
+lv_battery_hull|Small Battery Hull|||||
+lv_cadmium_battery|Small Cadmium Battery||||lv_cadmium_battery/*8|gtceu:batteries/lv
+lv_conveyor_module|LV Conveyor Module|||||gtceu:conveyor_modules
+lv_electric_motor|LV Electric Motor|||||gtceu:electric_motors
+lv_electric_piston|LV Electric Piston|||||gtceu:electric_pistons
+lv_electric_pump|LV Electric Pump|||||gtceu:electric_pumps
+lv_emitter|LV Emitter|||||gtceu:emitters
+lv_field_generator|LV Field Generator|||||gtceu:field_generators
+lv_fluid_regulator|LV Fluid Regulator|||||gtceu:fluid_regulators
+lv_item_magnet|LV Item Magnet|1||||
+lv_lithium_battery|Small Lithium Battery||||lv_lithium_battery/*8|gtceu:batteries/lv
+lv_power_unit|LV Power Unit|8|||tools/power_unit_lv|
+lv_robot_arm|LV Robot Arm|||||gtceu:robot_arms
+lv_sensor|LV Sensor|||||gtceu:sensors
+lv_sodium_battery|Small Sodium Battery||||lv_sodium_battery/*8|gtceu:batteries/lv
+lv_solar_panel|Low Voltage Solar Panel|||||
+lv_voltage_coil|Low Voltage Coil|||||
+machine_controller_cover|Machine Controller|||||
+machine_memory_card||1||||
+magenta_dye_spray_can|Spray Can (Magenta)|1||||
+magenta_glass_lens|Glass Lens (Magenta)|||||
+maintenance_detector_cover|Maintenance Detector|||||
+mask_filter|Gas Mask Filter|1||||
+matchbox||1||||c:tools/igniter
+matches||||||c:tools/igniter
+max_battery|Ultimate Battery||||max_battery/*8|gtceu:batteries/uhv
+micro_processor_assembly|Microprocessor Assembly|||||gtceu:circuits/hv
+micro_processor_computer|Microprocessor Supercomputer|||||gtceu:circuits/ev
+micro_processor_mainframe|Microprocessor Mainframe|||||gtceu:circuits/iv
+micro_processor|Microprocessor|||||gtceu:circuits/mv
+microchip_processor||||||gtceu:circuits/lv
+mpic_chip|MPIC Chip|||||
+mpic_wafer|MPIC Wafer|||||
+multilayer_fiber_reinforced_circuit_board|Multi-layer Fiber-Reinforced Circuit Board|||||
+multilayer_fiber_reinforced_printed_circuit_board|Multi-layer Fiber-Reinforced Printed Circuit Board|||||
+mv_battery_hull|Medium Battery Hull|||||
+mv_cadmium_battery|Medium Cadmium Battery||||mv_cadmium_battery/*8|gtceu:batteries/mv
+mv_conveyor_module|MV Conveyor Module|||||gtceu:conveyor_modules
+mv_electric_motor|MV Electric Motor|||||gtceu:electric_motors
+mv_electric_piston|MV Electric Piston|||||gtceu:electric_pistons
+mv_electric_pump|MV Electric Pump|||||gtceu:electric_pumps
+mv_emitter|MV Emitter|||||gtceu:emitters
+mv_field_generator|MV Field Generator|||||gtceu:field_generators
+mv_fluid_regulator|MV Fluid Regulator|||||gtceu:fluid_regulators
+mv_lithium_battery|Medium Lithium Battery||||mv_lithium_battery/*8|gtceu:batteries/mv
+mv_power_unit|MV Power Unit|8|||tools/power_unit_mv|
+mv_robot_arm|MV Robot Arm|||||gtceu:robot_arms
+mv_sensor|MV Sensor|||||gtceu:sensors
+mv_sodium_battery|Medium Sodium Battery||||mv_sodium_battery/*8|gtceu:batteries/mv
+mv_solar_panel|Medium Voltage Solar Panel|||||
+mv_voltage_coil|Medium Voltage Coil|||||
+name_casting_mold|Casting Mold (Name)|||||
+nan_certificate|Certificate of Not Being a Noob Anymore|||epic||
+nand_chip|NAND Chip|||||gtceu:circuits/ulv
+nand_memory_chip|NAND Memory Chip|||||
+nand_memory_wafer|NAND Memory Wafer|||||
+nano_cpu_chip|Nano CPU Chip|||||
+nano_cpu_wafer|Nano CPU Wafer|||||
+nano_processor_assembly|Nanoprocessor Assembly|||||gtceu:circuits/ev
+nano_processor_computer|Nanoprocessor Supercomputer|||||gtceu:circuits/iv
+nano_processor_mainframe|Nanoprocessor Mainframe|||||gtceu:circuits/luv
+nano_processor|Nanoprocessor|||||gtceu:circuits/hv
+nano_saber||1|||nano_saber/normal|
+nanomuscle_boots|NanoMuscle™ Suite Boots|1||uncommon||gtceu:step_boots c:armors/boots
+nanomuscle_chestplate|NanoMuscle™ Suite Chestplate|1||uncommon||c:armors/chestplates
+nanomuscle_helmet|NanoMuscle™ Suite Helmet|1||uncommon||c:armors/helmets
+nanomuscle_leggings|NanoMuscle™ Suite Leggings|1||uncommon||c:armors/leggings
+naquadah_boule|Naquadah-doped Monocrystalline Silicon Boule|||||
+naquadah_wafer|Naquadah-doped Wafer|||||
+neuro_processing_unit||||||
+neutron_reflector|Iridium Neutron Reflector|||||
+neutronium_boule|Neutronium-doped Monocrystalline Silicon Boule|||||
+neutronium_wafer|Neutronium-doped Wafer|||||
+nightvision_goggles||1||||c:armors/helmets
+nor_memory_chip|NOR Memory Chip|||||
+nor_memory_wafer|NOR Memory Wafer|||||
+normal_pipe_casting_mold|Casting Mold (Normal Pipe)|||||
+normal_pipe_extruder_mold|Extruder Mold (Normal Pipe)|||||
+nugget_casting_mold|Casting Mold (Nugget)|||||
+orange_dye_spray_can|Spray Can (Orange)|1||||
+orange_glass_lens|Glass Lens (Orange)|||||
+paracetamol_pill||||||
+petri_dish||||||
+phenolic_circuit_board||||||
+phenolic_printed_circuit_board||||||
+phosphorus_boule|Phosphorus-doped Monocrystalline Silicon Boule|||||
+phosphorus_wafer|Phosphorus-doped Wafer|||||
+pill_casting_mold|Casting Mold (Pill)|||||
+pink_dye_spray_can|Spray Can (Pink)|1||||
+pink_glass_lens|Glass Lens (Pink)|||||
+plant_ball||||||
+plastic_circuit_board||||||
+plastic_printed_circuit_board||||||
+plate_casting_mold|Casting Mold (Plate)|||||
+plate_extruder_mold|Extruder Mold (Plate)|||||
+platinum_lighter||1||uncommon||c:tools/igniter
+portable_debug_scanner||1||||
+portable_scanner||1||||
+power_thruster||||uncommon||
+programmed_circuit|||||programmed_circuit/*33|gtceu:skip_item_detector
+prospector.hv|Advanced Prospector (HV)|1||||
+prospector.luv|Super Prospector (LuV)|1||||
+prospector.lv|Ore Prospector (LV)|1||||
+purple_drink||||||
+purple_dye_spray_can|Spray Can (Purple)|1||||
+purple_glass_lens|Glass Lens (Purple)|||||
+qbit_cpu_chip|Qubit CPU Chip|||||
+qbit_cpu_wafer|Qubit CPU Wafer|||||
+quantum_eye||||||
+quantum_processor_assembly||||||gtceu:circuits/iv
+quantum_processor_computer|Quantum Processor Supercomputer|||||gtceu:circuits/luv
+quantum_processor_mainframe||||||gtceu:circuits/zpm
+quantum_processor||||||gtceu:circuits/ev
+quantum_star||||||
+quarktech_boots|QuarkTech™ Suite Boots|1||rare||gtceu:ppe_armor gtceu:step_boots c:armors/boots
+quarktech_chestplate|QuarkTech™ Suite Chestplate|1||rare||gtceu:ppe_armor c:armors/chestplates minecraft:freeze_immune_wearables
+quarktech_helmet|QuarkTech™ Suite Helmet|1||rare||gtceu:ppe_armor c:armors/helmets
+quarktech_leggings|QuarkTech™ Suite Leggings|1||rare||gtceu:ppe_armor c:armors/leggings
+rad_away_pill|RadAway™ Pill|||||
+ram_chip|RAM Chip|||||
+ram_wafer|RAM Wafer|||||
+raw_crystal_chip_parts||||||
+raw_crystal_chip||||||
+red_dye_spray_can|Spray Can (Red)|1||||
+red_glass_lens|Glass Lens (Red)|||||
+resin_circuit_board||||||
+resin_printed_circuit_board||||||
+resistor||||||gtceu:resistors
+ring_extruder_mold|Extruder Mold (Ring)|||||
+rod_extruder_mold|Extruder Mold (Rod)|||||
+rotor_casting_mold|Casting Mold (Rotor)|||||
+rotor_extruder_mold|Extruder Mold (Rotor)|||||
+shutter_module_cover|Shutter Module|||||
+silicon_boule|Monocrystalline Silicon Boule|||||
+silicon_wafer||||||
+simple_soc_wafer|Simple SoC Wafer|||||
+simple_soc|Simple SoC|||||
+small_gear_casting_mold|Casting Mold (Small Gear)|||||
+small_gear_extruder_mold|Extruder Mold (Small Gear)|||||
+small_pipe_casting_mold|Casting Mold (Small Pipe)|||||
+small_pipe_extruder_mold|Extruder Mold (Small Pipe)|||||
+smd_capacitor|SMD Capacitor|||||gtceu:capacitors
+smd_diode|SMD Diode|||||gtceu:diodes
+smd_inductor|SMD Inductor|||||gtceu:inductors
+smd_resistor|SMD Resistor|||||gtceu:resistors
+smd_transistor|SMD Transistor|||||gtceu:transistors
+soc_wafer|SoC Wafer|||||
+soc|SoC|||||
+solar_panel||||||
+solvent_spray_can|Spray Can (Solvent)|1||||
+stainless_steel_fluid_cell|%s Stainless Steel Cell||||cell|
+steel_fluid_cell|%s Steel Cell||||cell|
+steel_minecart_wheels||||||
+stem_cells||||||
+storage_cover||||||
+sus_record|Music Disc|||||
+tantalum_capacitor||||||gtceu:batteries/ulv
+terminal||1||||
+text_module||||||
+tiny_pipe_casting_mold|Casting Mold (Tiny Pipe)|||||
+tiny_pipe_extruder_mold|Extruder Mold (Tiny Pipe)|||||
+titanium_fluid_cell|%s Titanium Cell||||cell|
+transistor||||||gtceu:transistors
+tungsten_grinding_head||||||
+tungsten_steel_fluid_cell|%s Tungstensteel Cell|32|||cell|
+turbine_rotor|%s Turbine Rotor|1|||tools/turbine|
+uhpic_chip|UHPIC Chip|||||
+uhpic_wafer|UHPIC Wafer|||||
+ulpic_chip|ULPIC Chip|||||
+ulpic_wafer|ULPIC Wafer|||||
+ulv_solar_panel|Ultra Low Voltage Solar Panel|||||
+ulv_voltage_coil|Ultra Low Voltage Coil|||||
+universal_fluid_cell|%s Universal Cell||||cell|
+uv_battery_hull|Large Naquadria Battery Hull|||||
+uv_conveyor_module|UV Conveyor Module|||||gtceu:conveyor_modules
+uv_electric_motor|UV Electric Motor|||||gtceu:electric_motors
+uv_electric_piston|UV Electric Piston|||||gtceu:electric_pistons
+uv_electric_pump|UV Electric Pump|||||gtceu:electric_pumps
+uv_emitter|UV Emitter|||||gtceu:emitters
+uv_field_generator|UV Field Generator|||||gtceu:field_generators
+uv_fluid_regulator|UV Fluid Regulator|||||gtceu:fluid_regulators
+uv_naquadria_battery|Large Naquadria Battery||||uv_naquadria_battery/*8|gtceu:batteries/uv
+uv_robot_arm|UV Robot Arm|||||gtceu:robot_arms
+uv_sensor|UV Sensor|||||gtceu:sensors
+uv_solar_panel|Ultimate Voltage Solar Panel|||||
+uv_voltage_coil|Ultimate Voltage Coil|||||
+vacuum_tube||||||gtceu:circuits/ulv
+wetware_circuit_board||||||
+wetware_printed_circuit_board||||||
+wetware_processor_assembly||||||gtceu:circuits/zpm
+wetware_processor_computer|Wetware Processor Supercomputer|||||gtceu:circuits/uv
+wetware_processor_mainframe||||||gtceu:circuits/uhv
+wetware_processor||||||gtceu:circuits/luv
+white_dye_spray_can|Spray Can (White)|1||||
+wire_extruder_mold|Extruder Mold (Wire)|||||
+wireless_transmitter_cover|Wireless Transmitter|||||
+yellow_dye_spray_can|Spray Can (Yellow)|1||||
+yellow_glass_lens|Glass Lens (Yellow)|||||
+zero_point_module|||||zero_point_module/*8|
+zpm_battery_hull|Medium Naquadria Battery Hull|||||
+zpm_conveyor_module|ZPM Conveyor Module|||||gtceu:conveyor_modules
+zpm_electric_motor|ZPM Electric Motor|||||gtceu:electric_motors
+zpm_electric_piston|ZPM Electric Piston|||||gtceu:electric_pistons
+zpm_electric_pump|ZPM Electric Pump|||||gtceu:electric_pumps
+zpm_emitter|ZPM Emitter|||||gtceu:emitters
+zpm_field_generator|ZPM Field Generator|||||gtceu:field_generators
+zpm_fluid_regulator|ZPM Fluid Regulator|||||gtceu:fluid_regulators
+zpm_naquadria_battery|Medium Naquadria Battery||||zpm_naquadria_battery/*8|gtceu:batteries/zpm
+zpm_robot_arm|ZPM Robot Arm|||||gtceu:robot_arms
+zpm_sensor|ZPM Sensor|||||gtceu:sensors
+zpm_solar_panel|Zero Point Module Solar Panel|||||
+zpm_voltage_coil|Zero Point Module Voltage Coil|||||
+"""
+
+pub const PART_BLOCKS: str = """
+acid_hazard_sign_block|||||||all|casings/signs/machine_casing_acidhazard
+advanced_computer_casing|||||||front|casings/hpca/advanced_computer_casing/bottom casings/hpca/advanced_computer_casing/top casings/hpca/advanced_computer_casing/front casings/hpca/advanced_computer_casing/back casings/hpca/advanced_computer_casing/side
+antimatter_hazard_sign_block|||||||all|casings/signs/machine_casing_antimatterhazard
+assembly_line_casing|||||||all|casings/mechanic/machine_casing_assembly_control
+assembly_line_grating|||||||all|casings/pipe/machine_casing_grate
+assembly_line_unit|Assembly Control Casing||||||all|casings/mechanic/machine_casing_assembly_line>+casings/mechanic/machine_casing_assembly_line_bloom
+atomic_casing|||||||all|casings/gcym/atomic_casing
+bio_hazard_sign_block|||||||all|casings/signs/machine_casing_biohazard
+black_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/black_off_borderless
+black_lamp||0.3|8|glass|free|none|lamp|lamps/black_off
+black_large_metal_sheet||2|5||||all|decoration/large_metalsheet_black
+black_metal_sheet||2|5||||all|decoration/metalsheet_black
+black_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_black
+blue_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/blue_off_borderless
+blue_lamp||0.3|8|glass|free|none|lamp|lamps/blue_off
+blue_large_metal_sheet||2|5||||all|decoration/large_metalsheet_blue
+blue_metal_sheet||2|5||||all|decoration/metalsheet_blue
+blue_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_blue
+boss_hazard_sign_block|||||||all|casings/signs/machine_casing_bosshazard
+brittle_charcoal||0.5|8|stone|free|minecraft:mineable/shovel|all|misc/brittle_charcoal
+bronze_brick_casing|Bricked Bronze Casing||||||pillar|casings/steam/bricked_bronze/bottom casings/steam/bricked_bronze/side casings/steam/bricked_bronze/top
+bronze_firebox_casing|||||||pillar|casings/solid/machine_casing_bronze_plated_bricks casings/firebox/machine_casing_firebox_bronze casings/solid/machine_casing_bronze_plated_bricks>fire
+bronze_gearbox|Bronze Gearbox Casing||||||all|casings/gearbox/machine_casing_gearbox_bronze
+bronze_machine_casing|||||||pillar|casings/steam/bronze/bottom casings/steam/bronze/side casings/steam/bronze/top
+bronze_pipe_casing|||||||all|casings/pipe/machine_casing_pipe_bronze
+brown_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/brown_off_borderless
+brown_lamp||0.3|8|glass|free|none|lamp|lamps/brown_off
+brown_large_metal_sheet||2|5||||all|decoration/large_metalsheet_brown
+brown_metal_sheet||2|5||||all|decoration/metalsheet_brown
+brown_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_brown
+causality_hazard_sign_block|||||||all|casings/signs/machine_casing_causalityhazard
+clean_machine_casing|Clean Stainless Steel Casing||||||all|casings/solid/machine_casing_clean_stainless_steel
+cleanroom_glass||0.3|0.3|glass|free|minecraft:mineable/pickaxe|all|casings/transparent/cleanroom_glass
+coke_oven_bricks||||||minecraft:mineable/pickaxe|all|casings/solid/machine_coke_bricks
+computer_casing|||||||front|casings/hpca/computer_casing/bottom casings/hpca/computer_casing/top casings/hpca/computer_casing/front casings/hpca/computer_casing/back casings/hpca/computer_casing/side
+computer_heat_vent|||||||column|casings/hpca/computer_heat_vent_top_bot casings/hpca/computer_heat_vent_side
+corrosion_proof_casing|||||||all|casings/gcym/corrosion_proof_casing
+crushing_wheels|||||||pillar|casings/gcym/secure_maceration_casing casings/gcym/secure_maceration_casing casings/unique/crushing_wheels>casings/unique/crushing_wheels_active
+cupronickel_coil_block|||||||all|casings/coils/machine_coil_cupronickel>+casings/coils/machine_coil_cupronickel_bloom
+cyan_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/cyan_off_borderless
+cyan_lamp||0.3|8|glass|free|none|lamp|lamps/cyan_off
+cyan_large_metal_sheet||2|5||||all|decoration/large_metalsheet_cyan
+cyan_metal_sheet||2|5||||all|decoration/metalsheet_cyan
+cyan_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_cyan
+electrolytic_cell|||||||all|casings/unique/electrolytic_cell>casings/unique/electrolytic_cell_active
+empty_tier_i_battery|Empty Tier I Capacitor||||||pillar|casings/battery/empty_tier_i/top casings/battery/empty_tier_i/side casings/battery/empty_tier_i/top
+empty_tier_ii_battery|Empty Tier II Capacitor||||||pillar|casings/battery/empty_tier_ii/top casings/battery/empty_tier_ii/side casings/battery/empty_tier_ii/top
+empty_tier_iii_battery|Empty Tier III Capacitor||||||pillar|casings/battery/empty_tier_iii/top casings/battery/empty_tier_iii/side casings/battery/empty_tier_iii/top
+engine_intake_casing|||||||all|casings/pipe/machine_casing_engine_intake>casings/pipe/machine_casing_engine_intake_active
+ev_hermetic_casing|Hermetic Casing IV||||||hermetic|casings/voltage/ev/bottom casings/voltage/ev/side casings/voltage/ev/top
+ev_lapotronic_battery|EV Lapotronic Capacitor||||||pillar|casings/battery/ev_lapotronic/top casings/battery/ev_lapotronic/side casings/battery/ev_lapotronic/top
+ev_machine_casing|EV Machine Casing||||||hull|casings/voltage/ev/bottom casings/voltage/ev/side casings/voltage/ev/top
+explosion_hazard_sign_block|||||||all|casings/signs/machine_casing_explosionhazard
+extreme_engine_intake_casing|||||||all|casings/pipe/machine_casing_extreme_engine_intake>casings/pipe/machine_casing_extreme_engine_intake_active
+filter_casing||2|8|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_stone_tool|all|casings/cleanroom/filter_casing
+fire_hazard_sign_block|||||||all|casings/signs/machine_casing_firehazard
+firebricks||||||minecraft:mineable/pickaxe|all|casings/solid/machine_primitive_bricks
+foam||0.5|0.3|snow|free|none|all|foam
+frost_hazard_sign_block|||||||all|casings/signs/machine_casing_frosthazard
+frostproof_machine_casing|Frost Proof Aluminium Machine Casing||||||all|casings/solid/machine_casing_frost_proof
+fusion_casing_mk2|Fusion Machine Casing MK II||10|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_diamond_tool|all|casings/fusion/fusion_casing_mk2>+casings/fusion/fusion_casing_mk2_bloom
+fusion_casing_mk3|Fusion Machine Casing MK III||10|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_diamond_tool|all|casings/fusion/fusion_casing_mk3>+casings/fusion/fusion_casing_mk3_bloom
+fusion_casing|Fusion Machine Casing||10|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_iron_tool|all|casings/fusion/fusion_casing>+casings/fusion/fusion_casing_bloom
+fusion_coil|Fusion Coil Block||10|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_iron_tool|all|casings/fusion/fusion_coil>+casings/fusion/fusion_coil_bloom
+fusion_glass||0.3|0.3|glass|free|minecraft:mineable/pickaxe|all|casings/transparent/fusion_glass
+generic_hazard_sign_block|||||||all|casings/signs/machine_casing_generichazard
+gray_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/gray_off_borderless
+gray_lamp||0.3|8|glass|free|none|lamp|lamps/gray_off
+gray_large_metal_sheet||2|5||||all|decoration/large_metalsheet_gray
+gray_metal_sheet||2|5||||all|decoration/metalsheet_gray
+gray_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_gray
+green_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/green_off_borderless
+green_lamp||0.3|8|glass|free|none|lamp|lamps/green_off
+green_large_metal_sheet||2|5||||all|decoration/large_metalsheet_green
+green_metal_sheet||2|5||||all|decoration/metalsheet_green
+green_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_green
+gregification_hazard_sign_block|||||||all|casings/signs/machine_casing_gregificationhazard
+heat_vent|||||||all|casings/unique/heat_vent>+casings/unique/heat_vent_bloom
+heatproof_machine_casing|Heat Proof Invar Machine Casing||||||all|casings/solid/machine_casing_heatproof
+high_power_casing|||||||all|casings/hpca/high_power_casing
+high_pressure_hazard_sign_block|||||||all|casings/signs/machine_casing_highpressurehazard
+high_temperature_hazard_sign_block|||||||all|casings/signs/machine_casing_hightemperaturehazard
+high_temperature_smelting_casing|||||||all|casings/gcym/high_temperature_smelting_casing
+high_voltage_hazard_sign_block|||||||all|casings/signs/machine_casing_highvoltagehazard
+hssg_coil_block|HSS-G Coil Block||||||all|casings/coils/machine_coil_hssg>+casings/coils/machine_coil_hssg_bloom
+hv_hermetic_casing|Hermetic Casing III||||||hermetic|casings/voltage/hv/bottom casings/voltage/hv/side casings/voltage/hv/top
+hv_machine_casing|HV Machine Casing||||||hull|casings/voltage/hv/bottom casings/voltage/hv/side casings/voltage/hv/top
+industrial_steam_casing|||||||all|casings/gcym/industrial_steam_casing
+industrial_tnt|Industrial TNT|0|1|grass|free|minecraft:mineable/axe|pillar|minecraft:block/tnt_bottom misc/industrial_tnt_side minecraft:block/tnt_top
+inert_machine_casing|Chemically Inert PTFE Machine Casing||||||all|casings/solid/machine_casing_inert_ptfe
+iv_hermetic_casing|Hermetic Casing V||||||hermetic|casings/voltage/iv/bottom casings/voltage/iv/side casings/voltage/iv/top
+iv_lapotronic_battery|IV Lapotronic Capacitor||||||pillar|casings/battery/iv_lapotronic/top casings/battery/iv_lapotronic/side casings/battery/iv_lapotronic/top
+iv_machine_casing|IV Machine Casing||||||hull|casings/voltage/iv/bottom casings/voltage/iv/side casings/voltage/iv/top
+kanthal_coil_block|||||||all|casings/coils/machine_coil_kanthal>+casings/coils/machine_coil_kanthal_bloom
+laminated_glass||0.3|0.3|glass|free|minecraft:mineable/pickaxe|all|casings/transparent/laminated_glass
+large_scale_assembler_casing|Large-Scale Assembler Casing||||||all|casings/gcym/large_scale_assembling_casing
+laser_hazard_sign_block|||||||all|casings/signs/machine_casing_laserhazard
+laser_safe_engraving_casing|Laser-Safe Engraving Casing||||||all|casings/gcym/laser_safe_engraving_casing
+light_blue_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/light_blue_off_borderless
+light_blue_lamp||0.3|8|glass|free|none|lamp|lamps/light_blue_off
+light_blue_large_metal_sheet||2|5||||all|decoration/large_metalsheet_light_blue
+light_blue_metal_sheet||2|5||||all|decoration/metalsheet_light_blue
+light_blue_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_light_blue
+light_gray_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/light_gray_off_borderless
+light_gray_lamp||0.3|8|glass|free|none|lamp|lamps/light_gray_off
+light_gray_large_metal_sheet||2|5||||all|decoration/large_metalsheet_light_gray
+light_gray_metal_sheet||2|5||||all|decoration/metalsheet_light_gray
+light_gray_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_light_gray
+lime_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/lime_off_borderless
+lime_lamp||0.3|8|glass|free|none|lamp|lamps/lime_off
+lime_large_metal_sheet||2|5||||all|decoration/large_metalsheet_lime
+lime_metal_sheet||2|5||||all|decoration/metalsheet_lime
+lime_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_lime
+long_distance_fluid_pipeline||||||gtceu:mineable/pickaxe_or_wrench minecraft:needs_stone_tool|all|pipe/ld_fluid_pipe/block
+long_distance_item_pipeline||||||gtceu:mineable/pickaxe_or_wrench minecraft:needs_stone_tool|all|pipe/ld_item_pipe/block
+luv_hermetic_casing|Hermetic Casing VI||||||hermetic|casings/voltage/luv/bottom casings/voltage/luv/side casings/voltage/luv/top
+luv_lapotronic_battery|LuV Lapotronic Capacitor||||||pillar|casings/battery/luv_lapotronic/top casings/battery/luv_lapotronic/side casings/battery/luv_lapotronic/top
+luv_machine_casing|LuV Machine Casing||||||hull|casings/voltage/luv/bottom casings/voltage/luv/side casings/voltage/luv/top
+lv_hermetic_casing|Hermetic Casing I||||||hermetic|casings/voltage/lv/bottom casings/voltage/lv/side casings/voltage/lv/top
+lv_machine_casing|LV Machine Casing||||||hull|casings/voltage/lv/bottom casings/voltage/lv/side casings/voltage/lv/top
+magenta_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/magenta_off_borderless
+magenta_lamp||0.3|8|glass|free|none|lamp|lamps/magenta_off
+magenta_large_metal_sheet||2|5||||all|decoration/large_metalsheet_magenta
+magenta_metal_sheet||2|5||||all|decoration/metalsheet_magenta
+magenta_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_magenta
+magic_hazard_sign_block|||||||all|casings/signs/machine_casing_magichazard
+magnetic_hazard_sign_block|||||||all|casings/signs/machine_casing_magneticfieldhazard
+max_machine_casing|MAX Machine Casing||||||hull|casings/voltage/max/bottom casings/voltage/max/side casings/voltage/max/top
+mob_infestation_hazard_sign_block|||||||all|casings/signs/machine_casing_mobhazard
+mob_spawner_hazard_sign_block|||||||all|casings/signs/machine_casing_mobspawnhazard
+molybdenum_disilicide_coil_block|||||||all|casings/coils/machine_coil_molybdenum_disilicide>+casings/coils/machine_coil_molybdenum_disilicide_bloom
+mv_hermetic_casing|Hermetic Casing II||||||hermetic|casings/voltage/mv/bottom casings/voltage/mv/side casings/voltage/mv/top
+mv_machine_casing|MV Machine Casing||||||hull|casings/voltage/mv/bottom casings/voltage/mv/side casings/voltage/mv/top
+naquadah_coil_block|||||||all|casings/coils/machine_coil_naquadah>+casings/coils/machine_coil_naquadah_bloom
+nichrome_coil_block|||||||all|casings/coils/machine_coil_nichrome>+casings/coils/machine_coil_nichrome_bloom
+noise_hazard_sign_block|||||||all|casings/signs/machine_casing_noisehazard
+nonconducting_casing|||||||all|casings/gcym/nonconducting_casing
+opv_machine_casing|OpV Machine Casing||||||hull|casings/voltage/opv/bottom casings/voltage/opv/side casings/voltage/opv/top
+orange_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/orange_off_borderless
+orange_lamp||0.3|8|glass|free|none|lamp|lamps/orange_off
+orange_large_metal_sheet||2|5||||all|decoration/large_metalsheet_orange
+orange_metal_sheet||2|5||||all|decoration/metalsheet_orange
+orange_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_orange
+overworld_marker|Overworld|0|0|stone|free|none|six|dim_markers/overworld/down dim_markers/overworld/up dim_markers/overworld/north dim_markers/overworld/south dim_markers/overworld/west dim_markers/overworld/east
+palladium_substation|Palladium Substation Casing||||||all|casings/solid/machine_casing_palladium_substation
+petrified_foam||1|4|snow||minecraft:mineable/pickaxe minecraft:needs_stone_tool|all|petrified_foam
+pink_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/pink_off_borderless
+pink_lamp||0.3|8|glass|free|none|lamp|lamps/pink_off
+pink_large_metal_sheet||2|5||||all|decoration/large_metalsheet_pink
+pink_metal_sheet||2|5||||all|decoration/metalsheet_pink
+pink_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_pink
+plascrete|||||||all|casings/cleanroom/plascrete
+powderbarrel||0.5|1|wood|free|minecraft:mineable/axe|all|powderbarrel
+ptfe_pipe_casing|PTFE Pipe Casing||||||all|casings/pipe/machine_casing_pipe_polytetrafluoroethylene
+pump_deck||||wood||c:mineable/wrench minecraft:mineable/axe|pillar|casings/pump_deck/bottom casings/pump_deck/side casings/pump_deck/top
+purple_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/purple_off_borderless
+purple_lamp||0.3|8|glass|free|none|lamp|lamps/purple_off
+purple_large_metal_sheet||2|5||||all|decoration/large_metalsheet_purple
+purple_metal_sheet||2|5||||all|decoration/metalsheet_purple
+purple_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_purple
+radioactive_hazard_sign_block|||||||all|casings/signs/machine_casing_radioactivehazard
+reaction_safe_mixing_casing|Reaction-Safe Mixing Casing||||||all|casings/gcym/reaction_safe_mixing_casing
+red_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/red_off_borderless
+red_lamp||0.3|8|glass|free|none|lamp|lamps/red_off
+red_large_metal_sheet||2|5||||all|decoration/large_metalsheet_red
+red_metal_sheet||2|5||||all|decoration/metalsheet_red
+red_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_red
+reinforced_foam||0.5|0.3|snow|free|none|all|reinforced_foam
+reinforced_stone||4|16|stone||minecraft:mineable/pickaxe minecraft:needs_iron_tool|all|reinforced_stone
+robust_machine_casing|Robust Tungstensteel Machine Casing||||||all|casings/solid/machine_casing_robust_tungstensteel
+rtm_alloy_coil_block|RTM Alloy Coil Block||||||all|casings/coils/machine_coil_rtm_alloy>+casings/coils/machine_coil_rtm_alloy_bloom
+secure_maceration_casing|||||||all|casings/gcym/secure_maceration_casing
+shock_proof_cutting_casing|||||||all|casings/gcym/shock_proof_cutting_casing
+slicing_blades|||||||pillar|casings/gcym/shock_proof_cutting_casing casings/gcym/shock_proof_cutting_casing casings/unique/slicing_blades>casings/unique/slicing_blades_active
+solid_machine_casing|||||||all|casings/solid/machine_casing_solid_steel
+spatial_storage_hazard_sign_block|||||||all|casings/signs/machine_casing_spatialhazard
+stable_machine_casing|Stable Titanium Machine Casing||||||all|casings/solid/machine_casing_stable_titanium
+stainless_steel_gearbox|Stainless Steel Gearbox Casing||||||all|casings/gearbox/machine_casing_gearbox_stainless_steel
+stainless_steel_turbine_casing|Stainless Turbine Casing||||||all|casings/mechanic/machine_casing_turbine_stainless_steel
+steam_machine_casing|||||||all|casings/solid/machine_casing_bronze_plated_bricks
+steel_brick_casing|Bricked Wrought Iron Casing||||||pillar|casings/steam/bricked_steel/bottom casings/steam/bricked_steel/side casings/steam/bricked_steel/top
+steel_firebox_casing|||||||pillar|casings/solid/machine_casing_solid_steel casings/firebox/machine_casing_firebox_steel casings/solid/machine_casing_solid_steel>fire
+steel_gearbox|Steel Gearbox Casing||||||all|casings/gearbox/machine_casing_gearbox_steel
+steel_machine_casing|Solid Steel Machine Casing||||||pillar|casings/steam/steel/bottom casings/steam/steel/side casings/steam/steel/top
+steel_pipe_casing|||||||all|casings/pipe/machine_casing_pipe_steel
+steel_turbine_casing|Magnalium Turbine Casing||||||all|casings/mechanic/machine_casing_turbine_steel
+sterilizing_filter_casing||2|8|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_stone_tool|all|casings/cleanroom/sterilizing_filter_casing
+stress_proof_casing|||||||all|casings/gcym/stress_proof_casing
+sturdy_machine_casing|Sturdy HSS-E Machine Casing||||||all|casings/solid/machine_casing_sturdy_hsse
+superconducting_coil|Superconducting Coil Block||10|||gtceu:mineable/pickaxe_or_wrench minecraft:needs_iron_tool|all|casings/fusion/superconducting_coil>+casings/fusion/superconducting_coil_bloom
+tempered_glass||0.3|0.3|glass|free|minecraft:mineable/pickaxe|all|casings/transparent/tempered_glass
+the_end_marker|The End|0|0|stone|free|none|six|dim_markers/the_end/down dim_markers/the_end/up dim_markers/the_end/north dim_markers/the_end/south dim_markers/the_end/west dim_markers/the_end/east
+the_nether_marker|The Nether|0|0|stone|free|none|six|dim_markers/the_nether/down dim_markers/the_nether/up dim_markers/the_nether/north dim_markers/the_nether/south dim_markers/the_nether/west dim_markers/the_nether/east
+titanium_firebox_casing|||||||pillar|casings/solid/machine_casing_stable_titanium casings/firebox/machine_casing_firebox_titanium casings/solid/machine_casing_stable_titanium>fire
+titanium_gearbox|Titanium Gearbox Casing||||||all|casings/gearbox/machine_casing_gearbox_titanium
+titanium_pipe_casing|||||||all|casings/pipe/machine_casing_pipe_titanium
+titanium_turbine_casing|||||||all|casings/mechanic/machine_casing_turbine_titanium
+trinium_coil_block|||||||all|casings/coils/machine_coil_trinium>+casings/coils/machine_coil_trinium_bloom
+tritanium_coil_block|||||||all|casings/coils/machine_coil_tritanium>+casings/coils/machine_coil_tritanium_bloom
+tungstensteel_firebox_casing|||||||pillar|casings/solid/machine_casing_robust_tungstensteel casings/firebox/machine_casing_firebox_tungstensteel casings/solid/machine_casing_robust_tungstensteel>fire
+tungstensteel_gearbox|Tungstensteel Gearbox Casing||||||all|casings/gearbox/machine_casing_gearbox_tungstensteel
+tungstensteel_pipe_casing|||||||all|casings/pipe/machine_casing_pipe_tungstensteel
+tungstensteel_turbine_casing|||||||all|casings/mechanic/machine_casing_turbine_tungstensteel
+turret_hazard_sign_block|||||||all|casings/signs/machine_casing_turrethazard
+uev_machine_casing|UEV Machine Casing||||||hull|casings/voltage/uev/bottom casings/voltage/uev/side casings/voltage/uev/top
+uhv_hermetic_casing|Hermetic Casing IX||||||hermetic|casings/voltage/uhv/bottom casings/voltage/uhv/side casings/voltage/uhv/top
+uhv_machine_casing|UHV Machine Casing||||||hull|casings/voltage/uhv/bottom casings/voltage/uhv/side casings/voltage/uhv/top
+uhv_ultimate_battery|UHV Ultimate Capacitor||||||pillar|casings/battery/uhv_ultimate/top casings/battery/uhv_ultimate/side casings/battery/uhv_ultimate/top
+uiv_machine_casing|UIV Machine Casing||||||hull|casings/voltage/uiv/bottom casings/voltage/uiv/side casings/voltage/uiv/top
+ulv_machine_casing|ULV Machine Casing||||||hull|casings/voltage/ulv/bottom casings/voltage/ulv/side casings/voltage/ulv/top
+uv_hermetic_casing|Hermetic Casing VIII||||||hermetic|casings/voltage/uv/bottom casings/voltage/uv/side casings/voltage/uv/top
+uv_lapotronic_battery|UV Lapotronic Capacitor||||||pillar|casings/battery/uv_lapotronic/top casings/battery/uv_lapotronic/side casings/battery/uv_lapotronic/top
+uv_machine_casing|UV Machine Casing||||||hull|casings/voltage/uv/bottom casings/voltage/uv/side casings/voltage/uv/top
+uxv_machine_casing|UXV Machine Casing||||||hull|casings/voltage/uxv/bottom casings/voltage/uxv/side casings/voltage/uxv/top
+vibration_safe_casing|Vibration-Safe Casing||||||all|casings/gcym/vibration_safe_casing
+void_hazard_sign_block|||||||all|casings/signs/machine_casing_voidhazard
+watertight_casing|||||||all|casings/gcym/watertight_casing
+white_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/white_off_borderless
+white_lamp||0.3|8|glass|free|none|lamp|lamps/white_off
+white_large_metal_sheet||2|5||||all|decoration/large_metalsheet_white
+white_metal_sheet||2|5||||all|decoration/metalsheet_white
+white_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_white
+wood_wall|||||||pillar|casings/wood_wall/bottom casings/wood_wall/side casings/wood_wall/top
+yellow_borderless_lamp||0.3|8|glass|free|none|lamp_borderless|lamps/yellow_off_borderless
+yellow_lamp||0.3|8|glass|free|none|lamp|lamps/yellow_off
+yellow_large_metal_sheet||2|5||||all|decoration/large_metalsheet_yellow
+yellow_metal_sheet||2|5||||all|decoration/metalsheet_yellow
+yellow_stripes_block_a|||||||all|casings/signs/machine_casing_stripes_a
+yellow_stripes_block_b|||||||all|casings/signs/machine_casing_stripes_b
+yellow_studs||1.5|2.5|wool|free|c:fast_walkable_blocks c:needs_wood_tool minecraft:mineable/pickaxe|all|decoration/studs_yellow
+zpm_hermetic_casing|Hermetic Casing VII||||||hermetic|casings/voltage/zpm/bottom casings/voltage/zpm/side casings/voltage/zpm/top
+zpm_lapotronic_battery|ZPM Lapotronic Capacitor||||||pillar|casings/battery/zpm_lapotronic/top casings/battery/zpm_lapotronic/side casings/battery/zpm_lapotronic/top
+zpm_machine_casing|ZPM Machine Casing||||||hull|casings/voltage/zpm/bottom casings/voltage/zpm/side casings/voltage/zpm/top
+"""

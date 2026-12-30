@@ -107,7 +107,7 @@ pub struct Material {
     pub parts: Vec<Part>
     pub flags: u64 = 0
     pub gem: bool = false
-    pub fluid: bool = false
+    pub fluids: Vec<Fluid> = []
     pub wood: bool = false
     pub polymer: bool = false
     pub alloy_blast_kelvin: u32 = 0
@@ -180,8 +180,8 @@ priv fn or_self(s: str, name: str) -> str {
 priv fn read_fact(mut m: Material, fact: str) fails { BadMaterial } {
     let f: Vec<str> = fact.split(":")
     let need: u64 = match f[0] {
-        "gem" | "fluid" | "wood" | "polymer" => 1,
-        "alloy_blast" => 2,
+        "gem" | "wood" | "polymer" => 1,
+        "alloy_blast" | "fluid" => 2,
         "dust" | "item_pipe" => 3,
         "fluid_pipe" => 4,
         "ingot" | "rotor" => 5,
@@ -194,7 +194,7 @@ priv fn read_fact(mut m: Material, fact: str) fails { BadMaterial } {
     if f.len() != need { fail BadMaterial { line: fact.clone(), why: "needs $need fields" } }
     match f[0] {
         "gem" => m.gem = true,
-        "fluid" => m.fluid = true,
+        "fluid" => for one in list(f[1]) { m.fluids.push(read_fluid(one, m)?) },
         "wood" => m.wood = true,
         "polymer" => m.polymer = true,
         "alloy_blast" => m.alloy_blast_kelvin = number(f[1])?,

@@ -1,0 +1,42 @@
+# What "complete" means
+
+The measure is GregTech CEu Modern 7.5.3 for Minecraft 1.20.1, commit `91a79b8a`. The port is complete when a player can start with bare hands, reach UV and fusion, and never meets something the original has and this one lacks. This is an unofficial port, not made or endorsed by the GregTechCEu team.
+
+The numbers come from the running original, not from its source.
+
+| What | Original | Here |
+|---|---:|---:|
+| Items | 8,808 | 6,423 |
+| Blocks | 3,920 | 2,828 |
+| Fluids of its own | 435 | 0 |
+| Recipes by hand and in furnaces | 10,783 | 9,173 |
+| Recipes in machines | 28,127 | 0 |
+| Kinds of machine recipes | 56 | 0 |
+| Machines | 829 in 220 families | 0 |
+| Covers | 67 | 0 |
+| Sounds | 39 | 3 |
+
+## Ages
+
+An age is done when it can be played from its first item to its last one in survival, its recipes are the same as the original's one by one, and saving, loading and breaking lose nothing.
+
+| Age | What it brings | State |
+|---|---|---|
+| 1. Stone | Materials and their forms, ores in the world, rubber trees, stones, hand tools, armour | done |
+| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | next |
+| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | open |
+| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | open |
+| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | open |
+| 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | open |
+| 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | open |
+
+## On purpose not here
+
+- Bindings to other mods: Applied Energistics (its hatches and buses), KubeJS, map mods, Create, ComputerCraft, FTB. There is nothing on Marrow to bind to.
+- The original's own recipe browser pages. Recipes are shown through JEI on Marrow.
+- The Forge parts of the original that only its addons use.
+
+## Different on purpose
+
+- The original's veins are laid out with other random numbers, so the same seed gives other veins of the same kinds.
+- The simulation works differently inside, see `docs/simulation.md`. The results must be the same.

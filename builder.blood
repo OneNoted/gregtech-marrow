@@ -54,9 +54,10 @@ pub struct Writer {
     lang: Vec<str>
     item_tags: Map<str, Vec<str>>
     block_tags: Map<str, Vec<str>>
+    fluid_tags: Map<str, Vec<str>>
 }
 
-priv fn Writer.model(mut w: Writer, mut clot: pack.ClotBuilder, path: str, json: str) -> str {
+pub fn Writer.model(mut w: Writer, mut clot: pack.ClotBuilder, path: str, json: str) -> str {
     if w.done.insert(path.clone()) { clot.add_asset("assets/gtceu/models/$path.json", json) }
     "gtceu:$path"
 }
@@ -299,10 +300,12 @@ priv fn write_sounds(mut clot: pack.ClotBuilder) {
 }
 
 pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } {
-    let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new() }
+    let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new(), fluid_tags: Map.new() }
     shapes(mut clot)
     w.write_stones(mut clot)
     w.write_woods(mut clot)
+    w.write_fluids(mut clot, book.materials)
+    w.write_parts(mut clot)?
     write_trees(mut clot)
     write_blobs(mut clot)
     w.write_forms(mut clot, book)?
@@ -312,6 +315,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     for c in rows(TEXTS) { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)
+    write_tags(mut clot, "fluid", w.fluid_tags)
     clot.add_asset("assets/gtceu/lang/en_us.json", "{${std.text.join(w.lang, ",")}}")
     for r in book.recipes()? { clot.add_asset("data/gtceu/recipe/${r.id}.json", r.json) }
 }

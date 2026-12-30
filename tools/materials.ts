@@ -7,13 +7,53 @@ type Material = {
   icons: string
   formula: string
   mass: number
+  element: string | null
   parts: [string, number][]
   flags: string[]
   props: Record<string, Record<string, any>>
 }
 
-const [dump, out] = process.argv.slice(2)
-if (!dump || !out) throw new Error("usage: bun tools/materials.ts <materials.jsonl> <out.blood>")
+type Fluid = {
+  id: string
+  state: string
+  temperature: number
+  attributes: string[]
+  look: { material: string; primary: boolean; key: { resourceLocation: string }; builder: Record<string, any> | null }
+}
+
+const [dump, fluidDump, textures, out] = process.argv.slice(2)
+if (!out) throw new Error("usage: bun tools/materials.ts <materials.jsonl> <fluids.jsonl> <textures of the original> <out.blood>")
+
+const fluids = new Map<string, Fluid[]>()
+for (const line of readFileSync(fluidDump, "utf8").trim().split("\n")) {
+  const f: Fluid = JSON.parse(line)
+  if (f.look) fluids.set(f.look.material, [...(fluids.get(f.look.material) ?? []), f])
+}
+
+const element = (m: Material) => !none(m.element)
+
+function title(kind: string, m: Material, own: string | null): string {
+  if (own) return { "gtceu.fluid.generic": "", "gtceu.fluid.liquid_generic": "L", "gtceu.fluid.gas_generic": "G" }[own]!
+  if (kind === "p") return "P"
+  if (kind === "m") return "M"
+  if (m.props.DUST) return kind === "l" ? "L" : "V"
+  return kind === "g" && element(m) ? "G" : ""
+}
+
+function average(picture: string): string {
+  const found = Bun.spawnSync(["magick", picture, "-alpha", "off", "-resize", "1x1!", "-depth", "8", "rgb:-"]).stdout
+  return Buffer.from(found).toString("hex")
+}
+
+function fluid(f: Fluid, m: Material): string {
+  const kind = f.look.key.resourceLocation.split(":")[1][0]
+  const b = f.look.builder
+  if (!b) return `${kind}/${f.temperature}/=${f.id.replace("minecraft:", "")}//`
+  const colour = b.hasCustomStill
+    ? "t" + average(`${textures}/${b.still.replace("gtceu:", "")}.png`)
+    : (b.color & 0xffffff).toString(16).padStart(6, "0") === m.rgb ? "" : (b.color & 0xffffff).toString(16).padStart(6, "0")
+  return [kind, f.temperature, title(kind, m, b.translation), yes(f.attributes.length > 0, "a") + yes(b.hasFluidBlock, "b"), colour].join("/")
+}
 
 const none = (v: unknown) => v === null || v === undefined || v === "null"
 const yes = (v: boolean, letter: string) => (v ? letter : "")
@@ -24,7 +64,7 @@ const facts: Record<string, (p: Record<string, any>, m: Material) => string> = {
   INGOT: (p, m) =>
     `ingot:${[p.smeltingInto, p.arcSmeltingInto, p.macerateInto].map((x) => (x === m.name ? "" : x)).join(":")}:${none(p.magneticMaterial) ? "" : p.magneticMaterial}`,
   GEM: () => "gem",
-  FLUID: () => "fluid",
+  FLUID: (_, m) => `fluid:${fluids.get(m.name)!.sort((a, b) => Number(b.look.primary) - Number(a.look.primary)).map((f) => fluid(f, m)).join("+")}`,
   WOOD: () => "wood",
   POLYMER: () => "polymer",
   EMPTY: () => "",

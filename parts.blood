@@ -1,0 +1,210 @@
+namespace gregtech
+
+pub struct Thing {
+    pub id: str
+    pub title: str
+    pub stack: u16
+    pub durability: u32
+    pub rarity: u8
+    pub look: str
+    pub tags: Vec<str>
+}
+
+pub struct Casing {
+    pub id: str
+    pub title: str
+    pub hardness: f32
+    pub resistance: f32
+    pub sound: content.BlockSound
+    pub needs_tool: bool
+    pub tags: Vec<str>
+    pub shape: str
+    pub textures: Vec<str>
+    pub glow: str
+}
+
+priv fn or_titled(title: str, id: str) -> str {
+    if title.is_empty() { title_of(id) } else { title.clone() }
+}
+
+pub fn read_parts() -> Vec<Thing> fails { BadMaterial } {
+    let out: Vec<Thing> = []
+    for c in rows(PART_ITEMS) {
+        out.push(Thing {
+            id: c[0].clone()
+            title: or_titled(c[1], c[0])
+            stack: (maybe(c[2])? ?? 64).to_u16()
+            durability: maybe(c[3])? ?? 0
+            rarity: match c[4] { "uncommon" => content.RARITY_UNCOMMON, "rare" => content.RARITY_RARE, "epic" => content.RARITY_EPIC, _ => content.RARITY_COMMON }
+            look: c[5].clone()
+            tags: words(c[6])
+        })
+    }
+    move out
+}
+
+priv fn or_real(s: str, usual: f32) -> f32 {
+    if s.is_empty() { usual } else { real(s) }
+}
+
+pub fn read_casings() -> Vec<Casing> {
+    let out: Vec<Casing> = []
+    for c in rows(PART_BLOCKS) {
+        let look: Vec<str> = c[8].split(">")
+        out.push(Casing {
+            id: c[0].clone()
+            title: or_titled(c[1], c[0])
+            hardness: or_real(c[2], 5.0)
+            resistance: or_real(c[3], 6.0)
+            sound: match c[4] { "wool" => .Wool, "glass" => .Glass, "wood" => .Wood, "stone" => .Stone, "snow" => .Snow, "grass" => .Grass, _ => .Metal }
+            needs_tool: c[5].is_empty()
+            tags: if c[6].is_empty() { ["$NS:mineable/pickaxe_or_wrench"] } else if c[6] == "none" { [] } else { c[6].split(" ") }
+            shape: c[7].clone()
+            textures: look[0].split(" ")
+            glow: if look.len() == 2 { look[1].clone() } else { "" }
+        })
+    }
+    move out
+}
+
+pub fn Casing.lamp(c: Casing) -> bool {
+    c.shape.starts_with("lamp")
+}
+
+priv fn Casing.see_through(c: Casing) -> bool {
+    c.textures[0].contains("transparent")
+}
+
+pub fn register_parts(mut b: content.ContentPackBuilder) fails { BadMaterial } {
+    for p in read_parts()? {
+        b.add_item_in_tab(NS, p.id, content.ItemDef { rarity: p.rarity, ..item_def(p.stack, p.durability, false) }, NS, TAB_ITEMS)
+    }
+    for name in ["active", "lit", "powered", "inverted", "bloom"] { state(mut b, name, "false,true", content.PROP_BOOL, if name == "bloom" { 1 } else { 0 }) }
+    for c in read_casings() {
+        let clear: bool = c.see_through()
+        b.add_block(NS, c.id, content.BlockDef {
+            render_layer: if clear { content.RENDER_TRANSLUCENT } else if c.shape == "hermetic" || !c.glow.is_empty() { content.RENDER_CUTOUT } else { content.RENDER_SOLID }
+            tool_kind_mask: if c.tags.contains("minecraft:mineable/axe") { content.TOOL_AXE } else if c.tags.contains("minecraft:mineable/shovel") { content.TOOL_SHOVEL } else { content.TOOL_PICKAXE }
+            flags: content.BLK_TICKLESS | (if clear { content.BLK_NO_SUFFOCATE | content.BLK_NO_REDSTONE_CONDUCT } else { content.BLK_OPAQUE }) | (if c.needs_tool { content.BLK_REQUIRES_TOOL } else { 0 })
+            ..plain_block(c.hardness, c.resistance, 0xa7a7a7)
+        })
+        let _ = b.set_block_sound(NS, c.id, c.sound)
+        if !c.glow.is_empty() { let _ = b.set_block_state_props(NS, c.id, [content.id_hash(NS, "active")]) }
+        if c.lamp() { let _ = b.set_block_state_props(NS, c.id, [content.id_hash(NS, "bloom"), content.id_hash(NS, "inverted"), content.id_hash(NS, "lit"), content.id_hash(NS, "powered")]) }
+        if c.lamp() || clear {
+            let ex: content.BlockExtras = content.block_extras_default()
+            if clear { ex.flags = content.MBLX_SKIP_SAME_NEIGHBOR | content.MBLX_PROPAGATES_SKYLIGHT | content.MBLX_NO_MOB_SPAWN }
+            let _ = b.set_block_extras(NS, c.id, ex)
+        }
+        b.add_item_in_tab(NS, c.id, item_def(64, 0, true), NS, TAB_DECORATION)
+    }
+}
+
+priv fn picture(name: str) -> str {
+    if name.contains(":") { name.clone() } else { "$NS:block/$name" }
+}
+
+priv fn flat(texture: str) -> str {
+    "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/$texture\"}}"
+}
+
+priv fn Writer.write_part(mut w: Writer, mut clot: pack.ClotBuilder, p: Thing) {
+    let id: str = p.id.clone()
+    let model: str = if p.look.contains("*") {
+        let steps: Vec<str> = p.look.split("/*")
+        let count: u32 = std.num.parse_u32(steps[1]) ?? 1
+        let entries: Vec<str> = []
+        for n in 0..count {
+            let one: str = w.model(mut clot, "item/$id/$n", flat("$id/${n + 1}"))
+            entries.push("{\"threshold\":$n,\"model\":{\"type\":\"minecraft:model\",\"model\":\"$one\"}}")
+        }
+        "{\"type\":\"minecraft:range_dispatch\",\"property\":\"minecraft:custom_model_data\",\"entries\":[${std.text.join(entries, ",")}],\"fallback\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/$id/0\"}}"
+    } else if p.look == "cell" {
+        "{\"type\":\"minecraft:model\",\"model\":\"${w.model(mut clot, "item/$id", flat("$id/base"))}\"}"
+    } else {
+        "{\"type\":\"minecraft:model\",\"model\":\"${w.model(mut clot, "item/$id", flat(if p.look.is_empty() { id.clone() } else { p.look.clone() }))}\"}"
+    }
+    clot.add_asset("assets/gtceu/items/$id.json", "{\"model\":$model}")
+    w.lang.push("\"item.gtceu.$id\":\"${p.title}\"")
+    for tag in p.tags { put_tag(mut w.item_tags, tag, "$NS:$id") }
+}
+
+priv fn cube_model(parent: str, names: [str], textures: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for i in 0..textures.len() { out.push("\"${names[i]}\":\"${picture(textures[i])}\"") }
+    "{\"parent\":\"$parent\",\"textures\":{${std.text.join(out, ",")}}}"
+}
+
+priv fn Casing.model(c: Casing) -> str {
+    match c.shape {
+        "pillar" => cube_model("minecraft:block/cube_bottom_top", ["bottom", "side", "top"], c.textures),
+        "hull" => cube_model("$NS:block/shape/hull", ["bottom", "side", "top"], c.textures),
+        "hermetic" => cube_model("$NS:block/shape/hermetic", ["bottom", "side", "top"], c.textures),
+        "column" => cube_model("minecraft:block/cube_column", ["end", "side"], c.textures),
+        "six" => cube_model("$NS:block/shape/six", ["down", "up", "north", "south", "west", "east"], c.textures),
+        "front" => cube_model("$NS:block/shape/five", ["bottom", "top", "front", "back", "side"], c.textures),
+        _ => cube_model("minecraft:block/cube_all", ["all"], c.textures),
+    }
+}
+
+priv fn Casing.active_model(c: Casing) -> str {
+    if c.glow == "fire" { return cube_model("$NS:block/shape/fire_box", ["bottom", "side", "top"], c.textures) }
+    if c.glow.starts_with("+") { return cube_model("$NS:block/shape/glow", ["all", "glow"], [c.textures[0].clone(), c.glow.replace("+", "")]) }
+    if c.shape == "pillar" { cube_model("minecraft:block/cube_bottom_top", ["bottom", "side", "top"], [c.textures[0].clone(), c.textures[1].clone(), c.glow.clone()]) } else { cube_model("minecraft:block/cube_all", ["all"], [c.glow.clone()]) }
+}
+
+priv fn whole(faces: Vec<str>, more: str) -> str {
+    "{\"from\":[0,0,0],\"to\":[16,16,16]$more,\"faces\":{${std.text.join(faces, ",")}}}"
+}
+
+priv fn shape(more: str, elements: Vec<str>) -> str {
+    "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#side\"$more},\"elements\":[${std.text.join(elements, ",")}]}"
+}
+
+priv fn casing_shapes(mut clot: pack.ClotBuilder) {
+    let sides: Vec<str> = []
+    let tinted: Vec<str> = []
+    let front: Vec<str> = []
+    for f in FACES {
+        let part: str = match f { "up" => "top", "down" => "bottom", _ => "side" }
+        sides.push("\"$f\":{\"texture\":\"#$part\",\"cullface\":\"$f\"}")
+        tinted.push("\"$f\":{\"texture\":\"#$part\",\"cullface\":\"$f\",\"tintindex\":0}")
+        front.push("\"$f\":{\"texture\":\"#${match f { "north" => "front", "south" => "back", _ => part.clone() }}\",\"cullface\":\"$f\"}")
+    }
+    let around: Vec<str> = []
+    for f in ["north", "south", "west", "east"] { around.push("\"$f\":{\"texture\":\"#over\",\"cullface\":\"$f\"}") }
+    clot.add_asset("assets/gtceu/models/block/shape/hull.json", shape("", [whole(tinted, "")]))
+    clot.add_asset("assets/gtceu/models/block/shape/hermetic.json", shape(",\"over\":\"$NS:block/casings/hermetic_casing/hermetic_casing_overlay\"", [whole(tinted, ""), whole(around, "")]))
+    clot.add_asset("assets/gtceu/models/block/shape/fire_box.json", shape(",\"over\":\"$NS:block/casings/firebox/machine_casing_firebox_bloom\"", [whole(sides, ""), whole(around, GLOWING)]))
+    clot.add_asset("assets/gtceu/models/block/shape/five.json", shape("", [whole(front, "")]))
+    clot.add_asset("assets/gtceu/models/block/shape/six.json", "{\"parent\":\"minecraft:block/cube\",\"textures\":{\"particle\":\"#north\"}}")
+    clot.add_asset("assets/gtceu/models/block/shape/glow.json", "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#all\"},\"elements\":[${cube("#all", "", "0", "16", true, false)},${cube("#glow", "", "0", "16", true, true)}]}")
+}
+
+pub const GLOWING: str = ",\"light_emission\":15,\"shade\":false"
+
+priv fn Writer.write_casing(mut w: Writer, mut clot: pack.ClotBuilder, c: Casing) {
+    let id: str = c.id.clone()
+    let still: str = w.model(mut clot, "block/$id", c.model())
+    let states: str = "\"\":{\"model\":\"$still\"}"
+    if c.lamp() {
+        let lit: str = w.model(mut clot, "block/${id}_lit", cube_model("$NS:block/shape/glow", ["all", "glow"], [c.textures[0].replace("_off", ""), c.textures[0].replace("_off", "")]))
+        states = "\"lit=false\":{\"model\":\"$still\"},\"lit=true\":{\"model\":\"$lit\"}"
+    } else if !c.glow.is_empty() {
+        let lit: str = w.model(mut clot, "block/${id}_active", c.active_model())
+        states = "\"active=false\":{\"model\":\"$still\"},\"active=true\":{\"model\":\"$lit\"}"
+    }
+    clot.add_asset("assets/gtceu/blockstates/$id.json", "{\"variants\":{$states}}")
+    clot.add_asset("assets/gtceu/items/$id.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$still\"}}")
+    clot.add_asset("data/gtceu/loot_table/blocks/$id.json", drops_itself("$NS:$id"))
+    w.lang.push("\"block.gtceu.$id\":\"${c.title}\"")
+    for tag in c.tags { put_tag(mut w.block_tags, tag, "$NS:$id") }
+}
+
+pub fn Writer.write_parts(mut w: Writer, mut clot: pack.ClotBuilder) fails { BadMaterial } {
+    casing_shapes(mut clot)
+    for p in read_parts()? { w.write_part(mut clot, p) }
+    for c in read_casings() { w.write_casing(mut clot, c) }
+    put_tag(mut w.block_tags, "minecraft:mineable/pickaxe", "#$NS:mineable/pickaxe_or_wrench")
+    put_tag(mut w.block_tags, "c:mineable/wrench", "#$NS:mineable/pickaxe_or_wrench")
+}

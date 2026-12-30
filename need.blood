@@ -27,7 +27,7 @@ pub fn Material.traits(m: Material) -> u64 {
     if m.dust is .Some(_) { bits |= trait_bit("dust") }
     if m.ingot is .Some(_) { bits |= trait_bit("ingot") }
     if m.gem { bits |= trait_bit("gem") }
-    if m.fluid { bits |= trait_bit("fluid") }
+    if !m.fluids.is_empty() { bits |= trait_bit("fluid") }
     if m.wood { bits |= trait_bit("wood") }
     if m.polymer { bits |= trait_bit("polymer") }
     if m.blast is .Some(b) {

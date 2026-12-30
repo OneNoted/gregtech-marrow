@@ -51,3 +51,15 @@ test "every casting and extruder mold has a distinct grid after trimming and mir
     }
     assert count == 36
 }
+
+test "tiny and small piles can both be crafted when empty grid borders are ignored" {
+    let book: Book = Book.load()?
+    let all: Vec<Recipe> = book.recipes()?
+    for size in ["", "3x3_"] {
+        let small: str = recipe(all, "shaped/small_dust_disassembling_${size}coal")
+        let tiny: str = recipe(all, "shaped/tiny_dust_disassembling_${size}coal")
+        assert small.contains("gtceu:small_coal_dust") && small.contains("\"count\":4")
+        assert tiny.contains("gtceu:tiny_coal_dust") && tiny.contains("\"count\":9")
+        assert tiny.contains("gtceu:brick_wooden_form") && !small.contains("gtceu:brick_wooden_form")
+    }
+}

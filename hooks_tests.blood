@@ -43,3 +43,25 @@ test "a wrench does not turn a pipe like any other block" {
         assert marrow.WorldRead.get_block(0, 5, 64, 5) == state && !marrow.sim_event_cancelled(sim)
     }
 }
+
+test "a sneaking wrench turns an energy hatch before the block click is skipped" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let name: str = "gtceu:lv_energy_input_hatch"
+    for (state, side) in [(71u32, "up"), (72u32, "south")] {
+        marrow.sim_register_block_state(sim, state, "$name[facing=$side]", true, marrow.BLOCK_KNOWN, 5.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 7.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+    marrow.sim_set_event_context(sim, marrow.EventContext {
+        player_id: 7, x: 5, y: 64, z: 5, face: 3, item_hash: id_of("gtceu:iron_wrench"), block_hash: id_of(name), block_state_id: 71
+        flags: marrow.EV_FLAG_USE_FIRST | marrow.BEV_FLAG_SNEAKING
+        ..marrow.event_context_empty()
+    })
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 5, 64, 5, 71)
+        on_item_action()
+        assert marrow.sim_event_cancelled(sim)
+        assert marrow.WorldRead.get_block(0, 5, 64, 5) == 72
+    }
+}

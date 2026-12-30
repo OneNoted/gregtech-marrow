@@ -218,6 +218,7 @@ pub fn Mod.on_use(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Co
     let face: u64 = ev.face.to_u64()
     let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
+        if sneaks && t.like == "wrench" { return m.on_machine_click(ev) }
         if t.can(.Douse) { u.work_around(.Douse, area, c, face) }
         if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
         return t.can(.Turn) && !sneaks && !m.plant.rigs.by_block.contains(ev.block_hash) && u.turn_block(c, ev.block_state_id, face, hit, t.sound)

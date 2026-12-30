@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 17
+priv const SAVE_VERSION: u16 = 22
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -99,6 +99,9 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
         put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe, p.clock)
     }
     put_channels(mut b, p.covers)
+    p.put_health(mut b)
+    p.air.write(mut b)
+    p.bedrock.write(mut b)
     b.into_vec()
 }
 
@@ -189,4 +192,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         if rig is .None { p.remove(i.to_u32()) }
     }
     read_channels(mut r, mut p.covers, metas)?
+    p.read_health(mut r)?
+    p.air.read(mut r)?
+    p.bedrock.read(mut r)?
 }

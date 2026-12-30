@@ -1,0 +1,98 @@
+namespace gregtech
+
+pub fn Plant.drill_center(p: Plant, i: u32) -> Place {
+    let m: view Machine = p.machines[i.to_u64()]
+    if p.rig(i).role == .Quarry { neighbour(m.spot, opposite(m.facing.to_u64())) } else { m.spot }
+}
+
+pub fn Plant.drill_step(p: Plant, i: u32) -> i32 {
+    if p.rig(i).role == .Quarry && p.machines[i.to_u64()].roll == 2 { 1 } else { -1 }
+}
+
+pub fn Plant.drill_tier(p: Plant, i: u32) -> u8 {
+    let tier: u8 = p.rig(i).tier
+    std.num.clamp(voltage_tier(p.machines[i.to_u64()].current.grid.voltage), tier, tier + 1)
+}
+
+pub fn Plant.drill_fluid(p: Plant, i: u32) -> u32 {
+    let tier: u8 = p.rig(i).tier
+    let voltage: u8 = voltage_tier(p.machines[i.to_u64()].current.grid.voltage)
+    (64 / tier.to_u32()) * (std.num.max(tier + 1, voltage) - tier).to_u32()
+}
+
+pub fn Plant.feed_quarry(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    let amount: u32 = p.drill_fluid(i)
+    p.machines[n].drill.dry = true
+    for j in 0..p.machines[n].multi.parts.len() {
+        let h: u32 = p.machines[n].multi.parts[j]
+        if p.rig(h).role != .Input || p.machines[h.to_u64()].tanks.is_empty() { continue }
+        let t: Tank = p.machines[h.to_u64()].tanks[0]
+        if t.fluid != pattern_id("drilling_fluid") || t.amount < amount { return false }
+        p.machines[n].drill.dry = false
+        let eu: i64 = volts(p.drill_tier(i)) * 15 / 16
+        if !p.draw_grid(i, eu) { return false }
+        let _ = p.machines[h.to_u64()].tanks[0].drain(amount)
+        return true
+    }
+    false
+}
+
+pub fn Plant.mill(mut p: Plant, i: u32, block: u64) -> Option<Vec<Stack>> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.machines[i.to_u64()].drill.silk { return .Some([Stack { item: block, count: 1 }]) }
+    let kind: u64 = pattern_id("macerator")
+    let items: [RecipeSlot; 1] = [RecipeSlot { what: block, amount: 1 }]
+    let recipe: Option<u64> = p.book.find(kind, items, [], .None)
+    if recipe is .None { recipe = p.invent(kind, items, []) }
+    let .Some(k) = recipe else { return .None }
+    let r: MachineRecipe = p.book.table.recipes[k]
+    if voltage_tier(r.eu) > voltage_tier(p.machines[i.to_u64()].current.grid.voltage) { return .None }
+    let drops: Vec<Stack> = []
+    for j in r.outputs..r.conditions {
+        let s: Stuff = p.book.table.stuff[j]
+        if s.is_fluid() || p.times(i, j) == 0 { continue }
+        let amount: u32 = s.amount
+        if p.rigs.crushed.contains(s.what) { amount *= std.num.max(1, (p.dice.next_u64() % 7).to_u32()) }
+        drops.push(product(s, amount))
+    }
+    .Some(move drops)
+}
+
+pub fn Plant.quarry_mode(mut p: Plant, i: u32, action: u8) {
+    let n: u64 = i.to_u64()
+    if !p.machines[n].multi.formed || p.machines[n].work.status == .Working { return }
+    if action == 1 { p.machines[n].drill.silk = !p.machines[n].drill.silk }
+    if action == 2 {
+        let d: view Drill = p.machines[n].drill
+        p.machines[n].drill = Drill { radius: d.radius, silk: d.silk, chunks: !d.chunks, pipe: d.pipe }
+    }
+    p.wake(i)
+}
+
+pub fn Window.quarry_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    picture_at("base/display_steel", (162.0, 121.0), (x + 7.0, y + 4.0))
+    write_text("gt.title", localized("block.gtceu.${r.name}"), x + 11.0, y + 9.0, 0.9, WHITE_INK)
+    let v: view Vec<i32> = w.view.numbers
+    if !w.view.formed || v.len() < 8 {
+        write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 11.0, y + 24.0, 0.8, WHITE_INK)
+        return
+    }
+    let lines: Vec<(str, u32)> = []
+    for (name, value) in [("startx", v[1]), ("starty", v[0]), ("startz", v[3])] {
+        lines.push((number_text(name, value), WHITE_TEXT))
+    }
+    let chunk: bool = v[4] & 16 != 0
+    let side: str = "${v[5] / 8}"
+    lines.push((if chunk { filled(localized("gtceu.universal.tooltip.working_area_chunks"), [side.clone(), side]) } else { area_text(v) }, WHITE_TEXT))
+    w.miner_state(mut lines)
+    if w.view.status == Status.Idle.number() && v[4] & 1 == 0 {
+        lines.push((localized(if v[4] & 32 != 0 { "gtceu.multiblock.large_miner.needsfluid" } else { "gtceu.multiblock.large_miner.needspower" }), RED))
+    }
+    for j in 0..lines.len() { write_text("gt.line.$j", lines[j].0, x + 12.0, y + 21.0 + j.to_f32() * 10.0, 0.8, lines[j].1) }
+    for (a, key, on) in [(1u8, "silk_touch", v[4] & 8 != 0), (2, "chunk_mode", chunk)] {
+        let row: f32 = y + 64.0 + a.to_f32() * 17.0
+        write_text("gt.mode.$a", localized("gtceu.universal.tooltip.$key"), x + 12.0, row + 4.0, 0.8, WHITE_INK)
+        w.control(x + 78.0, row, a, localized(if on { "gtceu.creative.activity.on" } else { "gtceu.creative.activity.off" }))
+    }
+    w.control(x + 137.0, y + 99.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
+}

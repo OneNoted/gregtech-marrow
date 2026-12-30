@@ -77,6 +77,9 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub bedrock: Bedrock = Bedrock {}
+    pub air: Air = Air {}
+    pub patients: Map<(u64, u64), Health> = Map.new()
     pub covers: Covers = Covers {}
     pub paths: Map<u32, Paths> = Map.new()
     pub ores: OreList = OreList {}
@@ -148,6 +151,7 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
         if !p.covers.rules.is_empty() { p.covers.changed = true }
     }
     let s: Place = p.machines[i.to_u64()].spot
+    let _ = p.air.ducts.remove(s)
     p.at.remove(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
     here.retain({ other => other != i })
@@ -158,6 +162,9 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.forget(mut p: Plant) {
+    p.bedrock = Bedrock {}
+    p.air = Air {}
+    p.patients.clear()
     p.structures = Structures {}
     p.machines.clear()
     p.free.clear()
@@ -217,7 +224,13 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     if p.rig(i).power.kind != .None {
         let before: i64 = p.machines[i.to_u64()].energy
         busy = p.emit(i) || busy
-        if p.rig(i).power.kind == .Outlet && p.machines[i.to_u64()].energy < before { p.wake(i) }
+        if p.machines[i.to_u64()].energy < before {
+            if p.rig(i).power.kind == .Outlet { p.wake(i) }
+            if p.rig(i).power.kind == .Generator && p.machines[i.to_u64()].work.status == .Idle {
+                p.machines[i.to_u64()].multi.search = true
+                busy = true
+            }
+        }
         p.indicate(i)
     }
     if p.machines[i.to_u64()].alive { p.show(i) }

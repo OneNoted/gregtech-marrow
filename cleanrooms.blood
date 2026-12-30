@@ -1,0 +1,216 @@
+namespace gregtech
+
+priv const CLEAN: u8 = 95
+
+priv fn casing(block: u64) -> bool {
+    block == pattern_id("plascrete") || block == pattern_id("cleanroom_glass")
+}
+
+priv fn floor_block(block: u64) -> bool {
+    for name in ["enderio:travel_anchor", "rftoolsutility:matter_transmitter", "rftoolsutility:matter_receiver", "rftoolsutility:dialing_device", "travelanchors:travel_anchor"] {
+        if block == id_of(name) { return true }
+    }
+    false
+}
+
+priv fn room_door(block: u64) -> bool {
+    for wood in ["iron", "oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak", "bamboo", "warped", "crimson"] {
+        if block == id_of("minecraft:${wood}_door") { return true }
+    }
+    false
+}
+
+priv fn inside(b: Bounds, c: Cell) -> bool {
+    c.x > b.low.x && c.x < b.high.x && c.y > b.low.y && c.y < b.high.y && c.z > b.low.z && c.z < b.high.z
+}
+
+priv fn forbidden(r: Rig) -> bool {
+    r.role is .Cleanroom | .Muffler | .Engine | .Turbine | .Coke | .Furnace | .Pump || r.power.kind == .Generator ||
+        r.name.ends_with("_large_miner") || r.name.ends_with("_fluid_drilling_rig") || r.name.ends_with("_bedrock_ore_miner")
+}
+
+priv fn Plant.receivers(p: Plant, dim: i32, b: Bounds) -> Option<Vec<u32>> {
+    let found: Vec<u32> = []
+    for x in (b.low.x >> 4)..=(b.high.x >> 4) {
+        for z in (b.low.z >> 4)..=(b.high.z >> 4) {
+            let .Some(ids) = p.by_chunk.get_view((dim, x, z)) else { continue }
+            for j in ids {
+                if !inside(b, p.machines[j.to_u64()].spot.cell) { continue }
+                if forbidden(p.rig(j)) { return .None }
+                if p.rig(j).job is .Grid | .Electric { found.push(j) }
+            }
+        }
+    }
+    .Some(move found)
+}
+
+priv struct RoomScan {
+    filters: u64 = 0
+    energy: u32 = 0
+    service: u32 = 0
+    doors: u32 = 0
+    floors: u32 = 0
+    passes: u32 = 0
+    area: u32
+}
+
+priv fn RoomScan.allows(mut scan: RoomScan, b: Bounds, at: Cell, c: Cell, block: u64, rig: Option<view Rig>) -> bool {
+    let edge: bool = c.x == b.low.x || c.x == b.high.x || c.z == b.low.z || c.z == b.high.z
+    if c.y == at.y {
+        if edge { return block == pattern_id("plascrete") }
+        if c == at { return block == pattern_id("cleanroom") }
+        if block != pattern_id("filter_casing") && block != pattern_id("sterilizing_filter_casing") { return false }
+        if scan.filters == 0 { scan.filters = block }
+        return block == scan.filters
+    }
+    if casing(block) { return true }
+    if c.y == b.low.y {
+        if c.x == at.x && c.z == at.z { return floor_block(block) }
+        if !edge && floor_block(block) { scan.floors += 1; return scan.floors <= 4 }
+    } else if room_door(block) { scan.doors += 1; return scan.doors <= 8 }
+    let .Some(r) = rig else { return false }
+    if r.power.kind == .Inlet && r.power.amps < 64 { scan.energy += 1; return scan.energy <= 2 }
+    if r.name is "maintenance_hatch" | "auto_maintenance_hatch" { scan.service += 1; return scan.service == 1 }
+    if r.power.kind is .Hull | .Diode || r.name.ends_with("_passthrough_hatch") {
+        scan.passes += 1
+        return scan.passes <= scan.area / 4
+    }
+    false
+}
+
+priv fn Plant.measure_room(mut p: Plant, s: Place, mut probes: Map<Cell, u32>) -> Option<Bounds> needs { marrow.WorldRead } {
+    let distances: [i32; 6] = [0; 6]
+    for face in [DOWN, 2, 3, 4, 5] {
+        let vertical: bool = face == DOWN
+        for distance in 1i32..=(if vertical { 14 } else { 7 }) {
+            let c: Cell = s.cell.step(face, distance)
+            let state: u32 = marrow.WorldRead.get_block(s.dim, c.x, c.y, c.z)
+            probes.insert(c, state)
+            let block: u64 = p.identify(state)
+            if casing(block) || vertical && floor_block(block) { distances[face] = distance; break }
+        }
+        if distances[face] < (if vertical { 4 } else { 2 }) { return .None }
+    }
+    for axis in [2u64, 4] {
+        let delta: i32 = distances[axis] - distances[axis + 1]
+        if delta < -1 || delta > 1 { return .None }
+    }
+    .Some(Bounds.between(s.cell.step(4, distances[4]).step(2, distances[2]).step(DOWN, distances[0]), s.cell.step(5, distances[5]).step(3, distances[3])))
+}
+
+pub fn Plant.check_room(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    p.machines[n].multi.bounds = .Some(Bounds.between(s.cell.step(4, 7).step(2, 7).step(DOWN, 14), s.cell.step(5, 7).step(3, 7)))
+    let probes: Map<Cell, u32> = Map.new()
+    let .Some(b) = p.measure_room(s, mut probes) else { p.unlink(i, true); return }
+    p.machines[n].multi.bounds = .Some(b)
+    let .Some(found) = p.receivers(s.dim, b) else { p.unlink(i, true); return }
+    let area: u32 = ((b.high.x - b.low.x + 1) * (b.high.z - b.low.z + 1)).to_u32()
+    let scan: RoomScan = RoomScan { area }
+    let plan: Plan = Plan { bounds: b }
+    let states: Vec<u32> = Vec.filled(b.volume(), 0)
+    let blocks: Vec<u64> = Vec.filled(b.volume(), 0)
+    for y in b.low.y..=b.high.y {
+        for z in b.low.z..=b.high.z {
+            let x: i32 = b.low.x
+            while x <= b.high.x {
+                let c: Cell = Cell { x, y, z }
+                let index: u32 = b.index(c)
+                let state: u32 = if probes.lookup(c) is .Some(value) { value } else { marrow.WorldRead.get_block(s.dim, x, y, z) }
+                let id: u64 = p.identify(state)
+                let rig: Option<view Rig> = if p.rigs.by_block.lookup(id) is .Some(j) { p.rigs.all.get_view(j.to_u64()) } else { .None }
+                if !scan.allows(b, s.cell, c, id, rig) { p.unlink(i, state != marrow.BLOCK_UNLOADED); return }
+                states[index.to_u64()] = state
+                blocks[index.to_u64()] = id
+                plan.checks.push(Check { index, letter: 0 })
+                if x == b.low.x && y > b.low.y && y < b.high.y && z > b.low.z && z < b.high.z { x = b.high.x } else { x += 1 }
+            }
+        }
+    }
+    if scan.energy == 0 || scan.service != 1 || !p.attach(i, plan, blocks, states) { p.unlink(i, true); return }
+    p.machines[n].multi.required.clear()
+    for c in plan.checks { p.machines[n].multi.required.push(b.cell(c.index)) }
+    p.machines[n].multi.formed = true
+    p.machines[n].multi.sterile = scan.filters == pattern_id("sterilizing_filter_casing")
+    p.machines[n].work.ticks = std.num.max(100, (std.f64.pow(area.to_f64(), 0.8) * (b.high.y - b.low.y + 1).to_f64()).to_u32())
+    for h in found { p.machines[h.to_u64()].multi.provider = .Some(i); p.queue(h) }
+    p.wake(i)
+}
+
+pub fn Plant.clean_air(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    let g: view Grid = p.machines[n].current.grid
+    let tier: u8 = g.tier
+    let .Some(h) = g.bank.maintenance else { return false }
+    let fixed: u8 = p.machines[h.to_u64()].multi.fixed
+    let faults: i32 = 0
+    for bit in 0..6u8 { if fixed & (1u8 << bit) == 0 { faults += 1 } }
+    let level: u8 = p.machines[n].multi.purity
+    let cost: i64 = if level >= CLEAN { std.num.max(8, volts(tier) * 3 / 16) } else { volts(tier) * 15 / 16 }
+    let powered: bool = faults < 6 && p.draw_grid(i, cost)
+    let duration: u32 = p.machines[n].work.ticks
+    let gain: i32 = 2 + 3 * std.num.max(1, tier.to_i32())
+    if powered {
+        p.machines[n].work.status = .Working
+        if p.machines[n].work.progress < duration { p.machines[n].work.progress += 1; return true }
+        p.machines[n].work.progress = 0
+    } else {
+        p.machines[n].work.status = if faults == 6 { .Idle } else { .Waiting }
+        if p.machines[n].work.progress > 0 {
+            if faults == 6 { p.machines[n].work.progress -= 1 } else { p.machines[n].work.progress = 1 }
+        }
+        if level == 0 { return false }
+        if (p.clock + p.machines[n].offset.to_u64()) % duration.to_u64() != 0 { return true }
+        gain = -gain
+    }
+    p.machines[n].multi.purity = std.num.clamp(level.to_i32() + gain - faults, 0, 100).to_u8()
+    if level < CLEAN && p.machines[n].multi.purity >= CLEAN {
+        if p.machines[n].multi.bounds is .Some(b) {
+            if p.receivers(p.machines[n].spot.dim, b) is .Some(found) { for h in found { p.queue(h) } }
+        }
+    }
+    powered || p.machines[n].multi.purity > 0
+}
+
+pub fn Plant.permitted(p: Plant, i: u32, r: MachineRecipe) -> bool needs { marrow.WorldRead } {
+    if r.conditions == r.end { return true }
+    let s: Stuff = p.book.table.stuff[r.conditions]
+    if s.kind == HAZARD { return p.dirty_air(i) }
+    if s.kind != CLEANROOM { return p.right_place(i, r) }
+    let m: view Machine = p.machines[i.to_u64()]
+    if m.multi.formed && s.what == id_of("cleanroom") {
+        if m.current.grid.bank.maintenance is .Some(h) && p.rig(h).name == "cleaning_maintenance_hatch" { return true }
+    }
+    let .Some(j) = m.multi.provider else { return false }
+    let room: view Machine = p.machines[j.to_u64()]
+    if !room.alive || !room.multi.formed || room.multi.purity < CLEAN || room.spot.dim != m.spot.dim { return false }
+    let .Some(b) = room.multi.bounds else { return false }
+    inside(b, m.spot.cell) && s.what == id_of(if room.multi.sterile { "sterile_cleanroom" } else { "cleanroom" })
+}
+
+priv fn room_numbers(m: Machine) -> Vec<i32> {
+    let .Some(b) = m.multi.bounds else { return [] }
+    [m.multi.purity.to_i32(), if m.multi.sterile { 1 } else { 0 }, b.high.x - b.low.x + 1, b.high.y - b.low.y + 1, b.high.z - b.low.z + 1, m.current.grid.voltage.to_i32()]
+}
+
+pub fn Window.cleanroom_panel(w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    picture_at("base/display_steel", (162.0, 121.0), (x + 7.0, y + 4.0))
+    write_text("gt.title", localized("block.gtceu.cleanroom"), x + 11.0, y + 9.0, 1.0, WHITE_INK)
+    let v: [i32] = w.view.numbers.view_of()
+    if !w.view.formed || v.len() != 6 {
+        write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 11.0, y + 24.0, 0.8, WHITE_INK)
+        return
+    }
+    let lines: Vec<str> = [
+        filled(localized("gtceu.multiblock.max_energy_per_tick"), ["${v[5]}", voltage_name(voltage_tier(v[5].to_i64()))]),
+        localized(if v[1] == 1 { "gtceu.recipe.cleanroom_sterile.display_name" } else { "gtceu.recipe.cleanroom.display_name" }),
+        localized(match w.view.status { 1 => "gtceu.multiblock.running", 2 => "gtceu.multiblock.waiting", _ => "gtceu.multiblock.idling" }),
+        filled(localized("gtceu.multiblock.progress"), [seconds(w.view.progress), seconds(w.view.ticks), "${w.view.progress * 100 / std.num.max(1, w.view.ticks)}"]),
+        localized(if v[0] >= CLEAN.to_i32() { "gtceu.multiblock.cleanroom.clean_state" } else { "gtceu.multiblock.cleanroom.dirty_state" }),
+        filled(localized("gtceu.multiblock.cleanroom.clean_amount"), ["${v[0]}"]),
+        localized("gtceu.multiblock.dimensions.0"),
+        filled(localized("gtceu.multiblock.dimensions.1"), ["${v[2]}", "${v[3]}", "${v[4]}"]),
+    ]
+    for j in 0..lines.len() { write_text("gt.line.$j", lines[j], x + 11.0, y + 24.0 + j.to_f32() * 12.0, 0.78, WHITE_INK) }
+}

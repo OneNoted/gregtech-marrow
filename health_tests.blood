@@ -1,0 +1,70 @@
+namespace gregtech
+
+test "hazardous stacks count once per slot, exposure survives a save and the mask blocks inhalation" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        put(0, Stack { item: pattern_id("lead_dust"), count: 64 })
+        put(1, Stack { item: pattern_id("tiny_lead_dust"), count: 1 })
+        put(2, Stack { item: pattern_id("lead_ingot"), count: 64 })
+        put(3, Stack { item: pattern_id("plutonium_dust"), count: 1 })
+        m.plant.clock = 3
+        m.mind_pockets()
+        let id: (u64, u64) = patient(7)
+        let h: Health = m.plant.patients.lookup(id) ?? Health {}
+        assert h.levels[2] == 40 && h.levels[5] == 30
+        let saved: Vec<u8> = m.plant.save([])
+        m.plant.forget()
+        m.plant.load(saved, { _ => 0 })?
+        assert m.plant.patients.lookup(id) == .Some(h)
+        put(39, Stack { item: pattern_id("face_mask"), count: 1 })
+        m.plant.clock = 13
+        m.mind_pockets()
+        let now: Health = m.plant.patients.lookup(id) ?? Health {}
+        assert now.levels[2] == 40 && now.levels[5] == 60
+        put(0, Stack { item: id_of(PILLS), count: 2 })
+        assert m.plant.take_pill(u, id_of(PILLS)) && pocket(0).count == 1
+        let next: Health = m.plant.patients.lookup(id) ?? Health {}
+        assert next.levels[2] == 0 && next.levels[5] == 60
+        put(0, Stack { item: id_of(RAD_AWAY), count: 1 })
+        assert m.plant.take_pill(u, id_of(RAD_AWAY)) && pocket(0).is_empty()
+        assert m.plant.patients.is_empty()
+    }
+}
+
+test "hazard protection wears the right pieces and doses use the material multiplier" {
+    let e: Exposure = Exposure {}
+    let table: Map<u64, Hazard> = hazards()
+    assert table.len() == 289
+    for name in ["sodium_hydroxide_dust", "uranium_ingot", "nitrous_oxide_bucket", "nitrogen_dioxide_bucket"] {
+        let .Some(s) = table.lookup(pattern_id(name)) else { assert false; return }
+        e.sources.push(s)
+    }
+    let h: Health = Health {}
+    e.gear = protection(38, pattern_id("rubber_gloves"))
+    let wear: [u32; 4] = h.progress(e, false)
+    assert wear[2] == 1 && wear[3] == 0
+    assert h.levels[0] == 0 && h.levels[5] == 20 && h.levels[1] == 210
+    e.gear = 0
+    for (slot, name) in [(36u16, "boots"), (37, "leggings"), (38, "chestpiece"), (39, "headpiece")] {
+        e.gear |= protection(slot, pattern_id("hazmat_$name"))
+    }
+    let covered: [u32; 4] = h.progress(e, true)
+    assert covered[0] == 1 && covered[1] == 1 && covered[2] == 2 && covered[3] == 3
+    assert h.levels[5] == 20 && h.levels[1] == 206
+}
+
+test "hazard progression caps stages and stops idle healing at twice the limit" {
+    let h: Health = Health {}
+    h.levels[11] = 1999
+    assert h.stage(11, 2, 25) == 0
+    h.levels[11] += 1
+    assert h.stage(11, 2, 25) == 1 && h.stage(11, 2, 50) == 0
+    h.levels[11] = 8000
+    let _ = h.progress(Exposure {}, true)
+    assert h.levels[11] == 8000 && h.stage(11, 2, 25) == 2 && h.stage(11, 1, 100) == 1
+    h.treat(false)
+    assert h == (Health {})
+}

@@ -49,7 +49,7 @@ pub fn Mod.scan(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRead, 
         if mode is 0 | 3 { m.plant.scan_power(i, mut out) }
         if mode is 0 | 4 { cost += m.plant.scan_work(i, mut out) }
     }
-    if mode is 0 | 5 { scan_ground(mut out) }
+    if mode is 0 | 5 { m.scan_ground(u, c, mut out) }
     if !u.creative && cost > 0 {
         if charge_of(tool.meta) < cost { u.tell(line("behavior.prospector.not_enough_energy", [])); return true }
         if battery_of(m.plant.rigs.cells, tool) is .Some(b) { if b.fill(mut tool, charge_of(tool.meta) - cost) { let _ = u.hold(tool) } }
@@ -134,7 +134,16 @@ priv fn Plant.scan_work(p: Plant, i: u32, mut out: Vec<str>) -> i64 {
     WORK_COST
 }
 
-priv fn scan_ground(mut out: Vec<str>) {
+priv fn Mod.scan_ground(mut m: Mod, u: User, c: Cell, mut out: Vec<str>) needs { marrow.WorldRead } {
     split(mut out)
-    for key in ["bedrock_fluid.nothing", "environmental_hazard.nothing", "local_hazard.nothing"] { out.push(line("$SCAN.$key", [])) }
+    let chunk: (i32, i32, i32) = (Place { dim: u.dim, cell: c }).chunk()
+    if m.plant.bedrock_deposit(chunk) is .Some(d) {
+        let share: str = painted("${d.left.to_f64() * 100.0 / OPERATIONS.to_f64()}", "yellow")
+        let title: str = if m.plant.rigs.vessels.names.get_view(d.fluid()) is .Some(name) { name.0.clone() } else { "?" }
+        out.push(if u.creative { line("$SCAN.bedrock_fluid.amount", [named(title, "gold"), painted("${d.amount}", "gold"), share]) } else { line("$SCAN.bedrock_fluid.amount_unknown", [share]) })
+    } else { out.push(line("$SCAN.bedrock_fluid.nothing", [])) }
+    if m.plant.air.zones.lookup(chunk) is .Some(dirt) {
+        out.push(line("$SCAN.environmental_hazard", ["{\"translate\":\"gtceu.medical_condition.carbon_monoxide_poisoning\"}", grouped((dirt / 1000).to_i64())]))
+    } else { out.push(line("$SCAN.environmental_hazard.nothing", [])) }
+    out.push(line("$SCAN.local_hazard.nothing", []))
 }

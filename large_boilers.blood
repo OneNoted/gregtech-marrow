@@ -39,7 +39,7 @@ pub fn Plant.ready_boiler(p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
         if p.rig(part).role == .Maintenance && h.multi.fixed != 63 { return false }
         if p.rig(part).role == .Muffler {
             let c: Cell = h.spot.cell.step(h.facing.to_u64(), 1)
-            if marrow.WorldRead.get_block(h.spot.dim, c.x, c.y, c.z) != 0 { return false }
+            if marrow.WorldRead.get_block(h.spot.dim, c.x, c.y, c.z) != 0 && p.duct_at(h.spot, h.facing.to_u64()) is .None { return false }
         }
     }
     true
@@ -146,6 +146,9 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             busy || role == .Furnace
         },
         .Substation | .ActiveTransformer => p.run_bank(i),
+        .Well => p.pump_bedrock(i),
+        .Quarry => p.mine(i),
+        .Cleanroom => p.clean_air(i),
         .LaserSource => p.emit_laser(i),
         .Rotor => p.coast(i),
         .Parallel | .Turbine | .Engine => p.run_batch(i),

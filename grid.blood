@@ -39,6 +39,7 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
     let (total, amps, peak, count): (i64, i64, i64, u32) = (0, 0, 0, 0)
     for j in parts {
         let r: view Rig = p.rig(j)
+        if r.role == .Maintenance { grid.bank.maintenance = .Some(j) }
         if r.role == .ParallelHatch { grid.parallel = parallel_limit(r, p.machines[j.to_u64()]) }
         if r.power.kind != .Inlet { continue }
         grid.hatches.push(j)
@@ -54,6 +55,12 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
     if amps == 2 { grid.voltage = total / 2 } else {
         grid.voltage = 8
         while grid.voltage <= total / 4 { grid.voltage *= 4 }
+    }
+    if p.rig(i).role is .Cleanroom | .Quarry | .Well {
+        grid.tier = voltage_tier(grid.voltage)
+        if volts(grid.tier) > grid.voltage { grid.tier -= 1 }
+        p.machines[i.to_u64()].current.grid = move grid
+        return true
     }
     let found: bool = false
     for k in 0..COILS.len() {

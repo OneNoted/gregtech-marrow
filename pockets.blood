@@ -62,8 +62,10 @@ pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marro
     for n in 0..count {
         if (m.plant.clock + players[n].to_u64()) % POCKET_BEAT != 0 { continue }
         m.mind_suits(players[n])
+        let dose: Exposure = Exposure { air: m.plant.air.breathed(players[n]) }
         for slot in 0..BAG {
             let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
+            dose.check(m.plant.rigs, s, slot)
             if s.count != 1 { continue }
             let .Some(b) = battery_of(m.plant.rigs.cells, s) else { continue }
             if b.shares(s) {
@@ -84,6 +86,7 @@ pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marro
             } else { continue }
             let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s))
         }
+        m.plant.expose(players[n], dose)
     }
 }
 

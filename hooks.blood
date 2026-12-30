@@ -194,6 +194,13 @@ pub fn on_block_break() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
 }
 
 pub fn Mod.on_use(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    if ev.item_hash == id_of(PILLS) || ev.item_hash == id_of(RAD_AWAY) {
+        let u: User = m.user_of(ev)
+        return m.plant.take_pill(u, ev.item_hash)
+    }
+    if ev.flags & marrow.BEV_FLAG_SNEAKING != 0 && prospector_of(ev.item_hash) is .Some(spec) && spec.0 > 3 {
+        return m.user_of(ev).switch_prospect()
+    }
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return m.use_gadget(ev) }
     let t: view ToolType = m.kinds[held.kind]
     let u: User = m.user_of(ev)
@@ -277,6 +284,7 @@ priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Da
     m.opened = true
     m.plant.book = RecipeBook.load()
     m.plant.read_biomes()
+    m.plant.bedrock.biomes()
     m.open_plant()
 }
 

@@ -113,6 +113,7 @@ priv fn read_pattern(c: Vec<str>, name: str, variant: u64, groups: Map<str, Vec<
                 p.choices.push(read_choice(term, name, groups))
             }
         }
+        if name == "cleanroom" && i == 4 { list.swap(0, 4) }
         p.legend.push(move list)
     }
     move p

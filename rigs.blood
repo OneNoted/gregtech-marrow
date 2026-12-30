@@ -66,6 +66,8 @@ pub fn Rig.takes_circuit(r: Rig) -> bool {
 }
 
 pub struct Rigs {
+    pub crushed: Set<u64> = Set.new()
+    pub hazards: Map<u64, Hazard> = Map.new()
     pub wheels: Map<u64, Wheel> = Map.new()
     pub buckets: Buckets = Buckets {}
     pub vessels: Vessels = Vessels {}
@@ -181,7 +183,10 @@ priv fn Rig.stock(mut rig: Rig, materials: Materials) {
 }
 
 pub fn Rigs.load(materials: Materials) -> Rigs {
-    let rigs: Rigs = Rigs { wheels: wheels(materials), buckets: Buckets.load(materials), vessels: Vessels.load(materials), cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
+    let rigs: Rigs = Rigs { hazards: hazards(), wheels: wheels(materials), buckets: Buckets.load(materials), vessels: Vessels.load(materials), cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
+    for m in materials.all {
+        if m.ore is .Some(_) { rigs.crushed.insert(pattern_id("crushed_${m.name}_ore")) }
+    }
     for m in read_machines() {
         let rig: Rig = Rig {
             id: content.id_hash(NS, m.id)

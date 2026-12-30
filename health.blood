@@ -1,0 +1,173 @@
+namespace gregtech
+
+pub const MASK: u8 = 8
+pub const GLOVES: u8 = 4
+pub const FULL_SUIT: u8 = 15
+priv const LIMITS: [u32; 12] = [200, 600, 3000, 600, 600, 20000, 5000, 1000, 15000, 10000, 500, 2000]
+priv const HEALING: [u32; 12] = [4, 4, 0, 10, 10, 0, 2, 2, 1, 1, 1, 2]
+priv const PILLS: str = "gtceu:paracetamol_pill"
+priv const RAD_AWAY: str = "gtceu:rad_away_pill"
+
+@derive(Copy)
+pub struct Hazard {
+    pub condition: u64
+    pub gear: u8
+    pub rate: u32
+}
+
+@derive(Copy, Eq)
+pub struct Health {
+    pub remainder: u32 = 0
+    pub levels: [u32; 12] = [0; 12]
+}
+
+pub struct Exposure {
+    pub gear: u8 = 0
+    pub air: u32 = 0
+    pub sources: Vec<Hazard> = []
+}
+
+priv fn protection(slot: u16, item: u64) -> u8 {
+    match slot {
+        36 if item == pattern_id("hazmat_boots") => 1,
+        37 if item == pattern_id("hazmat_leggings") => 2,
+        38 if item == pattern_id("hazmat_chestpiece") || item == pattern_id("rubber_gloves") => GLOVES,
+        39 if item == pattern_id("hazmat_headpiece") || item == pattern_id("face_mask") => MASK,
+        _ => 0,
+    }
+}
+
+pub fn Exposure.check(mut e: Exposure, rigs: Rigs, s: Stack, slot: u16) needs { marrow.WorldRead } {
+    if s.is_empty() { return }
+    if slot >= 36 { e.gear |= protection(slot, s.item) }
+    if rigs.hazards.lookup(s.item) is .Some(h) { e.sources.push(h); return }
+    if s.meta == 0 { return }
+    let (fluid, amount): (u64, u32) = fluid_in(s.meta)
+    if amount == 0 { return }
+    let .Some(bucket) = rigs.buckets.of.lookup(fluid) else { return }
+    if rigs.hazards.lookup(bucket) is .Some(h) { e.sources.push(h) }
+}
+
+pub fn Health.treat(mut h: Health, radiation: bool) {
+    if radiation { h.levels[5] = 0; return }
+    h.remainder = 0
+    for k in [0u64, 2, 3, 4, 10, 11] { h.levels[k] = 0 }
+}
+
+pub fn Health.progress(mut h: Health, e: Exposure, heal: bool) -> [u32; 4] {
+    let wear: [u32; 4] = [0; 4]
+    if heal {
+        for k in 0..LIMITS.len() {
+            if h.levels[k] < LIMITS[k] * 4 { h.levels[k] -= std.num.min(h.levels[k], HEALING[k]) }
+        }
+    }
+    if e.air > 0 {
+        if e.gear & MASK != 0 { wear[3] += 1 } else {
+            let dose: u64 = h.remainder.to_u64() + e.air.to_u64() * 2 * POCKET_BEAT
+            h.levels[11] = std.num.min(LIMITS[11] * 4, h.levels[11] + (dose / 1000000).to_u32())
+            h.remainder = (dose % 1000000).to_u32()
+        }
+    }
+    for hazard in e.sources {
+        if e.gear & hazard.gear == hazard.gear {
+            for j in 0..4u64 { if hazard.gear & (1u8 << j.to_u8()) != 0 { wear[j] += 1 } }
+        } else {
+            let k: u64 = hazard.condition
+            h.levels[k] = std.num.min(LIMITS[k] * 4, h.levels[k] + hazard.rate * POCKET_BEAT.to_u32())
+        }
+    }
+    wear
+}
+
+pub fn Health.stage(h: Health, k: u64, stages: u32, percent: u32) -> u8 {
+    let maximum: u32 = LIMITS[k] * 2
+    let level: u32 = std.num.min(maximum, h.levels[k])
+    if percent == 0 { return if level > 0 { 255 } else { 0 } }
+    (level * 100 / (maximum * stages * percent)).to_u8()
+}
+
+priv fn symptom(player: u32, effect: str, stage: u8) needs { marrow.WorldWrite } {
+    if stage > 0 { let _ = marrow.WorldWrite.player_effect(player.to_u64(), id_of("minecraft:$effect"), 100, stage, false, true) }
+}
+
+priv fn debuff(player: u32, name: str, stage: u8, amount: f64) needs { marrow.WorldWrite } {
+    let entity: ai.EntityId = marrow.player_entity(player)
+    let attr: u64 = id_of("minecraft:$name")
+    let key: str = "gtceu:illness_$name"
+    if stage == 0 { let _ = marrow.WorldWrite.entity_attr_modifier_remove(entity, attr, key) }
+    else { let _ = marrow.WorldWrite.entity_attr_modifier_set(entity, attr, key, -amount * stage.to_f64(), 0, false) }
+}
+
+pub fn Health.symptoms(h: Health, player: u32, mut dice: noise.SplitMix64) needs { marrow.WorldWrite } {
+    if h.stage(5, 1, 100) > 0 || h.stage(11, 1, 100) > 0 {
+        let _ = marrow.WorldWrite.apply_damage(marrow.player_entity(player), id_of("minecraft:generic_kill"), 1000000.0, ai.EntityId.null())
+        return
+    }
+    if h.stage(9, 1, 70) > 0 && dice.next_u64() % 50 == 0 {
+        let _ = marrow.WorldWrite.apply_damage(marrow.player_entity(player), id_of("minecraft:generic"), 0.5, ai.EntityId.null())
+    }
+    let weak: u8 = std.num.max(h.stage(7, 2, 30), h.stage(9, 2, 40))
+    let slow: u8 = std.num.max(h.stage(7, 2, 50), h.stage(9, 2, 50))
+    debuff(player, "attack_damage", std.num.max(weak, std.num.max(h.stage(10, 2, 50), h.stage(11, 2, 25))), 0.1)
+    debuff(player, "movement_speed", std.num.max(slow, h.stage(10, 1, 75)), 0.005)
+    symptom(player, "wither", std.num.max(h.stage(7, 1, 100), h.stage(9, 1, 100)))
+    symptom(player, "hunger", std.num.max(h.stage(6, 5, 20), h.stage(7, 2, 20)))
+    symptom(player, "nausea", std.num.max(h.stage(4, 10, 0), std.num.max(h.stage(7, 10, 10), h.stage(11, 2, 50))))
+    symptom(player, "blindness", h.stage(10, 2, 25))
+}
+
+priv fn patient(player: u32) -> (u64, u64) needs { marrow.WorldRead } {
+    marrow.WorldRead.player_uuid(player) ?? (0, player.to_u64())
+}
+
+pub fn Plant.expose(mut p: Plant, player: u32, e: Exposure) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if e.air == 0 && e.sources.is_empty() && p.patients.is_empty() { return }
+    let id: (u64, u64) = patient(player)
+    let h: Health = p.patients.lookup(id) ?? Health {}
+    if e.air == 0 && e.sources.is_empty() && h == (Health {}) { return }
+    if marrow.WorldRead.player_vitals(player) is .Some(v) {
+        if v.health <= 0.0 { let _ = p.patients.remove(id); return }
+        if v.game_mode == marrow.GAME_MODE_CREATIVE { return }
+    }
+    let tick: u64 = p.clock + player.to_u64()
+    let wear: [u32; 4] = h.progress(e, tick % 20 == 0)
+    if tick % 100 == 0 {
+        for k in 0..4u64 { if wear[k] > 0 { let _ = marrow.WorldWrite.damage_player_item(player, 36 + k.to_u16(), wear[k]) } }
+    }
+    h.symptoms(player, mut p.dice)
+    if h == (Health {}) { let _ = p.patients.remove(id) } else { p.patients.insert(id, h) }
+}
+
+pub fn Plant.take_pill(mut p: Plant, u: User, item: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let s: Stack = u.held()
+    if s.is_empty() || s.item != item || !u.creative && !u.hold(s.of(s.count - 1)) { return false }
+    let id: (u64, u64) = patient(u.player)
+    if p.patients.lookup(id) is .Some(h) {
+        let cured: Health = h
+        cured.treat(item == id_of(RAD_AWAY))
+        cured.symptoms(u.player, mut p.dice)
+        if cured == (Health {}) { let _ = p.patients.remove(id) } else { p.patients.insert(id, cured) }
+    }
+    true
+}
+
+pub fn Plant.put_health(p: Plant, mut b: std.bytes.Bytes) {
+    b.push_u32_le(p.patients.len().to_u32())
+    for id in p.patients.keys() {
+        b.push_u64_le(id.0)
+        b.push_u64_le(id.1)
+        let h: Health = p.patients.lookup(id) ?? Health {}
+        b.push_u32_le(h.remainder)
+        for level in h.levels { b.push_u32_le(level) }
+    }
+}
+
+pub fn Plant.read_health(mut p: Plant, mut r: std.bytes.Reader) fails { BadSave } {
+    p.patients.clear()
+    for _ in 0..word(mut r)? {
+        let id: (u64, u64) = (long(mut r)?, long(mut r)?)
+        let h: Health = Health { remainder: word(mut r)? % 1000000 }
+        for k in 0..LIMITS.len() { h.levels[k] = std.num.min(word(mut r)?, LIMITS[k] * 4) }
+        p.patients.insert(id, h)
+    }
+}

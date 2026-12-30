@@ -14,6 +14,7 @@ pub struct Chart {
     pub x: i32 = 0
     pub z: i32 = 0
     pub facing: u8 = 2
+    pub fluids: Vec<(u32, u32, u8)> = []
     pub cells: Vec<Vec<(u32, u8)>> = []
     pub kinds: Vec<u32> = []
     pub chosen: u32 = 0
@@ -30,24 +31,37 @@ pub fn Chart.wide(c: Chart) -> u64 {
 
 pub fn Chart.opened(bytes: [u8]) -> Chart fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
-    let c: Chart = Chart { ring: small(mut r)?.to_i32(), stale: true }
+    let mode: u8 = small(mut r)?
+    let c: Chart = Chart { ring: (mode & 127).to_i32(), stale: true }
     if c.ring < 1 || c.ring > 8 { fail BadSave {} }
     c.x = word(mut r)?.to_i32()
     c.z = word(mut r)?.to_i32()
     c.facing = small(mut r)? % 6
-    for _ in 0..c.wide() * c.wide() { c.cells.push([]) }
+    if mode & 128 != 0 { c.fluids = Vec.filled(c.wide() * c.wide() / 256, (0, 0, 0)) } else {
+        for _ in 0..c.wide() * c.wide() { c.cells.push([]) }
+    }
     move c
 }
 
 pub fn Chart.learn(mut c: Chart, bytes: [u8]) fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
     let (cx, cz): (i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32())
-    let (left, top): (i32, i32) = ((cx - (c.x >> 4) + c.ring - 1) * 16, (cz - (c.z >> 4) + c.ring - 1) * 16)
+    let (x, z): (i32, i32) = (cx - (c.x >> 4) + c.ring - 1, cz - (c.z >> 4) + c.ring - 1)
+    let (left, top): (i32, i32) = (x * 16, z * 16)
+    let wide: i32 = c.wide().to_i32()
+    if left < 0 || top < 0 || left + 16 > wide || top + 16 > wide { return }
+    if !c.fluids.is_empty() {
+        if bytes.len() != 18 { fail BadSave {} }
+        let kind: u32 = word(mut r)?
+        if kind != 0 && !c.kinds.contains(kind) { c.kinds.push(kind) }
+        c.fluids[(z * (wide / 16) + x).to_u64()] = (kind, word(mut r)?, small(mut r)?)
+        c.stale = true
+        return
+    }
+    if bytes.len() < 266 { fail BadSave {} }
     let here: Vec<u32> = []
     for _ in 0..small(mut r)? { here.push(word(mut r)?) }
     for k in here { if !c.kinds.contains(k) { c.kinds.push(k) } }
-    let wide: i32 = c.wide().to_i32()
-    if left < 0 || top < 0 || left + 16 > wide || top + 16 > wide { return }
     for n in 0..256i32 {
         let at: u64 = ((top + n / 16) * wide + left + n % 16).to_u64()
         c.cells[at].clear()
@@ -64,13 +78,26 @@ priv fn Materials.ore_rgb(all: Materials, kind: u32) -> u32 {
     if kind == 0 || kind.to_u64() > all.all.len() { 0x808080 } else { all.all[kind.to_u64() - 1].rgb }
 }
 
+priv fn Materials.fluid_rgb(all: Materials, kind: u32) -> u32 {
+    if kind == 0 || kind.to_u64() > all.all.len() { return 0x808080 }
+    let m: view Material = all.all[kind.to_u64() - 1]
+    if m.name == "lava" { 0xff7000 } else if m.fluids.is_empty() { m.rgb } else { m.fluids[0].rgb }
+}
+
 pub fn Chart.pixels(c: Chart, all: Materials) -> Vec<u8> {
     let wide: u64 = c.wide()
     let out: Vec<u8> = Vec.with_capacity(wide * wide * 4)
     for n in 0..wide * wide {
         let rgb: u32 = if c.dark { DARK } else { LIGHT }
-        for pair in c.cells[n] { if c.chosen == 0 || c.chosen == pair.0 { rgb = all.ore_rgb(pair.0); break } }
-        if n % wide % 16 == 0 || n / wide % 16 == 0 { rgb = rgb >> 1 & 0x7f7f7f }
+        if c.fluids.is_empty() {
+            for pair in c.cells[n] { if c.chosen == 0 || c.chosen == pair.0 { rgb = all.ore_rgb(pair.0); break } }
+        } else {
+            let kind: u32 = c.fluids[n / wide / 16 * (wide / 16) + n % wide / 16].0
+            if kind != 0 && (c.chosen == 0 || c.chosen == kind) { rgb = all.fluid_rgb(kind) }
+        }
+        if n % wide % 16 == 0 || n / wide % 16 == 0 {
+            rgb = if !c.fluids.is_empty() && rgb == 0 { 0x424242 } else { rgb >> 1 & 0x7f7f7f }
+        }
         for shift in [16u32, 8, 0] { out.push((rgb >> shift & 0xff).to_u8()) }
         out.push(255)
     }
@@ -82,14 +109,29 @@ priv fn Materials.ore_title(all: Materials, kind: u32) -> str needs { marrow.Ass
     localized("material.$NS.${all.all[kind.to_u64() - 1].name}")
 }
 
-priv fn Materials.ore_item(all: Materials, kind: u32) -> Stack {
+priv fn Materials.chart_item(all: Materials, kind: u32, fluid: bool) -> Stack {
     if kind == 0 || kind.to_u64() > all.all.len() { return Stack {} }
-    let name: str = all.all[kind.to_u64() - 1].name.clone()
+    let m: view Material = all.all[kind.to_u64() - 1]
+    if fluid && !m.fluids.is_empty() { return Stack { item: id_of(m.fluids[0].bucket), count: 1 } }
+    let name: str = m.name.clone()
     let space: str = if VANILLA_ORES.contains(" $name ") || name == "nether_quartz" { "minecraft" } else { NS.clone() }
     Stack { item: id_of("$space:${name}_ore"), count: 1 }
 }
 
-pub fn Mod.draw_chart(mut m: Mod) needs { marrow.Assets, marrow.Gpu, marrow.Input, marrow.Ui } {
+priv fn Mod.draw_deposits(m: Mod, map: marrow.Rect) needs { marrow.Data, marrow.Ui } {
+    let c: view Chart = m.window.chart
+    let across: u64 = c.wide() / 16
+    for n in 0..c.fluids.len() {
+        let (kind, _, left): (u32, u32, u8) = c.fluids[n]
+        if kind == 0 || kind.to_u64() > m.materials.all.len() || c.chosen != 0 && c.chosen != kind { continue }
+        let material: view Material = m.materials.all[kind.to_u64() - 1]
+        if material.fluids.is_empty() { continue }
+        let area: marrow.Rect = marrow.rect(map.x + (n % across * 16 + 1).to_f32(), map.y + (n / across * 16 + 1).to_f32(), 15.0, 15.0)
+        liquid(Tank { fluid: id_of(material.fluids[0].id), amount: std.num.min(100, left.to_u32()), size: 100 }, area)
+    }
+}
+
+pub fn Mod.draw_chart(mut m: Mod) needs { marrow.Assets, marrow.Data, marrow.Gpu, marrow.Input, marrow.Ui } {
     let wide: u64 = m.window.chart.wide()
     if wide == 0 || m.window.chart.ring == 0 { return }
     if m.window.chart.stale {
@@ -107,12 +149,13 @@ pub fn Mod.draw_chart(mut m: Mod) needs { marrow.Assets, marrow.Gpu, marrow.Inpu
     frame("base/background_inverse", (x + 4.0, top - 4.0), (side + 8.0, side + 8.0))
     let map: marrow.Rect = marrow.rect(x + 8.0, top, side, side)
     let _ = marrow.Ui.draw_gpu_tex(m.window.chart.texture, map, 0.0, 0.0, 1.0, 1.0, WHITE_INK, 0)
+    if !m.window.chart.fluids.is_empty() { m.draw_deposits(map) }
     m.draw_me(map)
     m.chart_tip(map)
     m.draw_ore_list(x + side + 14.0, y + 4.0, 314.0 - side)
     let lamp: marrow.Rect = marrow.rect(x - 21.0, y + 4.0, 18.0, 18.0)
     picture_at("widget/toggle_button_background", (18.0, 18.0), (lamp.x, lamp.y))
-    let _ = marrow.Ui.sprite(gui("progress_bar/progress_bar_solar_steel"), marrow.rect(0.0, if m.window.chart.dark { 20.0 } else { 0.0 }, 20.0, 20.0), marrow.rect(lamp.x + 2.0, lamp.y + 2.0, 14.0, 14.0), WHITE_INK)
+    let _ = marrow.Ui.sprite(gui("progress_bar/progress_bar_solar_steel"), marrow.rect(0.0, if m.window.chart.dark { 10.0 } else { 0.0 }, 10.0, 10.0), marrow.rect(lamp.x + 2.0, lamp.y + 2.0, 14.0, 14.0), WHITE_INK)
     if marrow.Ui.sense("gt.chart.dark", marrow.UiRole.Button, "dark", lamp).clicked {
         m.window.chart.dark = !m.window.chart.dark
         m.window.chart.stale = true
@@ -136,6 +179,14 @@ priv fn Mod.chart_tip(m: Mod, map: marrow.Rect) needs { marrow.Assets, marrow.In
     let wide: u64 = c.wide()
     if cx * 16 >= wide || cz * 16 >= wide { return }
     solid(marrow.rect(map.x + (cx * 16).to_f32(), map.y + (cz * 16).to_f32(), 16.0, 16.0), HOVERED)
+    if !c.fluids.is_empty() {
+        let (kind, amount, left): (u32, u32, u8) = c.fluids[cz * (wide / 16) + cx]
+        if kind != 0 && (c.chosen == 0 || c.chosen == kind) {
+            let line: str = "${m.materials.ore_title(kind)} --- $amount ($left%)"
+            kit_vanilla.mc_tooltip_sdk("gt.chart.tip", localized("metaitem.prospector.mode.fluid"), [line])
+        }
+        return
+    }
     let totals: Vec<(u32, u32)> = []
     for n in 0..256u64 {
         for pair in c.cells[(cz * 16 + n / 16) * wide + cx * 16 + n % 16] {
@@ -168,7 +219,7 @@ priv fn Mod.draw_ore_list(mut m: Mod, x: f32, y: f32, wide: f32) needs { marrow.
         if row.y + ROW_HIGH < list.y || row.y > list.y + LIST_HIGH { continue }
         let (kind, title): (u32, str) = (rows[n].0, rows[n].1.clone())
         if kind == m.window.chart.chosen { solid(row, 0xffffff40) }
-        if kind != 0 { marrow.Ui.item("gt.chart.ore.$kind", item_view(m.materials.ore_item(kind)), marrow.rect(row.x + 1.0, row.y + 1.0, 13.0, 13.0)) }
+        if kind != 0 { marrow.Ui.item("gt.chart.ore.$kind", item_view(m.materials.chart_item(kind, !m.window.chart.fluids.is_empty())), marrow.rect(row.x + 1.0, row.y + 1.0, 13.0, 13.0)) }
         marrow.Ui.glyph_run("gt.chart.name.$kind", title, row.x + 17.0, row.y + 4.0, 0, 0.9, WHITE_INK, 1)
         if marrow.Ui.sense("gt.chart.pick.$kind", marrow.UiRole.Button, title, row).clicked && m.window.chart.chosen != kind {
             m.window.chart.chosen = kind

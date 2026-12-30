@@ -1,0 +1,189 @@
+namespace gregtech
+
+priv const DEPOSIT_FLUIDS: [str; 8] = ["oil_heavy", "oil_light", "natural_gas", "oil", "oil_medium", "salt_water", "lava", "natural_gas"]
+priv const YIELDS: [(u32, u32, u32); 8] = [(100, 200, 20), (175, 300, 25), (100, 175, 20), (175, 300, 25), (200, 300, 25), (50, 100, 15), (125, 250, 30), (150, 300, 40)]
+pub const OPERATIONS: u32 = 100000
+
+@derive(Copy, Eq)
+pub struct Deposit {
+    pub kind: u64
+    pub amount: u32
+    pub left: u32 = OPERATIONS
+}
+
+pub struct Bedrock {
+    pub seed: u64 = 0
+    pub ocean: Set<u64> = Set.new()
+    pub sandy: Set<u64> = Set.new()
+    pub fluids: Map<(i32, i32, i32), Deposit> = Map.new()
+}
+
+pub fn Bedrock.biomes(mut b: Bedrock) needs { marrow.Data } {
+    for name in ["desert", "beach", "badlands", "wooded_badlands"] { b.sandy.insert(id_of("minecraft:$name")) }
+    let ids: [u64; 1024] = [0; 1024]
+    for tag in ["minecraft:is_ocean", "gtceu:is_sandy"] {
+        let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BIOME, id_of(tag), mut ids)
+        for i in 0..std.num.clamp(count, 0, 1024).to_u64() {
+            if tag == "minecraft:is_ocean" { b.ocean.insert(ids[i]) } else { b.sandy.insert(ids[i]) }
+        }
+    }
+}
+
+pub fn Deposit.fluid(d: Deposit) -> u64 {
+    if d.kind == 6 { id_of("minecraft:lava") } else { pattern_id(DEPOSIT_FLUIDS[d.kind]) }
+}
+
+pub fn Deposit.percent(d: Deposit) -> u32 {
+    d.left * 100 / OPERATIONS
+}
+
+pub fn Deposit.production(d: Deposit, tier: u8, boosted: bool) -> u32 {
+    let base: u32 = std.num.max(YIELDS[d.kind].2, d.amount * d.left / OPERATIONS)
+    let flow: u32 = base * match tier { 3 => 16, 4 => 64, _ => 1 }
+    if boosted { flow * 3 / 2 } else { flow }
+}
+
+pub fn Bedrock.choose(b: Bedrock, dim: i32, x: i32, z: i32, biome: u64) -> Deposit {
+    let deep: bool = biome == id_of("minecraft:deep_ocean") || biome == id_of("minecraft:deep_cold_ocean") || biome == id_of("minecraft:deep_frozen_ocean")
+    let sea: i32 = if deep || b.ocean.contains(biome) { 1 } else { 0 }
+    let sand: i32 = if b.sandy.contains(biome) { 1 } else { 0 }
+    let weights: [i32; 8] = if dim == -1 { [0, 0, 0, 0, 0, 0, 65, 35] } else {
+        [15 + 5 * sea + 10 * sand, 25, 15, 20 + 5 * sea + 5 * sand, 20, 150 * sea + (if deep { 200 } else { 0 }), 0, 0]
+    }
+    let total: i32 = 0
+    for v in weights { total += v }
+    let random: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(b.seed, x >> 3, z >> 3))
+    let selected: i32 = random.next_u32().to_i32() % total
+    if selected < 0 { selected = -selected }
+    let order: [u64; 8] = [4, 6, 5, 0, 3, 2, 7, 1]
+    let at: u64 = 0
+    while selected >= weights[order[at]] { selected -= weights[order[at]]; at += 1 }
+    let kind: u64 = order[at]
+    let local: noise.Xoroshiro128pp = noise.Xoroshiro128pp.from_seed(chunk_seed(b.seed, x, z))
+    let (low, high, _): (u32, u32, u32) = YIELDS[kind]
+    Deposit { kind, amount: low + local.next_i32_bound((high - low).to_i32()).to_u32() }
+}
+
+pub fn Plant.bedrock_deposit(mut p: Plant, key: (i32, i32, i32)) -> Option<Deposit> needs { marrow.WorldRead } {
+    if p.bedrock.fluids.lookup(key) is .Some(known) { return .Some(known) }
+    let (dim, cx, cz): (i32, i32, i32) = key
+    if dim != 0 && dim != -1 { return .None }
+    let climate: Option<marrow.BiomeClimate> = marrow.WorldRead.biome_climate_at(dim, cx * 16, 64, cz * 16)
+    let found: Deposit = p.bedrock.choose(dim, cx, cz, if climate is .Some(c) { c.biome_hash } else { 0 })
+    p.bedrock.fluids.insert(key, found)
+    .Some(found)
+}
+
+pub fn Plant.fluid_vein(mut p: Plant, dim: i32, cx: i32, cz: i32) -> Option<(u64, u32, u32)> needs { marrow.WorldRead } {
+    let .Some(d) = p.bedrock_deposit((dim, cx, cz)) else { return .None }
+    .Some((d.fluid(), d.amount, d.percent()))
+}
+
+priv fn Plant.drill_output(p: Plant, i: u32) -> Option<u32> {
+    for h in p.machines[i.to_u64()].multi.parts {
+        if p.rig(h).role == .Output && !p.machines[h.to_u64()].tanks.is_empty() { return .Some(h) }
+    }
+    .None
+}
+
+priv fn Plant.advance_rig(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    if !p.draw_grid(i, p.machines[n].work.eu) {
+        p.machines[n].work.status = .Waiting
+        return false
+    }
+    p.machines[n].work.status = .Working
+    p.machines[n].work.progress += 1
+    true
+}
+
+pub fn Plant.pump_bedrock(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status == .Paused { return false }
+    let progress: u32 = p.machines[n].work.progress
+    if progress > 0 && progress < 19 { return p.advance_rig(i) }
+    let key: (i32, i32, i32) = p.machines[n].spot.chunk()
+    let .Some(d) = p.bedrock_deposit(key) else { return false }
+    let .Some(h) = p.drill_output(i) else { return false }
+    let tier: u8 = p.rig(i).tier
+    if progress == 0 {
+        let energy: u8 = p.drill_tier(i)
+        p.machines[n].multi.rate = d.production(tier, energy > tier)
+        p.machines[n].work.ticks = 20
+        p.machines[n].work.eu = volts(energy) * 15 / 16
+    }
+    let amount: u32 = p.machines[n].multi.rate
+    let fluid: u64 = d.fluid()
+    let room: u64 = 0
+    for t in p.machines[h.to_u64()].tanks {
+        if t.amount == 0 || t.fluid == fluid { room += (t.size - t.amount).to_u64() }
+    }
+    if room < amount.to_u64() { p.machines[n].work.status = .Waiting; return false }
+    if !p.advance_rig(i) { return false }
+    if progress == 0 { return true }
+    p.machines[n].work.progress = 0
+    let left: u32 = amount
+    for t in mut p.machines[h.to_u64()].tanks {
+        if t.amount > 0 && t.fluid != fluid { continue }
+        let add: u32 = std.num.min(left, t.size - t.amount)
+        t.amount += add
+        t.fluid = fluid
+        left -= add
+        if left == 0 { break }
+    }
+    let chance: u64 = match tier { 3 => 2, 4 => 8, _ => 1 }
+    if d.left > 0 && (chance == 1 || p.dice.next_u64() % chance == 0) {
+        p.bedrock.fluids.insert(key, Deposit { left: d.left - 1, ..d })
+    }
+    p.wake(h)
+    true
+}
+
+pub fn Plant.well_numbers(p: Plant, i: u32) -> Vec<i32> {
+    let tier: u8 = p.drill_tier(i)
+    let .Some(d) = p.bedrock.fluids.lookup(p.machines[i.to_u64()].spot.chunk()) else { return [tier.to_i32()] }
+    [tier.to_i32(), d.kind.to_i32(), d.production(p.rig(i).tier, tier > p.rig(i).tier).to_i32(), d.percent().to_i32()]
+}
+
+pub fn Window.well_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    picture_at("base/display_steel", (162.0, 121.0), (x + 7.0, y + 4.0))
+    write_text("gt.title", localized("block.gtceu.${r.name}"), x + 11.0, y + 9.0, 0.9, WHITE_INK)
+    let v: view Vec<i32> = w.view.numbers
+    if !w.view.formed || v.is_empty() {
+        write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 11.0, y + 24.0, 0.8, WHITE_INK)
+        return
+    }
+    let tier: u8 = v[0].to_u8()
+    let lines: Vec<str> = [filled(localized("gtceu.multiblock.max_energy_per_tick"), ["${volts(tier)}", voltage_name(tier)])]
+    if v.len() == 4 && v[1].to_u64() < DEPOSIT_FLUIDS.len() {
+        let name: str = DEPOSIT_FLUIDS[v[1].to_u64()].clone()
+        lines.push(filled(localized("gtceu.multiblock.fluid_rig.drilled_fluid"), [localized("material.gtceu.$name")]))
+        lines.push(filled(localized("gtceu.multiblock.fluid_rig.fluid_amount"), ["${v[2]} mB/s"]))
+        lines.push(filled(localized("gtceu.multiblock.fluid_rig.vein_depletion"), ["${v[3]}%"]))
+    } else { lines.push(localized("gtceu.multiblock.fluid_rig.no_fluid_in_area")) }
+    for j in 0..lines.len() { write_text("gt.line.$j", lines[j], x + 11.0, y + 24.0 + j.to_f32() * 13.0, 0.82, WHITE_INK) }
+    w.control(x + 137.0, y + 99.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
+}
+
+pub fn Bedrock.write(deposits: Bedrock, mut bytes: std.bytes.Bytes) {
+    bytes.push_u32_le(deposits.fluids.len().to_u32())
+    for key in deposits.fluids.keys() {
+        let .Some(d) = deposits.fluids.lookup(key) else { continue }
+        for v in [key.0, key.1, key.2] { bytes.push_u32_le(v.to_u32()) }
+        bytes.push_byte(d.kind.to_u8())
+        bytes.push_u32_le(d.amount)
+        bytes.push_u32_le(d.left)
+    }
+}
+
+pub fn Bedrock.read(mut b: Bedrock, mut r: std.bytes.Reader) fails { BadSave } {
+    b.fluids.clear()
+    for _ in 0..word(mut r)? {
+        let key: (i32, i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32(), word(mut r)?.to_i32())
+        let kind: u64 = small(mut r)?.to_u64()
+        if kind >= DEPOSIT_FLUIDS.len() { fail BadSave {} }
+        let amount: u32 = word(mut r)?
+        if amount < YIELDS[kind].0 || amount >= YIELDS[kind].1 { fail BadSave {} }
+        b.fluids.insert(key, Deposit { kind, amount, left: std.num.min(OPERATIONS, word(mut r)?) })
+    }
+}

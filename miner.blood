@@ -22,6 +22,9 @@ priv const LAYERS_A_TICK: u32 = 8
 priv const EXPORT_BEAT: u64 = 5
 
 pub struct Drill {
+    pub chunks: bool = false
+    pub silk: bool = false
+    pub dry: bool = false
     pub level: i32 = 0
     pub pipe: i32 = 0
     pub mined: Option<Cell> = .None
@@ -47,10 +50,11 @@ pub struct OreList {
 }
 
 pub fn Rig.mines(r: Rig) -> bool {
-    r.job == .Miner || r.task == .Mine
+    r.job == .Miner || r.task == .Mine || r.role == .Quarry
 }
 
 pub fn miner_kind(r: Rig) -> MinerKind {
+    if r.role == .Quarry { return MinerKind { radius: 8 * (2 * r.tier.to_i32() - 5), speed: r.tier.to_u32(), eu: volts(r.tier) * 15 / 16 } }
     if r.task == .Mine { return MinerKind { radius: 8 * r.tier.to_i32(), speed: 160 / r.tier.to_u32(), eu: volts(r.tier - 1) } }
     if r.steel { MinerKind { radius: 6, speed: 240, steam: 32 } } else { MinerKind { radius: 4, speed: 320, steam: 16 } }
 }
@@ -79,15 +83,18 @@ pub fn left_behind(ore: str) -> str {
 
 priv fn Plant.scan_layer(mut p: Plant, i: u32, radius: i32) -> bool needs { marrow.WorldRead } {
     let n: u64 = i.to_u64()
-    let s: Place = p.machines[n].spot
+    let s: Place = p.drill_center(i)
     let y: i32 = p.machines[n].drill.level
+    let chunks: bool = p.machines[n].drill.chunks
+    let x: i32 = if chunks { ((s.cell.x >> 4) - radius / 16) * 16 } else { s.cell.x - radius }
+    let z: i32 = if chunks { ((s.cell.z >> 4) - radius / 16) * 16 } else { s.cell.z - radius }
     let wide: u32 = (radius * 2 + 1).to_u32()
     let states: Vec<u32> = Vec.filled((wide * wide).to_u64(), marrow.BLOCK_UNLOADED)
-    let _ = marrow.WorldRead.get_blocks(s.dim, s.cell.x - radius, y, s.cell.z - radius, wide, 1, wide, mut states.view_of_mut())
+    let _ = marrow.WorldRead.get_blocks(s.dim, x, y, z, wide, 1, wide, mut states.view_of_mut())
     if states.contains(marrow.BLOCK_UNLOADED) { return false }
     for at in 0..states.len() {
         if !p.is_ore(states[at]) || facts_of(states[at]).hardness < 0.0 { continue }
-        p.machines[n].drill.ores.push(Cell { x: s.cell.x - radius + at.to_i32() % wide.to_i32(), y, z: s.cell.z - radius + at.to_i32() / wide.to_i32() })
+        p.machines[n].drill.ores.push(Cell { x: x + at.to_i32() % wide.to_i32(), y, z: z + at.to_i32() / wide.to_i32() })
     }
     p.machines[n].drill.ores.reverse()
     p.machines[n].drill.found = p.machines[n].drill.ores.len().to_u32()
@@ -96,25 +103,28 @@ priv fn Plant.scan_layer(mut p: Plant, i: u32, radius: i32) -> bool needs { marr
 
 priv fn Plant.look_deeper(mut p: Plant, i: u32, radius: i32) needs { marrow.WorldRead } {
     let n: u64 = i.to_u64()
-    let bottom: i32 = if marrow.WorldRead.world_info(p.machines[n].spot.dim) is .Some(w) { w.min_y } else { -64 }
+    let step: i32 = p.drill_step(i)
+    let limit: i32 = if marrow.WorldRead.world_info(p.machines[n].spot.dim) is .Some(w) {
+        if step < 0 { w.min_y } else { w.min_y + w.height }
+    } else if step < 0 { -64 } else { 320 }
     for _ in 0..LAYERS_A_TICK {
         if !p.machines[n].drill.ores.is_empty() { return }
-        if p.machines[n].drill.level <= bottom {
+        if p.machines[n].drill.level * step >= limit * step {
             p.machines[n].drill.done = true
             return
         }
         if !p.scan_layer(i, radius) { return }
-        if p.machines[n].drill.ores.is_empty() { p.machines[n].drill.level -= 1 }
+        if p.machines[n].drill.ores.is_empty() { p.machines[n].drill.level += step }
     }
 }
 
 priv fn Plant.lower_pipe(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
-    let s: Place = p.machines[n].spot
+    let s: Place = p.drill_center(i)
     let y: i32 = p.machines[n].drill.pipe
     if facts_of(marrow.WorldRead.get_block(s.dim, s.cell.x, y, s.cell.z)).hardness < 0.0 { return false }
     marrow.WorldWrite.set_block(s.dim, s.cell.x, y, s.cell.z, state_of(MINER_PIPE))
-    p.machines[n].drill.pipe -= 1
+    p.machines[n].drill.pipe += p.drill_step(i)
     true
 }
 
@@ -129,18 +139,35 @@ priv fn Plant.mine_one(mut p: Plant, i: u32, vents: bool) needs { marrow.WorldRe
             p.machines[n].drill.ores.truncate(left)
             continue
         }
-        let drops: [marrow.LootStack; 16] = [marrow.loot_stack_empty(); 16]
-        let count: u64 = marrow.WorldWrite.roll_block_loot(dim, c.x, c.y, c.z, state, 0, id_of(MINING_TOOL), 0, 0, mut drops).to_u64()
-        let trial: Vec<Stack> = p.machines[n].items.clone()
-        let room: u64 = p.rig(i).items_out
+        let large: bool = p.rig(i).role == .Quarry
+        let target: u32 = i
+        let milled: Option<Vec<Stack>> = .None
+        if large {
+            for j in p.machines[n].multi.parts {
+                if p.rig(j).role == .Output && p.rig(j).items_out > 0 { target = j; break }
+            }
+            if target == i { return }
+            let block: u64 = p.identify(state)
+            milled = p.mill(i, block)
+        }
+        let drops: Vec<Stack> = if milled is .Some(items) { move items } else {
+            let raw: [marrow.LootStack; 16] = [marrow.loot_stack_empty(); 16]
+            let count: u64 = marrow.WorldWrite.roll_block_loot(dim, c.x, c.y, c.z, state, 0, id_of(MINING_TOOL), 0, 0, mut raw).to_u64()
+            let out: Vec<Stack> = []
+            for k in 0..count { out.push(Stack { item: raw[k].item_hash, count: raw[k].count, meta: raw[k].meta_id }) }
+            move out
+        }
+        let trial: Vec<Stack> = p.machines[target.to_u64()].items.clone()
+        let room: u64 = p.rig(target).items_out
         let slots: [Stack] = trial.view_of_mut()
-        for k in 0..count {
-            if !put_stack(mut slots[..room], Stack { item: drops[k].item_hash, count: drops[k].count, meta: drops[k].meta_id }, FULL_STACK).is_empty() {
+        for drop in drops {
+            if !put_stack(mut slots[..room], drop, FULL_STACK).is_empty() {
                 p.machines[n].drill.full = true
                 return
             }
         }
-        p.machines[n].items = move trial
+        p.machines[target.to_u64()].items = move trial
+        if large { p.wake(target) }
         p.machines[n].drill.full = false
         p.machines[n].drill.mined = .Some(c)
         p.machines[n].vent = vents
@@ -170,11 +197,16 @@ pub fn Plant.mine(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     let exports: bool = kind.steam > 0 && p.export(i)
     if p.machines[n].work.status == .Paused || p.machines[n].drill.done { return exports }
     if p.machines[n].drill.radius == 0 { p.machines[n].drill.radius = kind.radius }
+    let step: i32 = p.drill_step(i)
+    let large: bool = p.rig(i).role == .Quarry
     if !p.machines[n].drill.begun {
-        let y: i32 = p.machines[n].spot.cell.y - 1
-        p.machines[n].drill = Drill { level: y, pipe: y, begun: true, radius: p.machines[n].drill.radius }
+        let y: i32 = p.machines[n].spot.cell.y + step
+        p.machines[n].drill.level = y
+        if p.machines[n].drill.pipe == 0 { p.machines[n].drill.pipe = y }
+        p.machines[n].drill.begun = true
     }
-    if !p.fuelled(i, kind) {
+    let fuel: bool = if large { p.machines[n].drill.full || p.feed_quarry(i) } else { p.fuelled(i, kind) }
+    if !fuel {
         p.machines[n].work.status = .Idle
         return exports || p.machines[n].vent
     }
@@ -182,11 +214,11 @@ pub fn Plant.mine(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         p.machines[n].work.status = .Waiting
     } else {
         if kind.steam > 0 { let _ = p.machines[n].tanks[0].drain(kind.steam) }
-        p.machines[n].energy -= kind.eu
+        if !large { p.machines[n].energy -= kind.eu }
         p.machines[n].work.status = .Working
     }
-    let mined: i32 = if p.machines[n].drill.mined is .Some(c) { c.y } else { p.machines[n].spot.cell.y - 1 }
-    if mined < p.machines[n].drill.pipe && !p.lower_pipe(i) { p.machines[n].drill.done = true }
+    let mined: i32 = if p.machines[n].drill.mined is .Some(c) { c.y } else { p.machines[n].spot.cell.y + step }
+    if mined * step > p.machines[n].drill.pipe * step && !p.lower_pipe(i) { p.machines[n].drill.done = true }
     p.look_deeper(i, p.machines[n].drill.radius)
     if p.machines[n].drill.done {
         p.machines[n].work.status = .Idle
@@ -198,44 +230,55 @@ pub fn Plant.mine(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
 
 pub fn Plant.resize_area(mut p: Plant, i: u32, u: User, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
-    if p.rig(i).task != .Mine { return false }
+    let large: bool = p.rig(i).role == .Quarry
+    if !large && p.rig(i).task != .Mine { return false }
+    if large && !p.machines[n].multi.formed { return true }
     if p.machines[n].work.status == .Working { say(u.player, "gtceu.multiblock.large_miner.errorradius"); return true }
     let most: i32 = miner_kind(p.rig(i)).radius
     let old: i32 = if p.machines[n].drill.radius == 0 { most } else { p.machines[n].drill.radius }
-    let radius: i32 = if old == 1 { most } else if sneaks { (old + 1) / 2 } else { old - 1 }
+    let chunks: bool = p.machines[n].drill.chunks
+    let by: i32 = if chunks { 16 } else { 8 }
+    let radius: i32 = if large { if old <= by { most } else { old - by } } else if old == 1 { most } else if sneaks { (old + 1) / 2 } else { old - 1 }
     if p.machines[n].drill.done { p.machines[n].work.status = .Paused }
     p.pull_up_pipe(i)
-    p.machines[n].drill = Drill { radius }
-    let side: i32 = radius * 2 + 1
-    u.tell("{\"translate\":\"gtceu.universal.tooltip.working_area\",\"with\":[$side,$side]}")
+    p.machines[n].drill = Drill { radius, chunks, silk: p.machines[n].drill.silk }
+    let side: i32 = if chunks { radius / 8 } else { radius * 2 + 1 }
+    let key: str = if chunks { "working_area_chunks" } else { "working_area" }
+    u.tell("{\"translate\":\"gtceu.universal.tooltip.$key\",\"with\":[$side,$side]}")
     p.wake(i)
     true
 }
 
 pub fn Plant.pull_up_pipe(p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let s: Place = p.machines[i.to_u64()].spot
+    let s: Place = p.drill_center(i)
     let pipe: u32 = state_of(MINER_PIPE)
-    let y: i32 = s.cell.y - 1
+    if pipe == 0 { return }
+    let step: i32 = p.drill_step(i)
+    let y: i32 = s.cell.y + step
     while marrow.WorldRead.get_block(s.dim, s.cell.x, y, s.cell.z) == pipe {
         marrow.WorldWrite.set_block(s.dim, s.cell.x, y, s.cell.z, 0)
-        y -= 1
+        y += step
     }
 }
 
 pub fn Drill.put(d: Drill, mut b: std.bytes.Bytes) {
-    b.push_byte(if d.begun { 1 } else { 0 })
+    b.push_u32_le(d.radius.to_u32())
+    b.push_byte((if d.begun { 1 } else { 0 }) + (if d.chunks { 2 } else { 0 }) + (if d.silk { 4 } else { 0 }))
     if !d.begun { return }
     b.push_byte(if d.done { 1 } else { 0 })
     let last: Cell = d.mined ?? Cell { x: 0, y: std.i32.MIN, z: 0 }
-    for v in [d.level, d.pipe, last.x, last.y, last.z, d.radius] { b.push_u32_le(v.to_u32()) }
+    for v in [d.level, d.pipe, last.x, last.y, last.z] { b.push_u32_le(v.to_u32()) }
 }
 
 pub fn read_drill(mut r: std.bytes.Reader) -> Drill fails { BadSave } {
-    if small(mut r)? == 0 { return Drill {} }
+    let radius: i32 = std.num.clamp(word(mut r)?.to_i32(), 0, 56)
+    let flags: u8 = small(mut r)?
+    let d: Drill = Drill { radius, chunks: flags & 2 != 0, silk: flags & 4 != 0 }
+    if flags & 1 == 0 { return move d }
     let done: bool = small(mut r)? != 0
     let (level, pipe): (i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32())
     let last: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
-    Drill { level, pipe, mined: if last.y == std.i32.MIN { .None } else { .Some(last) }, begun: true, done, radius: word(mut r)?.to_i32() }
+    Drill { level, pipe, mined: if last.y == std.i32.MIN { .None } else { .Some(last) }, begun: true, done, ..d }
 }
 
 pub fn register_miner_pipe(mut b: content.ContentPackBuilder) {

@@ -100,7 +100,7 @@ pub fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net, marrow.WorldRead, ma
         view = m.plant.view(i, m.viewers[at].carried)
         if m.viewers[at].face < 6 { m.plant.cover_view(i, m.viewers[at].face, mut view) }
     }
-    if !m.sees_own_plant() {
+    if m.viewers[at].player != m.window.me {
         for meta in view.metas() { if view.patches.len() < MOST_PATCHES { if patch_of(meta) is .Some(bytes) { view.patches.push((meta, move bytes)) } } }
     }
     let bytes: Vec<u8> = view.encode()

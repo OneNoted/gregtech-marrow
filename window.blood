@@ -237,7 +237,6 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data
     if !w.open { return }
     if marrow.Ui.gui_screen_open() {
         w.seen = true
-        w.me = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
         if w.sheet == 0 { w.draw(rigs, w.me) }
     } else if w.seen {
         w.choosing = false

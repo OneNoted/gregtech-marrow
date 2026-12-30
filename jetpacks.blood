@@ -15,8 +15,9 @@ priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {
 }
 
 priv fn Mod.fly(mut m: Mod) needs { marrow.Assets, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
-    let .Some(body) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
     let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
+    m.window.me = me
+    let .Some(body) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
     m.flight.lines = m.suit_lines(me)
     let (yaw, _): (f32, f32) = marrow.Input.view_angles()
     for n in 0..SUIT_KEYS.len() { if marrow.Input.keybind_just_pressed(content.id_hash(NS, SUIT_KEYS[n].0)) { ask_suit(ASK_SUIT, n.to_u8()) } }

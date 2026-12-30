@@ -154,7 +154,7 @@ pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     while at < p.awake.len() {
         let i: u32 = p.awake[at]
         at += 1
-        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && p.run(i) {
+        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
             p.awake[kept] = i
             kept += 1
         } else {

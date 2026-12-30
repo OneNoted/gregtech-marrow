@@ -89,3 +89,19 @@ pub fn Plant.right_place(p: Plant, i: u32, r: MachineRecipe) -> bool needs { mar
     }
     true
 }
+
+pub fn Plant.advance(mut p: Plant, i: u32) -> bool needs { marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let m: view Machine = p.machines[n]
+    let r: view Rig = p.rigs.all[m.rig.to_u64()]
+    if r.job != .Electric || r.power.kind != .Consumer || m.work.status != .Working || m.shown != WORKING { return false }
+    if m.work.progress + 1 >= m.work.ticks || m.work.delay != 0 || m.energy < m.work.eu { return false }
+    if m.current.automatic != 0 || !m.items[r.items_in + r.items_out].is_empty() { return false }
+    let .Some(recipe) = m.work.recipe else { return false }
+    let row: view MachineRecipe = p.book.table.recipes[recipe]
+    if row.conditions < row.end { return false }
+    p.machines[n].energy -= p.machines[n].work.eu
+    p.machines[n].work.progress += 1
+    p.indicate(i)
+    true
+}

@@ -4,6 +4,7 @@ test "a pattern takes its words in order or by number, and keeps a lone percent 
     assert filled("%s of %s", ["1", "2"]) == "1 of 2"
     assert filled("%2$$s before %1$$s", ["a", "b"]) == "b before a"
     assert filled("up to 95%§7 at 100%%", []) == "up to 95%§7 at 100%"
+    assert filled("§7ohne %s Wörter", ["§a蒸汽"]) == "§7ohne §a蒸汽 Wörter"
     assert filled("%s", []) == "" && filled("", ["x"]) == ""
 }
 
@@ -23,4 +24,14 @@ test "a tooltip shows other lines while shift is held, and what is left of a too
         t.lines_for(id_of("gtceu:iron_dust"), 0, false)
         assert t.shown.is_empty()
     }
+}
+
+test "the whole list of tooltips is read in a blink" {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for n in 0..2400u64 { b.push_str(" {gtceu.universal.tooltip.number_$n|12,000|§7LV} and some more words\n") }
+    b.push_str("\n")
+    for n in 0..3400u64 { b.push_str("steel_thing_$n iron_thing_$n granite_thing_$n|1 2 3 ${n % 2400} 7 9\n") }
+    let text: str = std.text.from_utf8_lossy(b.into_vec())
+    let t: Tips = read_tips(text)
+    assert t.lines.len() == 2400 && t.of.len() == 10200
 }

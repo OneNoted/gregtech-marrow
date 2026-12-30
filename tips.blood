@@ -66,9 +66,10 @@ pub fn filled(pattern: str, args: Vec<str>) -> str {
             if n < args.len() { out.push(args[n]) }
             at += 4
         } else {
-            let end: u64 = rest[1..].find("%") ?? rest.len() - 1
-            out.push(rest[..(end + 1)])
-            at += end + 1
+            let end: u64 = at + 1
+            while end < pattern.len() && pattern.byte(end) != '%' { end += 1 }
+            out.push(pattern[at..end])
+            at = end
         }
     }
     move out

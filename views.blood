@@ -1,6 +1,7 @@
 namespace gregtech
 
 pub struct View {
+    pub store: Store = Store {}
     pub cover: Option<Cover> = .None
     pub energy: i64 = 0
     pub capacity: i64 = 0
@@ -69,6 +70,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
         }
     }
     View {
+        store: m.store
         energy, capacity, eu: m.work.eu, tier: if p.rig(i).job == .Grid { m.current.grid.tier } else { p.rig(i).tier }
         mode: m.current.mode, stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, parallel: m.work.parallel, batch: m.current.batch, recipe_type: m.current.recipe_type
         formed: m.multi.formed, automatic: m.multi.automatic, throttle: m.multi.throttle, rate: m.multi.rate, stored
@@ -89,6 +91,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
 pub fn View.encode(v: View) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_byte(VIEW_MARK)
+    v.store.write(mut b)
     if v.cover is .Some(c) { b.push_byte(1); put_cover(mut b, c) } else { b.push_byte(0) }
     b.push_u16_le(v.rig)
     for n in [v.energy, v.capacity, v.eu] { b.push_u64_le(n.to_u64()) }
@@ -132,8 +135,9 @@ priv fn read_stacks(mut r: std.bytes.Reader) -> Vec<Stack> fails { BadSave } {
 pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if small(mut r)? != VIEW_MARK { fail BadSave {} }
+    let store: Store = read_store(mut r, Map.new())?
     let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, Map.new(), cover_types())?) } else { .None }
-    let v: View = View { cover, rig: r.u16_le() ?? fail BadSave {} }
+    let v: View = View { cover, store, rig: r.u16_le() ?? fail BadSave {} }
     v.energy = long(mut r)?.to_i64()
     v.capacity = long(mut r)?.to_i64()
     v.eu = long(mut r)?.to_i64()
@@ -273,6 +277,7 @@ priv fn crate_layout(slots: u64) -> Layout {
 
 pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     let r: view Rig = rigs.all[rig.to_u64()]
+    if r.store != .None { return .Some(store_layout(r)) }
     if r.role != .None { return multiblock_layout(r) }
     if r.power.kind is .Buffer | .Charger { return .Some(cell_layout(r.batteries)) }
     if r.job == .Grid || r.power.kind is .Inlet | .Outlet { return .Some(cell_layout(0)) }
@@ -342,6 +347,7 @@ pub fn Plant.still_open(p: Plant, v: Viewer) -> bool {
 
 pub fn Plant.visible_items(p: Plant, i: u32, face: u64) -> Vec<Stack> {
     let m: view Machine = p.machines[i.to_u64()]
+    if face == 6 && p.rig(i).store.screen() { return [] }
     if face == 6 { return m.items.clone() }
     let .Some(k) = m.cover_at(face) else { return [] }
     if m.covers[k].spec.kind == .Storage { m.pocket.clone() } else { [] }

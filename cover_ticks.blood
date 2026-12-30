@@ -43,7 +43,7 @@ priv fn Plant.detect(p: Plant, i: u32, c: Cover) -> u8 needs { marrow.WorldRead 
         .Items => {
             for s in m.items {
                 if !s.is_empty() && p.book.matches_filter(c, s, false) { value += s.count.to_u64() }
-                capacity += FULL_STACK.to_u64()
+                capacity += std.num.max(FULL_STACK, p.rig(i).limit).to_u64()
             }
         },
         .Fluid => {

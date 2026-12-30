@@ -55,7 +55,7 @@ priv fn put_face(mut b: std.bytes.Bytes, cell: Cell, c: Cover) {
     }
 }
 
-pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
+pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     let x: i32 = std.f64.floor(pos.x).to_i32() >> 4
     let z: i32 = std.f64.floor(pos.z).to_i32() >> 4
@@ -66,6 +66,13 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
                 let m: view Machine = p.machines[i.to_u64()]
                 if m.away { continue }
                 if b.len() > 30000 { return b.into_vec() }
+                if p.rig(i).store.screen() {
+                    let s: Stack = m.stock_key()
+                    if !s.is_empty() {
+                        let item: u64 = if m.tanks.is_empty() { s.item } else { buckets.of.lookup(s.item) ?? 0 }
+                        put_picture(mut b, FacePicture { cell: m.spot.cell, side: m.facing.to_u64(), sprite: item, count: s.count, layer: 2 })
+                    }
+                }
                 for c in m.covers { put_face(mut b, m.spot.cell, c) }
             }
         }
@@ -78,7 +85,7 @@ pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
     let players: [u32; 256] = [0; 256]
     for j in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
         let who: u32 = players[j]
-        let bytes: Vec<u8> = m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))
+        let bytes: Vec<u8> = m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who), m.buckets)
         if bytes.is_empty() && !m.faces.sent.contains(who) { continue }
         let sum: u64 = std.hash.xxh64(bytes, 1)
         if m.faces.sent.lookup(who) == .Some(sum) { continue }
@@ -150,6 +157,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
         let y: f64 = c.y + distance * dy.to_f64()
         let z: f64 = c.z + distance * dz.to_f64()
         if (x - camera.x) * dx.to_f64() + (y - camera.y) * dy.to_f64() + (z - camera.z) * dz.to_f64() >= 0.0 { continue }
+        if pic.count != 0 { draw_stock(pic, x, y, z); continue }
         let mesh: u32 = f.mesh(pic.sprite)
         if mesh == 0 { continue }
         let instance: marrow.MeshInstance = marrow.MeshInstance {
@@ -164,4 +172,23 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
 pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
     with_mod { m => m.faces.draw() }
     0
+}
+
+priv fn draw_stock(pic: FacePicture, x: f64, y: f64, z: f64) needs { marrow.Gpu } {
+    let v: f64 = if pic.side <= UP { 0.0 } else { 1.0 }
+    let h: f64 = if pic.side == UP { -1.0 } else if pic.side == DOWN { 1.0 } else { 0.0 }
+    if pic.sprite != 0 {
+        let item: marrow.WorldItemInstance = marrow.WorldItemInstance.at(pic.sprite, x, y + 0.08 * v, z + 0.08 * h)
+        item.quat = ORIENT[pic.side]
+        item.scale = [0.42, 0.42, 0.01]
+        let _ = marrow.Gpu.world_item_draw([item])
+    }
+    let label: std.bytes.Bytes = std.bytes.Bytes.new()
+    label.push_str("${pic.count}")
+    let line: marrow.WorldTextCmd = marrow.WorldTextCmd {
+        pos: [x, y - 0.16 * v, z - 0.16 * h], quat: ORIENT[pic.side], scale: 0.011
+        rgba: WHITE_INK, bg_rgba: 0, text_off: 0, text_len: label.len().to_u16()
+        block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_CENTER | marrow.WORLD_TEXT_FLAG_SHADOW, pad: 0
+    }
+    let _ = marrow.Gpu.world_text_draw([line], label.view_of())
 }

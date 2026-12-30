@@ -176,6 +176,7 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
         if bytes[0] == ASK_COVER { return m.configure_cover(at, i, bytes) }
         if bytes[0] != ASK_CLICK && bytes[0] != ASK_DRAG { return }
     }
+    if m.plant.rig(i).store != .None && bytes[0] is ASK_COVER | ASK_PANEL | ASK_TANK { return m.store_ask(at, i, bytes) }
     if bytes[0] == ASK_PANEL && bytes.len() == 2 {
         if bytes[1] == 5 { return m.repair(i, player, creative) }
         return m.plant.control(i, bytes[1])
@@ -204,7 +205,7 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     m.keep(at, i, s)
 }
 
-priv fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldWrite } {
+pub fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldWrite } {
     let held: Stack = m.viewers[at].carried
     let .Some(got) = m.swap_bucket(i, held.item, .Some(tank)) else { return }
     if held.count == 1 {

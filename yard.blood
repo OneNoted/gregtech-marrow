@@ -140,7 +140,8 @@ pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs {
     if m.use_tool(i, ev) { return true }
     if sneaks { return false }
     if m.part_click(i, ev) is .Some(done) { return done }
-    if m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { return true }
+    if m.store_front(i, ev) { return true }
+    if m.plant.rig(i).store != .CreativeTank && m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { m.plant.machines[i.to_u64()].remember(); return true }
     m.open(ev.player_id, place_of(ev))
 }
 

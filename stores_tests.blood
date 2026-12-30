@@ -85,3 +85,17 @@ test "stores creative output repeats without consuming the sample and energy sta
     p.pass(2)
     assert p.machines[e].energy == 128 && p.machines[d].energy == 0
 }
+
+test "stores keep large stacks out of the ordinary slots and display their actual count" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("iv_quantum_chest", 0)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 42000000 }
+    assert p.deposit(n.to_u32(), s, false) == s.count
+    p.store_switch(n.to_u32(), 2)
+    assert p.visible_items(0, 6).is_empty()
+    let v: View = View.decode(p.view(0, Stack {}).encode())?
+    assert v.store.locked && v.items[0] == s
+    let faces: Faces = Faces {}
+    faces.read(p.pictures(0, p.machines[n].spot.cell.middle(), Buckets {}))?
+    assert faces.visible[0].count == s.count && faces.visible[0].sprite == s.item
+}

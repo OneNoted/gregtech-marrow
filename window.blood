@@ -173,13 +173,13 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { tall_picture(l.background, l.size, (x, y)) }
-    if w.view.cover is .Some(c) { w.cover_panel(c, x, y) } else if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
+    if w.view.cover is .Some(c) { w.cover_panel(c, x, y) } else if rig.store != .None { w.store_panel(rig, x, y) } else if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
         w.electric_panel(rig, l, x, y, rigs.cells)
     } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() {
         if n >= w.view.tanks.len() { break }
         let at: (f32, f32) = (x + l.tanks[n].0, y + l.tanks[n].1)
-        w.tank_at(n, at, metal, if rig.job is .Electric | .Field { .Input } else { rig.role })
+        w.tank_at(n, at, metal, if rig.store != .None || rig.job is .Electric | .Field { .Input } else { rig.role })
         if w.view.tanks[n].amount == 0 && n < l.tank_icons.len() && !l.tank_icons[n].is_empty() { picture_at(l.tank_icons[n], (18.0, 18.0), at) }
     }
     if l.bar == "progress_bar/progress_bar_hammer" { picture_at("progress_bar/progress_bar_hammer_base", (20.0, 6.0), (x + l.bar_at.0, y + l.bar_at.1 + 16.0)) }

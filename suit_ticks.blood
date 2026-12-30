@@ -125,7 +125,8 @@ pub fn Mod.pace_of(mut m: Mod, state: u32) -> f64 needs { marrow.Data, marrow.Wo
 
 pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     if m.plant.clock % HINT_BEAT != 0 { return }
-    for player in m.post.here.clone() {
+    for n in 0..m.post.here.len() {
+        let player: u32 = m.post.here[n]
         let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
         let pace: f64 = m.pace_of(marrow.WorldRead.get_block(marrow.WorldRead.player_dim(player), std.f64.floor(at.x).to_i32(), std.f64.floor(at.y - 0.00001).to_i32(), std.f64.floor(at.z).to_i32()))
         let k: u64 = m.flyer(player)

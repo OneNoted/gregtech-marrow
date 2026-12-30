@@ -21,11 +21,9 @@ pub fn Post.leave(mut p: Post, player: u32) {
 }
 
 pub fn Mod.count_heads(mut m: Mod) needs { marrow.WorldRead } {
-    if m.plant.clock % HEAD_COUNT == 0 { m.post.here = players() }
-}
-
-pub fn players() -> Vec<u32> needs { marrow.WorldRead } {
+    if m.plant.clock % HEAD_COUNT != 0 { return }
     let ids: [u32; 256] = [0; 256]
     let count: u64 = std.num.min(marrow.WorldRead.player_list(mut ids), 256).to_u64()
-    ids[..count].to_vec()
+    m.post.here.clear()
+    for who in ids[..count] { m.post.here.push(who) }
 }

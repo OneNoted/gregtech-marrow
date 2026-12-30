@@ -126,7 +126,10 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
     if m.plant.clock % FACE_BEAT != 0 { return }
-    for who in m.post.here.clone() { m.post.tell(who, TO_FACES, m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
+    for n in 0..m.post.here.len() {
+        let who: u32 = m.post.here[n]
+        m.post.tell(who, TO_FACES, m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who)))
+    }
 }
 
 pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {

@@ -56,7 +56,10 @@ pub fn Plant.heard_from(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_ears(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % EAR_BEAT != 0 { return }
-    for who in m.post.here.clone() { m.post.tell(who, TO_EARS, m.plant.heard_from(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
+    for n in 0..m.post.here.len() {
+        let who: u32 = m.post.here[n]
+        m.post.tell(who, TO_EARS, m.plant.heard_from(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who)))
+    }
 }
 
 priv fn voice(h: Hum) -> u64 {

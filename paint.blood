@@ -124,7 +124,10 @@ pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_eyes(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % EYE_BEAT != 0 { return }
-    for who in m.post.here.clone() { m.post.tell(who, TO_EYES, m.plant.coats_near(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
+    for n in 0..m.post.here.len() {
+        let who: u32 = m.post.here[n]
+        m.post.tell(who, TO_EYES, m.plant.coats_near(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who)))
+    }
 }
 
 priv fn Coat.put(c: Coat, dim: i32, rgba: u32) needs { marrow.Gpu } {

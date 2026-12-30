@@ -13,11 +13,35 @@ zpm|uv|darmstadtium|yttrium_barium_cuprate|silicone
 priv const JOURNEY_STEPS: str = """
 lv_wiremill|wiremill/mill_copper_wire
 lv_bender|bender/bend_steel_to_plate
+lv_wiremill|wiremill/mill_steel_wire_fine
+lv_wiremill|wiremill/mill_cupronickel_wire_2
+lv_bender|bender/bend_bronze_ingot_to_foil
+lv_assembler|assembler/electric_motor_lv_iron
+lv_assembler|assembler/electric_piston_lv
+lv_assembler|assembler/robot_arm_lv
+lv_assembler|assembler/conveyor_module_lv_rubber
+lv_assembler|assembler/voltage_coil_lv
+lv_assembler|assembler/maintenance_hatch
+lv_centrifuge|centrifuge/sticky_resin_separation
+lv_assembler|assembler/wooden_crate
+lv_assembler|assembler/item_import_bus_lv_glue
+lv_assembler|assembler/item_export_bus_lv_glue
+lv_mixer|mixer/invar
+lv_assembler|assembler/casing_invar_heatproof
 lv_mixer|mixer/tin_alloy
+lv_extractor|extractor/extract_tin_alloy_dust
 lv_assembler|assembler/energy_hatch_lv
 lv_macerator|macerator/macerate_sapphire_gem
 lv_electrolyzer|electrolyzer/decomposition_electrolyzing_sapphire
 lv_mixer|mixer/cupronickel
+lv_assembler|assembler/phenolic_board
+lv_wiremill|wiremill/mill_silver_wire
+lv_electrolyzer|electrolyzer/sphalerite_electrolysis
+lv_centrifuge|centrifuge/decomposition_centrifuging__realgar
+lv_mixer|mixer/gallium_arsenide
+lv_wiremill|wiremill/mill_copper_wire_fine
+lv_extractor|extractor/extract_glass_dust
+lv_assembler|assembler/diode_glass
 lv_assembler|assembler/coil_cupronickel
 lv_chemical_reactor|chemical_reactor/polyethylene_from_air
 mv_mixer|mixer/stainless_steel_from_elements
@@ -317,4 +341,21 @@ test "journey: the first two fusion reactors start within their own energy budge
             assert p.machines[0].boiler.heat == r.eu_to_start
         }
     }
+}
+
+test "journey: a lathe and a bender share a conveyor and run on turbine power" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let lathe: u64 = p.place("lv_lathe", 0)
+    let bender: u64 = p.place("lv_bender", 1)
+    for (x, facing) in [(-1i32, 5u8), (2, 4)] {
+        let generator: u64 = p.place("lv_steam_turbine", x)
+        p.machines[generator].facing = facing
+        assert p.offer_fluid(p.machines[generator].spot, 1, id_of(STEAM_FLUID), 6400) == 6400
+    }
+    fit(mut p, lathe, 5, "lv_conveyor_module")
+    p.machines[lathe].items[0] = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+    p.machines[bender].current.circuit = .Some(1)
+    p.pass(400)
+    assert p.machines[bender].items[p.rig(bender.to_u32()).items_in] == Stack { item: pattern_id("small_iron_spring"), count: 2 }
 }

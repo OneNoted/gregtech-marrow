@@ -10,6 +10,7 @@ pub enum Job {
     Pipe
     Cable
     Electric
+    Grid
     Drum
     Crate
 }
@@ -115,6 +116,7 @@ pub fn read_recipe_kinds() -> Vec<RecipeKind> {
 
 priv fn job_of(kind: str) -> Job {
     match kind {
+        "CoilWorkableElectricMultiblock" | "WorkableElectricMultiblock" | "DistillationTower" | "LargeChemicalBath" | "LargeMixer" | "LargeMacerationTower" => .Grid,
         "SimpleSteam" => .Steam,
         "SteamSolidBoiler" => .SolidBoiler,
         "SteamLiquidBoiler" => .LiquidBoiler,

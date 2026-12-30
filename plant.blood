@@ -171,6 +171,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Pipe => p.flow(i),
         .Cable => p.cool(i),
         .Electric => p.drive(i),
+        .Grid => p.machines[i.to_u64()].multi.formed && p.run_batch(i),
         .Drum => p.pour_out(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
@@ -226,7 +227,7 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
         .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Cable | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Grid | .Crate => return false,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }

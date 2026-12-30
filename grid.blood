@@ -1,0 +1,142 @@
+namespace gregtech
+
+priv const COILS: [str; 8] = ["cupronickel", "kanthal", "nichrome", "rtm_alloy", "hssg", "naquadah", "trinium", "tritanium"]
+priv const COIL_HEAT: [u32; 8] = [1800, 2700, 3600, 4500, 5400, 7200, 9001, 10800]
+
+pub struct Grid {
+    pub hatches: Vec<u32> = []
+    pub voltage: i64 = 0
+    pub tier: u8 = 0
+    pub coil: u64 = 0
+    pub parallel: u32 = 1
+}
+
+pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], plan: Plan) -> bool {
+    let grid: Grid = Grid {}
+    let (total, amps, peak, count): (i64, i64, i64, u32) = (0, 0, 0, 0)
+    for j in parts {
+        let r: view Rig = p.rig(j)
+        if r.name.ends_with("_parallel_hatch") { grid.parallel = 1 << (2 * (r.tier.to_u32() - 4)) }
+        if r.power.kind != .Inlet { continue }
+        grid.hatches.push(j)
+        let v: i64 = r.power.voltage
+        total += v * r.power.amps
+        amps += r.power.amps
+        if v > peak { peak = v; count = 0 }
+        if v == peak { count += 1 }
+    }
+    if peak == 0 { return false }
+    grid.tier = std.num.min(14, voltage_tier(peak) + (if count > 1 { 1 } else { 0 }))
+    while amps > 4 && amps % 4 == 0 { amps /= 4 }
+    if amps == 2 { grid.voltage = total / 2 } else {
+        grid.voltage = 8
+        while grid.voltage <= total / 4 { grid.voltage *= 4 }
+    }
+    let found: bool = false
+    for k in 0..COILS.len() {
+        let id: u64 = pattern_id("${COILS[k]}_coil_block")
+        for c in plan.checks {
+            if blocks[c.index.to_u64()] != id { continue }
+            if found && grid.coil != k { return false }
+            grid.coil = k
+            found = true
+            break
+        }
+    }
+    p.machines[i.to_u64()].current.grid = move grid
+    true
+}
+
+pub fn Plant.draw_grid(mut p: Plant, i: u32, cost: i64) -> bool {
+    let n: u64 = i.to_u64()
+    let left: i64 = cost
+    for part in p.machines[n].current.grid.hatches {
+        left -= p.machines[part.to_u64()].energy
+        if left <= 0 { break }
+    }
+    if left > 0 { return false }
+    left = cost
+    for j in 0..p.machines[n].current.grid.hatches.len() {
+        let a: u64 = p.machines[n].current.grid.hatches[j].to_u64()
+        let used: i64 = std.num.min(left, p.machines[a].energy)
+        p.machines[a].energy -= used
+        left -= used
+        if left == 0 { break }
+    }
+    true
+}
+
+priv fn available(inputs: [Stuff], slots: [RecipeSlot], tags: Tags, runs: u32) -> bool {
+    let left: [u64; 16] = [0; 16]
+    for k in 0..inputs.len() {
+        let s: Stuff = inputs[k]
+        if s.kind != CIRCUIT { left[k] = s.amount.to_u64() * (if s.chance == 0 { 1 } else { runs.to_u64() }) }
+    }
+    for slot in slots {
+        let amount: u64 = slot.amount.to_u64()
+        for k in 0..inputs.len() {
+            if left[k] == 0 || !accepts(inputs[k], slot, tags) { continue }
+            let take: u64 = std.num.min(amount, left[k])
+            left[k] -= take
+            amount -= take
+            if amount == 0 { break }
+        }
+    }
+    for k in 0..inputs.len() { if left[k] != 0 { return false } }
+    true
+}
+
+priv fn Plant.copies(p: Plant, i: u32, r: MachineRecipe, o: Order, items: [RecipeSlot], fluids: [RecipeSlot], limit: u32) -> u32 {
+    let all: [Stuff] = p.book.table.stuff.view_of()
+    let split: u64 = r.start
+    while split < r.outputs && all[split].kind < FLUID { split += 1 }
+    let (lo, hi): (u32, u32) = (0, limit)
+    while lo < hi {
+        let runs: u32 = lo + (hi - lo + 1) / 2
+        if available(all[r.start..split], items, p.book.tags.items, runs) &&
+            available(all[split..r.outputs], fluids, p.book.tags.fluids, runs) && p.room(i, o, runs) {
+            lo = runs
+        } else { hi = runs - 1 }
+    }
+    lo
+}
+
+pub fn Plant.grid_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<(Order, u32)> {
+    let m: view Machine = p.machines[i.to_u64()]
+    let g: view Grid = m.current.grid
+    if r.eu < 0 || r.eu > volts(g.tier) || g.voltage == 0 { return .None }
+    let name: view str = p.rig(i).name
+    let o: Order = Order { eu: r.eu, ticks: r.ticks, outputs: (r.outputs, r.conditions) }
+    let smelt: bool = name == "multi_smelter"
+    let limit: u32 = if smelt { 32 << ((g.coil.to_u32() + 1) / 2) } else { g.parallel }
+    let possible: u32 = std.num.min(65536, g.voltage / std.num.max(1, r.eu)).to_u32()
+    let runs: u32 = p.copies(i, r, o, items, fluids, std.num.min(possible, limit))
+    if runs == 0 { return .None }
+    if smelt {
+        smelter_order(mut o, g.coil, runs, g.voltage)
+    } else {
+        o.eu *= runs.to_i64()
+        let speed: Speed = Speed { voltage: g.voltage, perfect: if name == "large_chemical_reactor" { 14 } else { 0 } }
+        if name.ends_with("blast_furnace") || name == "alloy_blast_smelter" {
+            let heat: u32 = COIL_HEAT[g.coil] + 100 * (std.num.max(2, g.tier).to_u32() - 2)
+            if r.ebf_temp == 0 || r.ebf_temp > heat { return .None }
+            speed = blast_speed(g.voltage, heat, r.ebf_temp, 1)
+        }
+        let preview: Order = o
+        speed.parallel = possible / runs
+        let most: u32 = speed.apply(mut preview)
+        if most > 1 { speed.parallel = p.copies(i, r, o, items, fluids, most * runs) / runs }
+        runs *= speed.apply(mut o)
+        if name == "cracker" { o.eu = (o.eu.to_f64() * (1.0 - 0.1 * g.coil.to_f64())).to_i64() }
+        if name == "pyrolyse_oven" { o.ticks = std.num.max(1, if g.coil == 0 { o.ticks * 4 / 3 } else { o.ticks * 2 / (g.coil.to_u32() + 1) }) }
+    }
+    if m.current.batch && name != "alloy_blast_smelter" && o.ticks < 100 {
+        let extra: u32 = batch_count(o.ticks, p.copies(i, r, o, items, fluids, runs * (100 / o.ticks)) / runs)
+        runs *= extra
+        o.ticks *= extra
+    }
+    let left: i64 = o.eu
+    for part in g.hatches { left -= p.machines[part.to_u64()].energy }
+    if left > 0 { return .None }
+    .Some((o, runs))
+}

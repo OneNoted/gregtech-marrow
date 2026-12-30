@@ -23,6 +23,9 @@ pub struct Power {
 }
 
 pub struct Current {
+    pub grid: Grid = Grid {}
+    pub batch: bool = false
+    pub recipe_type: u8 = 0
     pub tick: u64 = 0
     pub received: i64 = 0
     pub mode: u8 = 0

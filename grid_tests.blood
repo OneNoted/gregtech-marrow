@@ -1,0 +1,31 @@
+namespace gregtech
+
+test "electric EU a formed blast furnace draws from its hatch and smelts steel" {
+    let p: Plant = production_plant()?
+    let oxygen: u64 = id_of("gtceu:oxygen")
+    p.book.tags.fluids.add(id_of("c:oxygen"), oxygen)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = build(mut p, "electric_blast_furnace", [(0, "mv_energy_input_hatch"), (2, "lv_input_bus"), (9, "lv_output_bus"), (10, "lv_input_hatch")])
+        let hatch: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        assert p.machines[0].current.grid.voltage == 128
+        let result: u64 = part_of(p, i, .Output)
+        for k in 0..p.machines[0].multi.parts.len() {
+            let j: u32 = p.machines[0].multi.parts[k]
+            if p.rig(j).role != .Input { continue }
+            if p.rig(j).items_in > 0 {
+                p.machines[j.to_u64()].items[0] = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+            } else {
+                p.machines[j.to_u64()].tanks[0] = Tank { fluid: oxygen, amount: 200, size: 16000 }
+            }
+        }
+        for _ in 0..501 {
+            p.machines[hatch].energy = 128
+            p.tick()
+        }
+        assert p.machines[result].items[0].item == id_of("gtceu:steel_ingot")
+        assert p.machines[hatch].energy == 8
+    }
+}

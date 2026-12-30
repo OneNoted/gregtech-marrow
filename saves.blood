@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 5
+priv const SAVE_VERSION: u16 = 6
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -53,6 +53,8 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
     b.push_byte(m.current.allow)
     b.push_byte(m.current.circuit ?? 255)
     b.push_u32_le(m.work.parallel)
+    b.push_byte(if m.current.batch { 1 } else { 0 })
+    b.push_byte(m.current.recipe_type)
 }
 
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
@@ -165,6 +167,11 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
             let c: u8 = small(mut r)?
             if c <= 32 { p.machines[i].current.circuit = .Some(c) }
             p.machines[i].work.parallel = std.num.clamp(word(mut r)?, 1, 65536)
+        }
+        if version >= 6 {
+            p.machines[i].current.batch = small(mut r)? != 0
+            let kind: u8 = small(mut r)?
+            if kind.to_u64() < p.rig(i.to_u32()).recipes.len() { p.machines[i].current.recipe_type = kind }
         }
         if rig is .None { p.remove(i.to_u32()) }
     }

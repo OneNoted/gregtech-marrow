@@ -30,6 +30,9 @@ lv_mixer|mixer/invar
 lv_assembler|assembler/casing_invar_heatproof
 lv_mixer|mixer/tin_alloy
 lv_extractor|extractor/extract_tin_alloy_dust
+lv_extractor|extractor/extract_tin_alloy_ingot
+lv_assembler|assembler/vacuum_tube_plain
+lv_assembler|assembler/resistor_coal
 lv_assembler|assembler/energy_hatch_lv
 lv_macerator|macerator/macerate_sapphire_gem
 lv_electrolyzer|electrolyzer/decomposition_electrolyzing_sapphire
@@ -145,6 +148,28 @@ priv fn run_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64), 
     assert p.machines[0].work.recipe == .Some(k)
     assert p.machines[0].work.eu <= p.rig(0).power.voltage
     verify_site(mut p, k)
+}
+
+test "journey: the bronze alloy smelter makes all three alloys before the first mixer" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for path in ["copper_ingot_and_nickel_ingot_into_cupronickel", "iron_ingot_and_nickel_ingot_into_invar", "iron_ingot_and_tin_ingot_into_tin_alloy"] {
+            let k: u64 = journey_recipe(p, "alloy_smelter/$path")
+            let r: MachineRecipe = p.book.table.recipes[k]
+            p.forget()
+            let _ = plant_at(mut p, "lp_steam_alloy_smelter", BASE.step(DOWN, 2))
+            stock_site(mut p, r, samples)
+            p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+            assert p.work(0)
+            assert p.machines[0].work.recipe == .Some(k)
+            for _ in 0..r.ticks * 2 { assert p.work(0) }
+            assert produced(p, p.book.table.stuff[r.outputs])
+        }
+    }
 }
 
 test "journey: from low voltage to ultimate each hull and its parts finish on earlier machines" {

@@ -1,0 +1,236 @@
+namespace gregtech
+
+pub const MACHINES: str = """
+1024a_laser_source_hatch|iv luv zpm uv uhv|@ 1,024§eA§r Laser Source Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_source||
+1024a_laser_target_hatch|iv luv zpm uv uhv|@ 1,024§eA§r Laser Target Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_target||
+16a_energy_converter|ulv lv mv hv ev iv luv zpm uv uhv|@ 16§eA§r Energy Converter|Converter|a||@||n+:overlay/machine/overlay_energy_16a_in desuw+:overlay/converter/converter_native_out n^:overlay/machine/overlay_energy_16a_tinted||
+1a_energy_converter|ulv lv mv hv ev iv luv zpm uv uhv|@ 1§eA§r Energy Converter|Converter|a||@||n+:overlay/machine/overlay_energy_1a_in desuw+:overlay/converter/converter_native_out n^:overlay/machine/overlay_energy_1a_tinted||
+256a_laser_source_hatch|iv luv zpm uv uhv|@ 256§eA§r Laser Source Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_source||
+256a_laser_target_hatch|iv luv zpm uv uhv|@ 256§eA§r Laser Target Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_target||
+4096a_laser_source_hatch|iv luv zpm uv uhv|@ 4,096§eA§r Laser Source Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_source||
+4096a_laser_target_hatch|iv luv zpm uv uhv|@ 4,096§eA§r Laser Target Hatch|LaserHatchPart|a||@||n:overlay/machine/overlay_laser_base n+:overlay/machine/overlay_laser_target||
+4a_energy_converter|ulv lv mv hv ev iv luv zpm uv uhv|@ 4§eA§r Energy Converter|Converter|a||@||n+:overlay/machine/overlay_energy_4a_in desuw+:overlay/converter/converter_native_out n^:overlay/machine/overlay_energy_4a_tinted||
+8a_energy_converter|ulv lv mv hv ev iv luv zpm uv uhv|@ 8§eA§r Energy Converter|Converter|a||@||n+:overlay/machine/overlay_energy_8a_in desuw+:overlay/converter/converter_native_out n^:overlay/machine/overlay_energy_8a_tinted||
+active_transformer||Active Transformer|ActiveTransformer|ax||casings/hpca/high_power_casing|multiblock/data_bank|n+|+|
+advanced_data_access_hatch||Advanced Data Access Hatch|DataAccessHatch|a||casings/voltage/luv/||n+:overlay/machine/overlay_data_hatch||
+advanced_monitor||Advanced Monitor|AdvancedMonitorPart|ax||casings/solid/machine_casing_clean_stainless_steel||n:overlay/machine/overlay_monitor||
+air_scrubber|lv mv hv ev|< Air Scrubber >|AirScrubber|y|air_scrubber|@|machines/air_scrubber|n+ d+ ew+ s+ u+|+|n+:machines/air_scrubber/overlay_front d+:machines/air_scrubber/overlay_bottom ew+:machines/air_scrubber/overlay_side s+:machines/air_scrubber/overlay_back u+
+alloy_blast_smelter||Alloy Blast Smelter|CoilWorkableElectricMultiblock|ax|alloy_blast_smelter|casings/gcym/high_temperature_smelting_casing|multiblock/gcym/blast_alloy_smelter|n+|+|+
+alloy_smelter|lv mv hv ev iv luv zpm uv|< Alloy Smelter >|SimpleTiered|y|alloy_smelter|@|machines/alloy_smelter|n+|+|
+aluminium_crate||Aluminium Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+aluminium_drum||Aluminium Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+arc_furnace|lv mv hv ev iv luv zpm uv|< Arc Furnace >|SimpleTiered|y|arc_furnace|@|machines/arc_furnace|n+ d+ ew+ s+|+|
+assembler|lv mv hv ev iv luv zpm uv|< Assembler >|SimpleTiered|y|assembler|@|machines/assembler|n+ u+|+|n+ u+:machines/assembler/overlay_top
+assembly_line||Assembly Line|AssemblyLine|ax|assembly_line|casings/solid/machine_casing_solid_steel|multiblock/assembly_line|n+|+|+
+auto_maintenance_hatch||Auto Maintenance Hatch|AutoMaintenanceHatchPart|a||casings/voltage/hv/||n+:overlay/machine/overlay_maintenance_full_auto||
+autoclave|lv mv hv ev iv luv zpm uv|< Autoclave >|SimpleTiered|y|autoclave|@|machines/autoclave|n+ ew+ s+ u+|+|n+:machines/autoclave/overlay_front ew+:machines/autoclave/overlay_side s+:machines/autoclave/overlay_back u+
+basic_data_access_hatch||Basic Data Access Hatch|DataAccessHatch|a||casings/voltage/hv/||n+:overlay/machine/overlay_data_hatch||
+battery_buffer_16x|ulv lv mv hv ev iv luv zpm uv uhv|~ 16x Battery Buffer|BatteryBuffer|a||@||n:overlay/machine/overlay_energy_16a_out n^:overlay/machine/overlay_energy_16a_tinted desuw*:overlay/machine/overlay_energy_1a_out_emissive n*:overlay/machine/overlay_energy_1a_in_emissive||
+battery_buffer_4x|ulv lv mv hv ev iv luv zpm uv uhv|~ 4x Battery Buffer|BatteryBuffer|a||@||n:overlay/machine/overlay_energy_4a_out n^:overlay/machine/overlay_energy_4a_tinted desuw*:overlay/machine/overlay_energy_1a_out_emissive n*:overlay/machine/overlay_energy_1a_in_emissive||
+battery_buffer_8x|ulv lv mv hv ev iv luv zpm uv uhv|~ 8x Battery Buffer|BatteryBuffer|a||@||n:overlay/machine/overlay_energy_8a_out n^:overlay/machine/overlay_energy_8a_tinted desuw*:overlay/machine/overlay_energy_1a_out_emissive n*:overlay/machine/overlay_energy_1a_in_emissive||
+bedrock_ore_miner|mv|< Bedrock Ore Miner >|BedrockOreMiner|yx||casings/solid/machine_casing_solid_steel|multiblock/bedrock_ore_miner|n+|+|+
+bedrock_ore_miner|hv|< Bedrock Ore Miner >|BedrockOreMiner|yx||casings/solid/machine_casing_stable_titanium|multiblock/bedrock_ore_miner|n+|+|+
+bedrock_ore_miner|ev|< Bedrock Ore Miner >|BedrockOreMiner|yx||casings/solid/machine_casing_robust_tungstensteel|multiblock/bedrock_ore_miner|n+|+|+
+bender|lv mv hv ev iv luv zpm uv|< Bender >|SimpleTiered|y|bender|@|machines/bender|n|n+|
+block_breaker|lv mv hv ev|< Block Breaker >|BlockBreaker|y||@|machines/block_breaker|n|+|
+brewery|lv mv hv ev iv luv zpm uv|< Brewery >|SimpleTiered|y|brewery|@|machines/brewery|n+ ew+|+|
+bronze_crate||Bronze Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+bronze_drum||Bronze Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+bronze_large_boiler||Large Bronze Boiler|LargeBoiler|y|large_boiler|casings/solid/machine_casing_bronze_plated_bricks|multiblock/generator/large_bronze_boiler|n+|+|+
+bronze_multiblock_tank||Bronze Multiblock Tank|MultiblockTank|ax||casings/solid/machine_casing_bronze_plated_bricks|multiblock/multiblock_tank|n|+|
+bronze_tank_valve||Bronze Tank Valve|TankValvePart|a||casings/solid/machine_casing_bronze_plated_bricks|multiblock/tank_valve|n|+|
+buffer|lv mv hv|< Buffer >|Buffer|n||@||densuw+:overlay/machine/overlay_buffer||
+canner|lv mv hv ev iv luv zpm uv|< Canner >|SimpleTiered|y|canner|@|machines/canner|n+ ew+|+|
+central_monitor||Central Monitor|CentralMonitor|ax||casings/solid/machine_casing_frost_proof|multiblock/central_monitor|n|n+|
+centrifuge|lv mv hv ev iv luv zpm uv|< Centrifuge >|SimpleTiered|y|centrifuge|@|machines/centrifuge|n ew s u|+|
+charcoal_pile_igniter||Charcoal Pile Igniter|CharcoalPileIgniter|n||casings/solid/machine_casing_bronze_plated_bricks|multiblock/charcoal_pile_igniter|u+|+|
+charger_4x|ulv lv mv hv ev iv luv zpm uv uhv|~ 4x Turbo Charger|Charger|a||@||n+:machines/charger/overlay_charger_finished||
+chemical_bath|lv mv hv ev iv luv zpm uv|< Chemical Bath >|SimpleTiered|y|chemical_bath|@|machines/chemical_bath|n+ ew+|+|
+chemical_reactor|lv mv hv ev iv luv zpm uv|< Chemical Reactor >|SimpleTiered|y|chemical_reactor|@|machines/chemical_reactor|n+|+|
+circuit_assembler|lv mv hv ev iv luv zpm uv|< Circuit Assembler >|SimpleTiered|y|circuit_assembler|@|machines/circuit_assembler|n+ u+|+|n+ u+:machines/circuit_assembler/overlay_top
+cleaning_maintenance_hatch||Cleaning Maintenance Hatch|CleaningMaintenanceHatchPart|a||casings/voltage/hv/||n+:overlay/machine/overlay_maintenance_cleaning||
+cleanroom||Cleanroom|Cleanroom|n||casings/cleanroom/plascrete|multiblock/cleanroom|d u|+|
+coke_oven||Coke Oven|CokeOven|ax|coke_oven|casings/solid/machine_coke_bricks|multiblock/coke_oven|n+|+|
+coke_oven_hatch||Coke Oven Hatch|CokeOvenHatch|a||casings/solid/machine_coke_bricks||n:overlay/machine/overlay_hatch||
+combustion|lv mv hv|< Combustion Generator >|SimpleGenerator|a|combustion_generator|@|generators/combustion|u n:overlay/machine/overlay_energy_1a_in n^:overlay/machine/overlay_energy_1a_tinted|+|
+compressor|lv mv hv ev iv luv zpm uv|< Compressor >|SimpleTiered|y|compressor|@|machines/compressor|n+ ew+ u+|+|
+computation_receiver_hatch||Computation Data Reception Hatch|OpticalComputationHatch|a||casings/voltage/zpm/||n+:overlay/machine/overlay_data_hatch_optical||
+computation_transmitter_hatch||Computation Data Transmission Hatch|OpticalComputationHatch|a||casings/voltage/zpm/||n+:overlay/machine/overlay_data_hatch_optical||
+configurable_maintenance_hatch||Configurable Maintenance Hatch|MaintenanceHatchPart|a||casings/voltage/hv/||n:overlay/machine/overlay_maintenance_configurable|n:overlay/machine/overlay_maintenance_configurable n:overlay/machine/overlay_maintenance_taped|
+cracker||Cracker|CoilWorkableElectricMultiblock|ax|cracker|casings/solid/machine_casing_clean_stainless_steel|multiblock/cracking_unit|n+|+|+
+creative_chest||Creative Chest|CreativeChest|ax||special||||
+creative_computation_provider||Creative Computation Provider|CreativeComputationProvider|n||casings/voltage/max/||densuw+:overlay/machine/overlay_data_hatch_optical||
+creative_data_access_hatch||Creative Data Access Hatch|DataAccessHatch|a||casings/voltage/max/||n+:overlay/machine/overlay_data_hatch_creative||
+creative_energy||Creative Energy|CreativeEnergyContainer|n||casings/voltage/max/||densuw*:overlay/machine/overlay_energy_emitter||
+creative_tank||Creative Tank|CreativeTank|ax||special||||
+cutter|lv mv hv ev iv luv zpm uv|< Cutter >|SimpleTiered|y|cutter|@|machines/cutter|n ew|+|
+data_access_hatch||Data Access Hatch|DataAccessHatch|a||casings/voltage/ev/||n+:overlay/machine/overlay_data_hatch||
+data_bank||Data Bank|DataBank|yx||casings/hpca/high_power_casing|multiblock/data_bank|n+|+|
+data_receiver_hatch||Optical Data Reception Hatch|OpticalDataHatch|a||casings/voltage/luv/||n+:overlay/machine/overlay_data_hatch_optical||
+data_transmitter_hatch||Optical Data Transmission Hatch|OpticalDataHatch|a||casings/voltage/luv/||n+:overlay/machine/overlay_data_hatch_optical||
+diode|lv mv hv ev iv luv zpm uv|@ Diode|DiodePart|a||@||n+:overlay/machine/overlay_energy_16a_in desuw+:overlay/machine/overlay_energy_16a_out desuw^^:overlay/machine/overlay_energy_16a_tinted n^:overlay/machine/overlay_energy_16a_tinted||
+distillation_tower||Distillation Tower|DistillationTower|y|distillation_tower|casings/solid/machine_casing_clean_stainless_steel|multiblock/distillation_tower|n+|+|+
+distillery|lv mv hv ev iv luv zpm uv|< Distillery >|SimpleTiered|y|distillery|@|machines/distillery|n+ ew+ u|n+ ew+ u+|n+ ew+:machines/distillery/overlay_side u:machines/distillery/overlay_top
+dual_input_hatch|luv zpm uv uhv|@ Dual Input Hatch|DualHatchPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_dual_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+dual_output_hatch|luv zpm uv uhv|@ Dual Output Hatch|DualHatchPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_dual_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+electric_blast_furnace||Electric Blast Furnace|CoilWorkableElectricMultiblock|ax|electric_blast_furnace|casings/solid/machine_casing_heatproof|multiblock/electric_blast_furnace|n+|+|+
+electric_furnace|lv mv hv ev iv luv zpm uv|< Electric Furnace >|SimpleTiered|y|electric_furnace|@|machines/electric_furnace|n+|+|
+electrolyzer|lv mv hv ev iv luv zpm uv|< Electrolyzer >|SimpleTiered|y|electrolyzer|@|machines/electrolyzer|n+ ew+ s+|+|
+electromagnetic_separator|lv mv hv ev iv luv zpm uv|< Electromagnetic Separator >|SimpleTiered|y|electromagnetic_separator|@|machines/electromagnetic_separator|n+ u+|+|
+energy_input_hatch|ulv lv mv hv ev iv luv zpm uv uhv|@ Energy Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_1a_tinted n+:overlay/machine/overlay_energy_1a_in||
+energy_input_hatch_16a|ev iv luv zpm uv uhv|@ 16A Energy Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_16a_tinted n+:overlay/machine/overlay_energy_16a_in||
+energy_input_hatch_4a|ev iv luv zpm uv uhv|@ 4A Energy Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_4a_tinted n+:overlay/machine/overlay_energy_4a_in||
+energy_output_hatch|ulv lv mv hv ev iv luv zpm uv uhv|@ Dynamo Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_1a_tinted n:overlay/machine/overlay_energy_1a_in n*:overlay/machine/overlay_energy_1a_out_emissive||
+energy_output_hatch_16a|ev iv luv zpm uv uhv|@ 16A Dynamo Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_16a_tinted n:overlay/machine/overlay_energy_16a_in n*:overlay/machine/overlay_energy_16a_out_emissive||
+energy_output_hatch_4a|ev iv luv zpm uv uhv|@ 4A Dynamo Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_4a_tinted n:overlay/machine/overlay_energy_4a_in n*:overlay/machine/overlay_energy_4a_out_emissive||
+extractor|lv mv hv ev iv luv zpm uv|< Extractor >|SimpleTiered|y|extractor|@|machines/extractor|n+ ew+ u+|+|
+extreme_combustion_engine||Extreme Combustion Engine|LargeCombustionEngine|ax|combustion_generator|casings/solid/machine_casing_robust_tungstensteel|multiblock/generator/extreme_combustion_engine|n+|+|+
+extruder|lv mv hv ev iv luv zpm uv|< Extruder >|SimpleTiered|y|extruder|@|machines/extruder|n+ u+|+|n+:machines/extruder/overlay_front u+
+fermenter|lv mv hv ev iv luv zpm uv|< Fermenter >|SimpleTiered|y|fermenter|@|machines/fermenter|n+ ew+ u|n+ ew+ u+|n+ ew+:machines/fermenter/overlay_side u:machines/fermenter/overlay_top
+fisher|lv mv hv ev iv luv|< Fisher >|Fisher|a||@||u:overlay/machine/overlay_screen u*:overlay/machine/overlay_qtank_emissive||
+fluid_drilling_rig|mv|< Fluid Drilling Rig >|FluidDrill|ax||casings/solid/machine_casing_solid_steel|multiblock/fluid_drilling_rig|n+|+|+
+fluid_drilling_rig|hv|< Fluid Drilling Rig >|FluidDrill|ax||casings/solid/machine_casing_stable_titanium|multiblock/fluid_drilling_rig|n+|+|+
+fluid_drilling_rig|ev|< Fluid Drilling Rig >|FluidDrill|ax||casings/solid/machine_casing_robust_tungstensteel|multiblock/fluid_drilling_rig|n+|+|+
+fluid_heater|lv mv hv ev iv luv zpm uv|< Fluid Heater >|SimpleTiered|y|fluid_heater|@|machines/fluid_heater|n+ ew+ u+|+|
+fluid_passthrough_hatch|lv mv hv ev iv luv zpm uv|@ Fluid Passthrough Hatch|FluidHatchPart|a||@||ns:overlay/machine/overlay_pipe s:overlay/machine/overlay_fluid_hatch_output n:overlay/machine/overlay_fluid_hatch_input n*:overlay/machine/overlay_pipe_in_emissive s*:overlay/machine/overlay_pipe_out_emissive||
+fluid_solidifier|lv mv hv ev iv luv zpm uv|< Fluid Solidifier >|SimpleTiered|y|fluid_solidifier|@|machines/fluid_solidifier|n+|+|
+forge_hammer|lv mv hv ev iv luv zpm uv|< Forge Hammer >|SimpleTiered|y|forge_hammer|@|machines/forge_hammer|n|n+|
+forming_press|lv mv hv ev iv luv zpm uv|< Forming Press >|SimpleTiered|y|forming_press|@|machines/forming_press|n+ ew+ u+|+|
+fusion_reactor|luv|Fusion Reactor Computer MK I|FusionReactor|ax|fusion_reactor|casings/fusion/fusion_casing|multiblock/fusion_reactor|n+|+|
+fusion_reactor|zpm|Fusion Reactor Computer MK II|FusionReactor|ax|fusion_reactor|casings/fusion/fusion_casing_mk2|multiblock/fusion_reactor|n+|+|
+fusion_reactor|uv|Fusion Reactor Computer MK III|FusionReactor|ax|fusion_reactor|casings/fusion/fusion_casing_mk3|multiblock/fusion_reactor|n+|+|
+gas_collector|lv mv hv ev iv luv zpm uv|< Gas Collector >|SimpleTiered|y|gas_collector|@|machines/gas_collector|n+ d+ ew+ s+ u+|+|n+:machines/gas_collector/overlay_front d+:machines/gas_collector/overlay_bottom ew+:machines/gas_collector/overlay_side s+:machines/gas_collector/overlay_back u+
+gas_large_turbine||Large Gas Turbine|LargeTurbine|ax|gas_turbine|casings/mechanic/machine_casing_turbine_stainless_steel|multiblock/generator/large_gas_turbine|n+|+|+
+gas_turbine|lv mv hv|< Gas Turbine Generator >|SimpleGenerator|a|gas_turbine|@|generators/gas_turbine|ew n:overlay/machine/overlay_energy_1a_in n^:overlay/machine/overlay_energy_1a_tinted|+|
+gold_drum||Gold Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+high_performance_computation_array||High Performance Computation Array (HPCA)|HPCA|yx||casings/hpca/computer_casing/|multiblock/hpca|n+|+|
+hpca_active_cooler_component||HPCA Active Cooling Component|HPCACoolerPart|a||casings/hpca/advanced_computer_casing/bottom casings/hpca/advanced_computer_casing/front casings/hpca/advanced_computer_casing/top||n:overlay/machine/hpca/active_cooler|n+:overlay/machine/hpca/active_cooler_active|
+hpca_advanced_computation_component||HPCA Advanced Computation Component|HPCAComputationPart|a||casings/hpca/advanced_computer_casing/bottom casings/hpca/advanced_computer_casing/front casings/hpca/advanced_computer_casing/top||n:overlay/machine/hpca/advanced_computation|n+:overlay/machine/hpca/advanced_computation_active|
+hpca_bridge_component||HPCA Bridge Component|HPCABridgePart|a||casings/hpca/computer_casing/bottom casings/hpca/computer_casing/front casings/hpca/computer_casing/top||n:overlay/machine/hpca/bridge|n+:overlay/machine/hpca/bridge_active|
+hpca_computation_component||HPCA Computation Component|HPCAComputationPart|a||casings/hpca/computer_casing/bottom casings/hpca/computer_casing/front casings/hpca/computer_casing/top||n:overlay/machine/hpca/computation|n+:overlay/machine/hpca/computation_active|
+hpca_empty_component||Empty HPCA Component|HPCAEmptyPart|a||casings/hpca/computer_casing/bottom casings/hpca/computer_casing/front casings/hpca/computer_casing/top||n:overlay/machine/hpca/empty||
+hpca_heat_sink_component||HPCA Heat Sink Component|HPCACoolerPart|a||casings/hpca/computer_casing/bottom casings/hpca/computer_casing/front casings/hpca/computer_casing/top||n:overlay/machine/hpca/heat_sink||
+implosion_compressor||Implosion Compressor|WorkableElectricMultiblock|ax|implosion_compressor|casings/solid/machine_casing_solid_steel|multiblock/implosion_compressor|n+|+|+
+input_bus|ulv lv mv hv ev iv luv zpm uv uhv|@ Input Bus|ItemBusPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_item_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+input_hatch|ulv lv mv hv ev iv luv zpm uv uhv|@ Input Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_fluid_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+input_hatch_4x|ev iv luv zpm uv uhv|@ Quadruple Input Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe_4x n:overlay/machine/overlay_fluid_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+input_hatch_9x|ev iv luv zpm uv uhv|@ Nonuple Input Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe_9x n:overlay/machine/overlay_fluid_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+item_collector|lv mv hv ev|< Item Collector >|ItemCollector|n||@|machines/item_collector|d u||
+item_passthrough_hatch|lv mv hv ev iv luv zpm uv|@ Item Passthrough Hatch|ItemBusPart|a||@||ns:overlay/machine/overlay_pipe s:overlay/machine/overlay_item_hatch_output n:overlay/machine/overlay_item_hatch_input n*:overlay/machine/overlay_pipe_in_emissive s*:overlay/machine/overlay_pipe_out_emissive||
+large_arc_smelter||Large Arc Smelter|WorkableElectricMultiblock|ax|arc_furnace|casings/gcym/high_temperature_smelting_casing|multiblock/gcym/large_arc_smelter|n+|+|+
+large_assembler||Large Assembling Factory|WorkableElectricMultiblock|ax|assembler|casings/gcym/large_scale_assembling_casing|multiblock/gcym/large_assembler|n+|+|+
+large_autoclave||Large Crystallization Chamber|WorkableElectricMultiblock|ax|autoclave|casings/gcym/watertight_casing|multiblock/gcym/large_autoclave|n+|+|+
+large_brewer||Large Brewing Vat|WorkableElectricMultiblock|ax|brewery fermenter fluid_heater|casings/gcym/corrosion_proof_casing|multiblock/gcym/large_brewer|n+|+|+
+large_centrifuge||Large Centrifugal Unit|WorkableElectricMultiblock|ax|centrifuge thermal_centrifuge|casings/gcym/vibration_safe_casing|multiblock/gcym/large_centrifuge|n+|+|+
+large_chemical_bath||Large Chemical Bath|LargeChemicalBath|ax|chemical_bath ore_washer|casings/gcym/watertight_casing|multiblock/gcym/large_chemical_bath|n+|+|+
+large_chemical_reactor||Large Chemical Reactor|WorkableElectricMultiblock|ax|large_chemical_reactor|casings/solid/machine_casing_inert_ptfe|multiblock/large_chemical_reactor|n+|+|+
+large_circuit_assembler||Large Circuit Assembling Facility|WorkableElectricMultiblock|ax|circuit_assembler|casings/gcym/large_scale_assembling_casing|multiblock/gcym/large_circuit_assembler|n+|+|+
+large_combustion_engine||Large Combustion Engine|LargeCombustionEngine|ax|combustion_generator|casings/solid/machine_casing_stable_titanium|multiblock/generator/large_combustion_engine|n+|+|+
+large_cutter||Large Cutting Saw|WorkableElectricMultiblock|ax|cutter lathe|casings/gcym/shock_proof_cutting_casing|multiblock/gcym/large_cutter|n+|+|+
+large_distillery||Large Fractionating Distillery|DistillationTower|y|distillation_tower distillery|casings/gcym/watertight_casing|multiblock/gcym/large_distillery|n+|+|+
+large_electrolyzer||Large Electrolysis Chamber|WorkableElectricMultiblock|ax|electrolyzer|casings/gcym/nonconducting_casing|multiblock/gcym/large_electrolyzer|n+|+|+
+large_electromagnet||Large Electromagnet|WorkableElectricMultiblock|ax|electromagnetic_separator polarizer|casings/gcym/nonconducting_casing|multiblock/gcym/large_electrolyzer|n+|+|+
+large_engraving_laser||Large Engraving Laser|WorkableElectricMultiblock|ax|laser_engraver|casings/gcym/laser_safe_engraving_casing|multiblock/gcym/large_engraving_laser|n+|+|+
+large_extractor||Large Extraction Machine|WorkableElectricMultiblock|ax|extractor canner|casings/gcym/watertight_casing|multiblock/gcym/large_extractor|n+|+|+
+large_extruder||Large Extrusion Machine|WorkableElectricMultiblock|ax|extruder|casings/gcym/stress_proof_casing|multiblock/gcym/large_extruder|n+|+|+
+large_maceration_tower||Large Maceration Tower|LargeMacerationTower|ax|macerator|casings/gcym/secure_maceration_casing|multiblock/gcym/large_maceration_tower|n+|+|+
+large_material_press||Large Material Press|WorkableElectricMultiblock|ax|bender compressor forge_hammer forming_press|casings/gcym/stress_proof_casing|multiblock/gcym/large_material_press|n+|+|+
+large_miner|ev|< Large Miner >|LargeMiner|yx|macerator|casings/solid/machine_casing_solid_steel|multiblock/large_miner|n+|+|+
+large_miner|iv|< Large Miner >|LargeMiner|yx|macerator|casings/solid/machine_casing_stable_titanium|multiblock/large_miner|n+|+|+
+large_miner|luv|< Large Miner >|LargeMiner|yx|macerator|casings/solid/machine_casing_robust_tungstensteel|multiblock/large_miner|n+|+|+
+large_mixer||Large Mixing Vessel|LargeMixer|ax|mixer|casings/gcym/reaction_safe_mixing_casing|multiblock/gcym/large_mixer|n+|+|+
+large_packer||Large Packaging Machine|WorkableElectricMultiblock|ax|packer|casings/solid/machine_casing_robust_tungstensteel|multiblock/gcym/large_packer|n+|+|+
+large_sifting_funnel||Large Sifting Funnel|WorkableElectricMultiblock|ax|sifter|casings/gcym/vibration_safe_casing|multiblock/gcym/large_sifting_funnel|n+|+|+
+large_solidifier||Large Solidification Array|WorkableElectricMultiblock|ax|fluid_solidifier|casings/gcym/watertight_casing|multiblock/gcym/large_solidifier|n+|+|+
+large_wiremill||Large Wire Factory|WorkableElectricMultiblock|ax|wiremill|casings/gcym/stress_proof_casing|multiblock/gcym/large_wiremill|n+|+|+
+laser_engraver|lv mv hv ev iv luv zpm uv|< Laser Engraver >|SimpleTiered|y|laser_engraver|@|machines/laser_engraver|n+|+|
+lathe|lv mv hv ev iv luv zpm uv|< Lathe >|SimpleTiered|y|lathe|@|machines/lathe|n|n+|
+long_distance_fluid_pipeline_endpoint||Long Distance Fluid Pipeline Endpoint|LDFluidEndpoint|a||casings/voltage/lv/||ns:overlay/machine/overlay_pipe s:overlay/machine/overlay_fluid_hatch_output deuw+:pipe/ld_fluid_pipe/overlay n:overlay/machine/overlay_fluid_hatch_input n*:overlay/machine/overlay_pipe_in_emissive s*:overlay/machine/overlay_pipe_out_emissive||
+long_distance_item_pipeline_endpoint||Long Distance Item Pipeline Endpoint|LDItemEndpoint|a||casings/voltage/lv/||ns:overlay/machine/overlay_pipe s:overlay/machine/overlay_item_hatch_output deuw+:pipe/ld_item_pipe/overlay n:overlay/machine/overlay_item_hatch_input n*:overlay/machine/overlay_pipe_in_emissive s*:overlay/machine/overlay_pipe_out_emissive||
+macerator|lv mv hv ev iv luv zpm uv|< Macerator >|SimpleTiered|y|macerator|@|machines/macerator|n+ u+|+|
+machine_hull|ulv lv mv hv ev iv luv zpm uv uhv|@ §fMachine Hull|Hull|a||@||n:overlay/machine/overlay_energy_1a_out n^:overlay/machine/overlay_energy_1a_tinted||
+maintenance_hatch||Maintenance Hatch|MaintenanceHatchPart|a||casings/voltage/lv/||n:overlay/machine/overlay_maintenance|n:overlay/machine/overlay_maintenance n:overlay/machine/overlay_maintenance_taped|
+mega_blast_furnace||Rotary Hearth Furnace|CoilWorkableElectricMultiblock|ax|electric_blast_furnace|casings/gcym/high_temperature_smelting_casing|multiblock/gcym/mega_blast_furnace|n+|+|+
+mega_vacuum_freezer||Bulk Blast Chiller|WorkableElectricMultiblock|ax|vacuum_freezer|casings/solid/machine_casing_frost_proof|multiblock/gcym/mega_vacuum_freezer|n+|+|+
+miner|lv mv hv|< Miner >|Miner|y||@|machines/miner|n ew s u||
+mixer|lv mv hv ev iv luv zpm uv|< Mixer >|SimpleTiered|y|mixer|@|machines/mixer|n ew s u|+|
+monitor||Monitor|MonitorPart|a||casings/solid/machine_casing_frost_proof||n:overlay/machine/overlay_monitor||
+muffler_hatch|lv mv hv ev iv luv zpm uv|Muffler Hatch @|MufflerPart|a||@||n:overlay/machine/overlay_muffler||
+multi_smelter||Multi Smelter|CoilWorkableElectricMultiblock|ax|electric_furnace alloy_smelter|casings/solid/machine_casing_heatproof|multiblock/multi_furnace|n+|+|+
+network_switch||Network Switch|NetworkSwitch|yx||casings/hpca/computer_casing/|multiblock/network_switch|n+|+|
+object_holder||Object Holder|ObjectHolder|a||casings/voltage/zpm/|machines/object_holder|n|n+|
+ore_washer|lv mv hv ev iv luv zpm uv|< Ore Washer >|SimpleTiered|y|ore_washer|@|machines/ore_washer|n+ ew+|+|
+output_bus|ulv lv mv hv ev iv luv zpm uv uhv|@ Output Bus|ItemBusPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_item_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+output_hatch|ulv lv mv hv ev iv luv zpm uv uhv|@ Output Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_fluid_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+output_hatch_4x|ev iv luv zpm uv uhv|@ Quadruple Output Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe_4x n:overlay/machine/overlay_fluid_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+output_hatch_9x|ev iv luv zpm uv uhv|@ Nonuple Output Hatch|FluidHatchPart|a||@||n:overlay/machine/overlay_pipe_9x n:overlay/machine/overlay_fluid_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+packer|lv mv hv ev iv luv zpm uv|< Packer >|SimpleTiered|y|packer|@|machines/packer|n|+|
+parallel_hatch|iv|Elite Parallel Control Hatch|ParallelHatchPart|a||@|machines/parallel_hatch_mk1|n+|+|
+parallel_hatch|luv|Master Parallel Control Hatch|ParallelHatchPart|a||@|machines/parallel_hatch_mk2|n+|+|
+parallel_hatch|zpm|Ultimate Parallel Control Hatch|ParallelHatchPart|a||@|machines/parallel_hatch_mk3|n+|+|
+parallel_hatch|uv|Super Parallel Control Hatch|ParallelHatchPart|a||@|machines/parallel_hatch_mk4|n+|+|
+plasma_large_turbine||Large Plasma Turbine|LargeTurbine|ax|plasma_generator|casings/mechanic/machine_casing_turbine_tungstensteel|multiblock/generator/large_plasma_turbine|n+|+|+
+polarizer|lv mv hv ev iv luv zpm uv|< Polarizer >|SimpleTiered|y|polarizer|@|machines/polarizer|n+ u+|+|n+ u+:machines/polarizer/overlay_top
+power_substation||Power Substation|PowerSubstation|ax||casings/solid/machine_casing_palladium_substation|multiblock/power_substation|n|n+|
+primitive_blast_furnace||Primitive Blast Furnace|PrimitiveBlastFurnace|ax|primitive_blast_furnace|casings/solid/machine_primitive_bricks|multiblock/primitive_blast_furnace|n+|+|
+primitive_pump||Primitive Pump|PrimitivePump|y||casings/pump_deck/|multiblock/primitive_pump|n||
+pump|lv mv hv ev|< Pump >|Pump|a||@||d:overlay/machine/overlay_hatch esw:overlay/machine/overlay_adv_pump u+:overlay/machine/overlay_screen||
+pump_hatch||Pump Hatch|PumpHatchPart|a||casings/pump_deck/bottom casings/pump_deck/top casings/pump_deck/top||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_fluid_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+pyrolyse_oven||Pyrolyse Oven|CoilWorkableElectricMultiblock|ax|pyrolyse_oven|casings/voltage/ulv/side|multiblock/pyrolyse_oven|n+|+|+
+quantum_chest|iv luv zpm uv uhv|Quantum Chest $|QuantumChest|ax||special||||
+quantum_tank|iv luv zpm uv uhv|Quantum Tank $|QuantumTank|ax||special||||
+research_station||Research Station|ResearchStation|yx|research_station|casings/hpca/advanced_computer_casing/|multiblock/research_station|n+|+|
+reservoir_hatch||Reservoir Hatch|ReservoirHatchPart|a||casings/voltage/ev/||n:overlay/machine/overlay_water||
+rock_crusher|lv mv hv ev iv luv zpm uv|< Rock Crusher >|RockCrusher|y|rock_breaker|@|machines/rock_crusher|n|+|
+rotor_holder|hv ev iv luv zpm uv|@ Rotor Holder|RotorHolderPart|a||special||||
+scanner|lv mv hv ev iv luv zpm uv|< Scanner >|SimpleTiered|y|scanner|@|machines/scanner|n+|+|+
+sifter|lv mv hv ev iv luv zpm uv|< Sifter >|SimpleTiered|y|sifter|@|machines/sifter|n+ u+|+|
+stainless_steel_crate||Stainless Steel Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+stainless_steel_drum||Stainless Steel Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+steam_alloy_smelter|lp hp|& Steam Alloy Smelter|SimpleSteam|a|alloy_smelter|&|machines/alloy_smelter|n+|+|
+steam_compressor|lp hp|& Steam Compressor|SimpleSteam|a|compressor|&|machines/compressor|n+ ew+ u+|+|
+steam_extractor|lp hp|& Steam Extractor|SimpleSteam|a|extractor|&|machines/extractor|n+ ew+ u+|+|
+steam_forge_hammer|lp hp|& Steam Forge Hammer|SimpleSteam|a|forge_hammer|&|machines/forge_hammer|n|n+|
+steam_furnace|lp hp|& Steam Furnace|SimpleSteam|a|electric_furnace|&|machines/furnace|n+|+|
+steam_grinder||Steam Grinder|SteamParallelMultiblock|ax|macerator|casings/solid/machine_casing_bronze_plated_bricks|multiblock/steam_grinder|n+|+|
+steam_input_bus||Steam Input Bus|SteamItemBusPart|a||casings/steam/bronze/||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_item_hatch_input n*:overlay/machine/overlay_pipe_in_emissive||
+steam_input_hatch||Steam Input Hatch|SteamHatchPart|a||casings/steam/bronze/||n:cover/pump||
+steam_large_turbine||Large Steam Turbine|LargeTurbine|ax|steam_turbine|casings/mechanic/machine_casing_turbine_steel|multiblock/generator/large_steam_turbine|n+|+|+
+steam_liquid_boiler|lp hp|& Steam Liquid Boiler|SteamLiquidBoiler|a|steam_boiler|&|generators/boiler/lava|n+|+|
+steam_macerator|lp hp|& Steam Macerator|SimpleSteam|y|macerator|&|machines/macerator|n+ u+|+|
+steam_miner|lp|& Steam Miner|SteamMiner|y||&|machines/steam_miner|n d ew s||
+steam_miner|hp|& Steam Miner|SteamMiner|y||&|machines/high_pressure_steam_miner|n d ew s||
+steam_output_bus||Steam Output Bus|SteamItemBusPart|a||casings/steam/bronze/||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_item_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
+steam_oven||Steam Oven|SteamParallelMultiblock|ax|electric_furnace|casings/solid/machine_casing_bronze_plated_bricks|multiblock/steam_oven|n+|+|
+steam_rock_crusher|lp hp|& Steam Rock Crusher|SimpleSteam|a|rock_breaker|&|machines/rock_crusher|n|+|
+steam_solar_boiler|lp hp|& Steam Solar Boiler|SteamSolarBoiler|y|steam_boiler|&|generators/boiler/solar|u|+|
+steam_solid_boiler|lp hp|& Steam Solid Boiler|SteamSolidBoiler|a|steam_boiler|&|generators/boiler/coal|n+|+|
+steam_turbine|lv mv hv|< Steam Turbine Generator >|SimpleGenerator|a|steam_turbine|@|generators/steam_turbine|ew n:overlay/machine/overlay_energy_1a_in n^:overlay/machine/overlay_energy_1a_tinted|+|
+steel_crate||Steel Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+steel_drum||Steel Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+steel_large_boiler||Large Steel Boiler|LargeBoiler|y|large_boiler|casings/solid/machine_casing_solid_steel|multiblock/generator/large_steel_boiler|n+|+|+
+steel_multiblock_tank||Steel Multiblock Tank|MultiblockTank|ax||casings/solid/machine_casing_solid_steel|multiblock/multiblock_tank|n|+|
+steel_tank_valve||Steel Tank Valve|TankValvePart|a||casings/solid/machine_casing_solid_steel|multiblock/tank_valve|n|+|
+substation_input_hatch_64a|ev iv luv zpm uv uhv|@ 64A Substation Energy Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_64a_tinted n+:overlay/machine/overlay_energy_64a_in||
+substation_output_hatch_64a|ev iv luv zpm uv uhv|@ 64A Substation Dynamo Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_64a_tinted n:overlay/machine/overlay_energy_64a_in n*:overlay/machine/overlay_energy_64a_out_emissive||
+super_chest|lv mv hv ev|Super Chest $|QuantumChest|ax||special||||
+super_tank|lv mv hv ev|Super Tank $|QuantumTank|ax||special||||
+thermal_centrifuge|lv mv hv ev iv luv zpm uv|< Thermal Centrifuge >|SimpleTiered|y|thermal_centrifuge|@|machines/thermal_centrifuge|n+ ew|n+ ew+|n+ ew:machines/thermal_centrifuge/overlay_side
+titanium_crate||Titanium Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+titanium_drum||Titanium Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+titanium_large_boiler||Large Titanium Boiler|LargeBoiler|y|large_boiler|casings/solid/machine_casing_stable_titanium|multiblock/generator/large_titanium_boiler|n+|+|+
+transformer_16a|ulv lv mv hv ev iv luv zpm uv|~ Power Transformer|Transformer|a||@||n+:overlay/machine/overlay_energy_16a_in desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_64a_tinted n^:overlay/machine/overlay_energy_16a_tinted desuw*:overlay/machine/overlay_energy_64a_out_emissive|n+:overlay/machine/overlay_energy_16a_out desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_64a_tinted n^:overlay/machine/overlay_energy_16a_tinted desuw*:overlay/machine/overlay_energy_64a_in_emissive|
+transformer_1a|ulv lv mv hv ev iv luv zpm uv|~ Transformer|Transformer|a||@||n+:overlay/machine/overlay_energy_1a_in desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_4a_tinted n^:overlay/machine/overlay_energy_1a_tinted desuw*:overlay/machine/overlay_energy_4a_out_emissive|densuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_4a_tinted n^:overlay/machine/overlay_energy_1a_tinted desuw*:overlay/machine/overlay_energy_4a_in_emissive n*:overlay/machine/overlay_energy_1a_out_emissive|
+transformer_2a|ulv lv mv hv ev iv luv zpm uv|~ Hi-Amp (2x) Transformer|Transformer|a||@||n+:overlay/machine/overlay_energy_2a_in desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_8a_tinted n^:overlay/machine/overlay_energy_2a_tinted desuw*:overlay/machine/overlay_energy_8a_out_emissive|n+:overlay/machine/overlay_energy_2a_out desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_8a_tinted n^:overlay/machine/overlay_energy_2a_tinted desuw*:overlay/machine/overlay_energy_8a_in_emissive|
+transformer_4a|ulv lv mv hv ev iv luv zpm uv|~ Hi-Amp (4x) Transformer|Transformer|a||@||n+:overlay/machine/overlay_energy_4a_in desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_16a_tinted n^:overlay/machine/overlay_energy_4a_tinted desuw*:overlay/machine/overlay_energy_16a_out_emissive|n+:overlay/machine/overlay_energy_4a_out desuw:overlay/machine/overlay_energy_1a_out desuw^^:overlay/machine/overlay_energy_16a_tinted n^:overlay/machine/overlay_energy_4a_tinted desuw*:overlay/machine/overlay_energy_16a_in_emissive|
+tungsten_steel_crate||Tungstensteel Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
+tungsten_steel_drum||Tungstensteel Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||
+tungstensteel_large_boiler||Large Tungstensteel Boiler|LargeBoiler|y|large_boiler|casings/solid/machine_casing_robust_tungstensteel|multiblock/generator/large_tungstensteel_boiler|n+|+|+
+vacuum_freezer||Vacuum Freezer|WorkableElectricMultiblock|ax|vacuum_freezer|casings/solid/machine_casing_frost_proof|multiblock/vacuum_freezer|n+|+|+
+wiremill|lv mv hv ev iv luv zpm uv|< Wiremill >|SimpleTiered|y|wiremill|@|machines/wiremill|n+ ew u+|n+ ew+ u+|n+ ew:machines/wiremill/overlay_side u+
+wood_crate||Wooden Crate|Crate|n||storage/crates/wooden_crate|||densuw*:overlay/machine/overlay_crate_taped|
+wood_drum||Wooden Barrel|Drum|n||storage/drums/wooden_drum/||||
+wooden_multiblock_tank||Wooden Multiblock Tank|MultiblockTank|ax||casings/wood_wall/|multiblock/multiblock_tank|n|+|
+wooden_tank_valve||Wooden Tank Valve|TankValvePart|a||casings/wood_wall/|multiblock/tank_valve|n|+|
+world_accelerator|lv mv hv ev iv luv zpm uv|< World Accelerator >|WorldAccelerator|n||@|machines/world_accelerator_te|n+ ew+ s+||
+"""

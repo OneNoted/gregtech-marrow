@@ -1,0 +1,215 @@
+namespace gregtech
+
+pub const TAB_MACHINES: str = "machines"
+pub const TIER_NAMES: [str; 10] = ["ulv", "lv", "mv", "hv", "ev", "iv", "luv", "zpm", "uv", "uhv"]
+pub const VOLTAGE_COLOURS: [u32; 15] = [
+    0xc80000, 0xdcdcdc, 0xff6400, 0xffff1e, 0x808080, 0xf0f0f5, 0xe99797, 0x7ec3c4,
+    0x7eb07e, 0xbf74c0, 0x0b5cfe, 0x914e91, 0x488748, 0x8c0000, 0x2828f5,
+]
+priv const FIRST_WORDS: [str; 10] = ["Primitive", "Basic", "§bAdvanced", "§6Advanced", "§5Advanced", "§9Elite", "§dElite", "§cElite", "§3Ultimate", "§4Epic"]
+priv const LAST_WORDS: [str; 10] = ["", "", "", " II", " III", "", " II", " III", "", ""]
+priv const SHORT_VOLTAGES: [str; 10] = ["§8ULV§r", "§7LV§r", "§bMV§r", "§6HV§r", "§5EV§r", "§9IV§r", "§dLuV§r", "§cZPM§r", "§3UV§r", "§4UHV§r"]
+priv const LONG_VOLTAGES: [str; 10] = ["§8Ultra Low", "§7Low", "§bMedium", "§6High", "§5Extreme", "§9Insane", "§dLudicrous", "§cZPM", "§3Ultimate", "§4Ultra High"]
+priv const ROMAN: [str; 10] = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
+
+pub const IDLE: u8 = 0
+pub const WORKING: u8 = 1
+pub const PAUSED: u8 = 2
+
+@derive(Eq)
+pub enum Turn {
+    Never
+    Around
+    Anywhere
+}
+
+pub struct MachineKind {
+    pub id: str
+    pub family: str
+    pub title: str
+    pub kind: str
+    pub tier: u8
+    pub steel: bool
+    pub turn: Turn
+    pub rolls: bool
+    pub recipes: Vec<str>
+    pub casing: str
+    pub folder: str
+    pub looks: [str; 3]
+}
+
+pub fn volts(tier: u8) -> i64 {
+    8 << (2 * tier.to_i64())
+}
+
+priv fn tier_of(name: str) -> u8 {
+    for i in 0..TIER_NAMES.len() {
+        if TIER_NAMES[i] == name { return i.to_u8() }
+    }
+    0
+}
+
+priv fn machine_title(pattern: str, tier: u64, name: str) -> str {
+    pattern.replace("&", if name == "hp" { "High Pressure" } else { "Low Pressure" })
+        .replace("<", FIRST_WORDS[tier]).replace(" >", LAST_WORDS[tier])
+        .replace("@", SHORT_VOLTAGES[tier]).replace("~", "${LONG_VOLTAGES[tier]} Voltage§r").replace("$", ROMAN[tier])
+}
+
+pub fn read_machines() -> Vec<MachineKind> {
+    let out: Vec<MachineKind> = []
+    for c in rows(MACHINES) {
+        for name in c[1].split(" ") {
+            let tier: u8 = tier_of(name)
+            out.push(MachineKind {
+                id: if name.is_empty() { c[0].clone() } else { "${name}_${c[0]}" }
+                family: c[0].clone()
+                title: machine_title(c[2], tier.to_u64(), name)
+                kind: c[3].clone()
+                tier
+                steel: name == "hp"
+                turn: if c[4].starts_with("n") { .Never } else if c[4].starts_with("y") { .Around } else { .Anywhere }
+                rolls: c[4].ends_with("x")
+                recipes: words(c[5])
+                casing: c[6].replace("@", "casings/voltage/$name/").replace("&", "casings/steam/bricked_${if name == "hp" { "steel" } else { "bronze" }}/")
+                folder: c[7].clone()
+                looks: [c[8].clone(), c[9].clone(), c[10].clone()]
+            })
+        }
+    }
+    move out
+}
+
+pub fn MachineKind.steam_powered(m: MachineKind) -> bool {
+    m.kind == "SimpleSteam" || m.kind == "SteamMiner"
+}
+
+pub fn MachineKind.pictures(m: MachineKind) -> u64 {
+    if !m.looks[2].is_empty() { 3 } else if !m.looks[1].is_empty() { 2 } else { 1 }
+}
+
+pub fn register_machines(mut b: content.ContentPackBuilder) {
+    b.add_state_prop(NS, "status", "idle,working,paused", content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind: content.PROP_ENUM, bit_width: 2, value_count: 3, min_val: 0, default_val: 0,
+    })
+    b.add_state_prop(NS, "vent", "down,up,north,south,west,east", content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind: content.PROP_ENUM, bit_width: 3, value_count: 6, min_val: 0, default_val: 3,
+    })
+    b.add_state_prop(NS, "roll", "north,east,south,west", content.StatePropSpec {
+        id_hash: 0, name_off: 0, name_len: 0, values_off: 0, values_len: 0,
+        kind: content.PROP_ENUM, bit_width: 2, value_count: 4, min_val: 0, default_val: 0,
+    })
+    for m in read_machines() {
+        b.add_block(NS, m.id, content.BlockDef {
+            tool_kind_mask: content.TOOL_PICKAXE
+            render_layer: content.RENDER_CUTOUT
+            flags: content.BLK_TICKLESS | content.BLK_OPAQUE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR
+            state_bits: match m.turn { .Never => 0, .Around => content.STATE_FACING, .Anywhere => content.STATE_FACING_6 }
+            ..plain_block(3.5, 3.5, 0x707070)
+        })
+        let _ = b.set_block_sound(NS, m.id, .Stone)
+        let props: Vec<u64> = []
+        if m.pictures() > 1 { props.push(content.id_hash(NS, "status")) }
+        if m.steam_powered() { props.push(content.id_hash(NS, "vent")) }
+        if m.rolls { props.push(content.id_hash(NS, "roll")) }
+        if !props.is_empty() { let _ = b.set_block_state_props(NS, m.id, props) }
+        let tier: u64 = m.tier.to_u64()
+        for n in 0..2u64 { b.set_block_tint_layer(NS, m.id, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | VOLTAGE_COLOURS[tier + n]) }
+        b.add_item_in_tab(NS, m.id, item_def(64, 0, true), NS, TAB_MACHINES)
+    }
+}
+
+priv struct Layer {
+    faces: str
+    texture: str
+    glows: bool
+    tint: str
+}
+
+priv fn face_word(faces: str) -> str {
+    match faces { "n" => "front", "s" => "back", "u" => "top", "d" => "bottom", _ => "side" }
+}
+
+priv fn MachineKind.layers(m: MachineKind, status: u8) -> Vec<Layer> {
+    let own: str = m.looks[status.to_u64()].clone()
+    let (text, ending): (str, str) = if status == IDLE || own.is_empty() { (m.looks[0].clone(), "") } else {
+        (if own == "+" { m.looks[0].clone() } else { move own }, if status == WORKING { "_active" } else { "_paused" })
+    }
+    let out: Vec<Layer> = []
+    for one in words(text) {
+        let c: Vec<str> = one.split(":")
+        let faces: str = c[0].replace("+", "").replace("*", "").replace("^", "")
+        let texture: str = if c.len() == 2 { c[1].clone() } else { "${m.folder}/overlay_${face_word(faces)}$ending" }
+        out.push(Layer { faces: faces.clone(), texture: texture.clone(), glows: c[0].contains("*"), tint: if c[0].contains("^^") { ",\"tintindex\":1" } else if c[0].contains("^") { ",\"tintindex\":0" } else { "" } })
+        if c[0].contains("+") { out.push(Layer { faces, texture: "${texture}_emissive", glows: true, tint: "" }) }
+    }
+    move out
+}
+
+priv fn long_face(letter: u8) -> str {
+    match letter { 'n' => "north", 's' => "south", 'u' => "up", 'd' => "down", 'w' => "west", _ => "east" }
+}
+
+priv fn MachineKind.model(m: MachineKind, status: u8) -> str {
+    let textures: Vec<str> = []
+    let elements: Vec<str> = ["{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{\"up\":{\"texture\":\"#up\",\"cullface\":\"up\"},\"down\":{\"texture\":\"#down\",\"cullface\":\"down\"},\"north\":{\"texture\":\"#side\",\"cullface\":\"north\"},\"south\":{\"texture\":\"#side\",\"cullface\":\"south\"},\"west\":{\"texture\":\"#side\",\"cullface\":\"west\"},\"east\":{\"texture\":\"#side\",\"cullface\":\"east\"}}}"]
+    let base: Vec<str> = if m.casing.ends_with("/") { ["${m.casing}bottom", "${m.casing}side", "${m.casing}top"] } else { m.casing.split(" ") }
+    for i in 0..3u64 { textures.push("\"${["down", "side", "up"][i]}\":\"$NS:block/${base[if base.len() == 3 { i } else { 0 }]}\"") }
+    let layers: Vec<Layer> = m.layers(status)
+    for i in 0..layers.len() {
+        let l: view Layer = layers[i]
+        textures.push("\"o$i\":\"$NS:block/${l.texture}\"")
+        let faces: Vec<str> = []
+        for k in 0..l.faces.len() {
+            let face: str = long_face(l.faces.byte(k))
+            faces.push("\"$face\":{\"texture\":\"#o$i\",\"cullface\":\"$face\"${l.tint}}")
+        }
+        elements.push("{\"from\":[0,0,0],\"to\":[16,16,16]${if l.glows { GLOWING } else { "" }},\"faces\":{${std.text.join(faces, ",")}}}")
+    }
+    "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#side\",${std.text.join(textures, ",")}},\"elements\":[${std.text.join(elements, ",")}]}"
+}
+
+priv const TURNS: [(str, str); 6] = [
+    ("north", ""), ("south", ",\"y\":180"), ("west", ",\"y\":270"), ("east", ",\"y\":90"), ("up", ",\"x\":270"), ("down", ",\"x\":90"),
+]
+priv const ROLLS: [str; 4] = ["north", "east", "south", "west"]
+
+priv fn rolled(facing: str, roll: u64) -> str {
+    let degrees: u64 = match facing { "down" => roll * 90, "up" => (270 - roll * 90 + 270) % 360, _ => (360 - roll * 90) % 360 }
+    if degrees == 0 { "" } else { ",\"z\":$degrees" }
+}
+
+priv fn MachineKind.states(m: MachineKind, models: Vec<str>) -> str {
+    let turns: u64 = match m.turn { .Never => 1, .Around => 4, .Anywhere => 6 }
+    let rolls: u64 = if m.rolls { 4 } else { 1 }
+    let parts: Vec<str> = []
+    for s in 0..models.len() {
+        for at in 0..(turns * rolls) {
+            let (t, roll): (u64, u64) = (at / rolls, at % rolls)
+            let when: Vec<str> = []
+            if m.turn != .Never { when.push("\"facing\":\"${TURNS[t].0}\"") }
+            if m.rolls { when.push("\"roll\":\"${ROLLS[roll]}\"") }
+            if models.len() > 1 { when.push("\"status\":\"${["idle", "working", "paused"][s]}\"") }
+            let turned: str = if m.turn == .Never { "" } else { "${TURNS[t].1}${rolled(TURNS[t].0, roll)}" }
+            parts.push(if when.is_empty() { "{\"apply\":{\"model\":\"${models[s]}\"}}" } else { "{\"when\":{${std.text.join(when, ",")}},\"apply\":{\"model\":\"${models[s]}\"$turned}}" })
+        }
+    }
+    if m.steam_powered() {
+        for t in TURNS { parts.push("{\"when\":{\"vent\":\"${t.0}\"},\"apply\":{\"model\":\"$NS:block/shape/steam_vent\"${t.1}}}") }
+    }
+    "{\"multipart\":[${std.text.join(parts, ",")}]}"
+}
+
+pub fn Writer.write_machines(mut w: Writer, mut clot: pack.ClotBuilder) {
+    clot.add_asset("assets/gtceu/models/block/shape/steam_vent.json", "{\"textures\":{\"vent\":\"$NS:block/overlay/machine/overlay_steam_vent\",\"particle\":\"#vent\"},\"elements\":[{\"from\":[0,0,0],\"to\":[16,16,0],\"faces\":{\"north\":{\"texture\":\"#vent\",\"cullface\":\"north\"}}}]}")
+    for m in read_machines() {
+        let models: Vec<str> = []
+        for s in 0..m.pictures() { models.push(w.model(mut clot, "block/machine/${m.id}${["", "_active", "_paused"][s]}", m.model(s.to_u8()))) }
+        clot.add_asset("assets/gtceu/blockstates/${m.id}.json", m.states(models))
+        clot.add_asset("assets/gtceu/items/${m.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"${models[0]}\",\"tints\":[${tint(VOLTAGE_COLOURS[m.tier.to_u64()])},${tint(VOLTAGE_COLOURS[m.tier.to_u64() + 1])}]}}")
+        clot.add_asset("data/gtceu/loot_table/blocks/${m.id}.json", drops_itself("$NS:${m.id}"))
+        w.lang.push("\"block.gtceu.${m.id}\":\"${m.title}\"")
+        put_tag(mut w.block_tags, "$NS:mineable/pickaxe_or_wrench", "$NS:${m.id}")
+    }
+}

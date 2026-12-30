@@ -210,12 +210,14 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     tab(mut b, TAB_PIPES, "GregTech Wires and Pipes", "tin_single_cable")
     tab(mut b, TAB_TOOLS, "GregTech Tools", "iron_wrench")
     tab(mut b, TAB_DECORATION, "GregTech Decoration", "marble_bricks")
+    tab(mut b, TAB_MACHINES, "GregTech Machines", "lv_macerator")
     tab(mut b, TAB_ITEMS, "GregTech Items", "sticky_resin")
     tab(mut b, TAB_FLUIDS, "GregTech Fluids", "creosote_bucket")
     register_stones(mut b)
     register_woods(mut b)
     register_fluids(mut b, book.materials)
     register_parts(mut b)?
+    register_machines(mut b)
     for name in SOUNDS {
         b.add_sound(NS, name, "gtceu.subtitle.$name", content.SoundDef { id_hash: 0, name_off: 0, name_len: 0, subtitle_off: 0, subtitle_len: 0, volume: 1.0, pitch: 1.0, range: 16.0, flags: 0 })
     }

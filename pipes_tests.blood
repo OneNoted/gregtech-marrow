@@ -15,7 +15,7 @@ priv fn Plant.row(mut p: Plant, names: [str]) -> Vec<u32> {
     move out
 }
 
-priv fn Plant.holds(p: Plant, i: u32) -> u32 {
+priv fn Plant.content_of(p: Plant, i: u32) -> u32 {
     let sum: u32 = 0
     for t in p.machines[i.to_u64()].tanks { sum += t.amount }
     sum
@@ -42,10 +42,10 @@ test "what is put into a line of pipes comes out at its end and nowhere is any l
     for _ in 0..60 {
         p.pass(5)
         let sum: u32 = 0
-        for i in line { sum += p.holds(i) }
+        for i in line { sum += p.content_of(i) }
         assert sum == 3000
     }
-    assert p.holds(line[3]) >= 2900
+    assert p.content_of(line[3]) >= 2900
 }
 
 test "pipes that are not joined, or closed with a wrench, pass nothing on" {
@@ -61,7 +61,7 @@ test "pipes that are not joined, or closed with a wrench, pass nothing on" {
     }
     p.fill(a, VAPOUR, 1000)
     p.pass(50)
-    assert p.holds(a) == 1000 && p.holds(b) == 0
+    assert p.content_of(a) == 1000 && p.content_of(b) == 0
 }
 
 test "four channels carry four fluids and refuse the fifth" {
@@ -76,7 +76,7 @@ test "steam leaks from a wooden pipe and lava burns it" {
     let line: Vec<u32> = p.row(["wood_small_fluid_pipe", "wood_small_fluid_pipe"])
     assert p.offer_fluid(p.machines[line[1].to_u64()].spot, WEST, VAPOUR, 600) == 200
     p.pass(5)
-    assert p.holds(line[0]) + p.holds(line[1]) < 200
+    assert p.content_of(line[0]) + p.content_of(line[1]) < 200
     let hot: Plant = hammer_plant(10000)
     let two: Vec<u32> = hot.row(["wood_small_fluid_pipe", "wood_small_fluid_pipe"])
     for _ in 0..100 {
@@ -94,11 +94,11 @@ test "a drum takes only what its metal can bear, never from below, and pours dow
     assert p.offer_fluid(at_steel, DOWN, VAPOUR, 100) == 0
     let below: u32 = p.add(Place { dim: 0, cell: Cell { x: 5, y: 63, z: 0 } }, p.machines[steel.to_u64()].rig, 2)
     p.pass(20)
-    assert p.holds(steel) == 100
+    assert p.content_of(steel) == 100
     p.machines[steel.to_u64()].pours = true
     p.wake(steel)
     p.pass(6)
-    assert p.holds(steel) == 0 && p.holds(below) == 100
+    assert p.content_of(steel) == 0 && p.content_of(below) == 100
 }
 
 test "a resting line of pipes costs nothing" {

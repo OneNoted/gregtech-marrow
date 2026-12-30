@@ -104,6 +104,7 @@ pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 }
 
 priv fn Mod.on_change(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.kind == marrow.BEV_NEIGHBOR_CHANGED { m.plant.changed(Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }, false) }
     if ev.block_hash == id_of(RUBBER_LEAVES) { return m.watch_leaf(ev) }
     if ev.block_hash == id_of(RUBBER_SAPLING) { return m.on_sapling(ev) }
     if !m.rocks.contains(ev.block_hash) { return }
@@ -217,6 +218,9 @@ pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
 
 pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
+    if info.block_hash == id_of("gtceu:brittle_charcoal") {
+        with_mod { m => let _ = marrow.loot_replace(info.block_hash, id_of("minecraft:charcoal"), 1 + (m.dice.next_u64() % 3).to_u32()) }
+    }
     if info.flags & marrow.LOOT_FLAG_HAS_TOOL == 0 || info.stack_count == 0 { return }
     let .Some(actors) = marrow.WorldWrite.loot_actors() else { return }
     with_mod { m => m.on_loot(info, actors) }
@@ -235,6 +239,7 @@ pub fn on_world_load() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.S
         m.forget()
         m.plant.book = RecipeBook.load()
         m.open_plant()
+        m.plant.read_biomes()
     }
 }
 

@@ -1,0 +1,221 @@
+namespace gregtech
+
+priv const BIOMES: str = """
+170|gtceu:is_sandy
+175|c:is_cold
+250|c:is_plains minecraft:is_forest
+300|c:is_snowy
+800|c:is_swamp c:is_wet
+350|minecraft:is_jungle
+1000|minecraft:is_deep_ocean minecraft:is_ocean minecraft:is_beach minecraft:is_river
+-1|minecraft:is_nether
+"""
+
+pub fn Plant.read_biomes(mut p: Plant) needs { marrow.Data } {
+    let ids: [u64; 1024] = [0; 1024]
+    for row in rows(BIOMES) {
+        for tag in words(row[1]) {
+            let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BIOME, id_of(tag), mut ids)
+            for i in 0..std.num.clamp(count, 0, 1024).to_u64() { p.structures.rain.insert(ids[i], std.num.parse_i32(row[0]) ?? 100) }
+        }
+    }
+    for tag in ["minecraft:dirt", "minecraft:sand", "c:sands", "minecraft:terracotta", "gtceu:charcoal_pile_igniter_walls"] {
+        let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, id_of(tag), mut ids)
+        for i in 0..std.num.clamp(count, 0, 1024).to_u64() { let _ = p.structures.walls.insert(ids[i]) }
+    }
+    for name in ["minecraft:dirt", "minecraft:dirt_path", "minecraft:sand", "minecraft:terracotta"] { let _ = p.structures.walls.insert(id_of(name)) }
+    for name in ["minecraft:moss_block", "minecraft:mud", "minecraft:muddy_mangrove_roots"] { let _ = p.structures.walls.remove(id_of(name)) }
+}
+
+pub fn water_yield(base: i32, size: u32, rain: bool) -> u32 {
+    if base < 0 { return 0 }
+    let value: u32 = base.to_u32() * match size { 1000 => 1, 8000 => 2, _ => 4 }
+    if rain { value * 3 / 2 } else { value }
+}
+
+pub fn Plant.pump(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    if (p.clock + p.machines[n].offset.to_u64()) % 20 != 0 { return true }
+    let weather: Option<marrow.BiomeClimate> = marrow.WorldRead.biome_climate_at(s.dim, s.cell.x, s.cell.y, s.cell.z)
+    let wet: bool = false
+    if weather is .Some(b) {
+        if p.machines[n].multi.biome == 0 {
+            p.machines[n].multi.biome = p.structures.rain.lookup(b.biome_hash) ?? (if s.dim == -1 { -1 } else if b.biome_hash == id_of("minecraft:plains") { 250 } else { 100 })
+        }
+        if marrow.WorldRead.weather_timers(s.dim) is .Some(w) { wet = w.raining && b.precipitation != 0 }
+    }
+    let base: i32 = p.machines[n].multi.biome
+    if base <= 0 { return base == 0 }
+    for j in 0..p.machines[n].multi.parts.len() {
+        let part: u32 = p.machines[n].multi.parts[j]
+        if p.rig(part).role != .Output { continue }
+        let amount: u32 = water_yield(base, p.machines[part.to_u64()].tanks[0].size, wet)
+        let _ = pour(mut p.machines[part.to_u64()].tanks, id_of("minecraft:water"), amount)
+        p.wake(part)
+        break
+    }
+    true
+}
+
+priv fn Plant.pile_shape(p: Plant, b: Bounds, blocks: [u64], at: Cell, mut logs: Vec<Cell>, mut required: Vec<Cell>) -> Fit {
+    let dist: [i32; 6] = [0; 6]
+    for step in 1..=5i32 {
+        for side in 0..6u64 {
+            if side == UP || dist[side] != 0 { continue }
+            let c: Cell = if side == DOWN { at.step(DOWN, step) } else { at.step(DOWN, 1).step(side, step) }
+            let block: u64 = blocks[b.index(c).to_u64()]
+            if block == std.u64.MAX { return .Sleeping }
+            if side == DOWN && block == id_of("minecraft:bricks") || side != DOWN && p.structures.walls.contains(block) { dist[side] = step }
+        }
+        if dist[2] * dist[3] * dist[4] * dist[5] * dist[0] != 0 { break }
+    }
+    if dist[0] < 2 || dist[2] * dist[3] * dist[4] * dist[5] == 0 || std.i32.abs(dist[2] - dist[3]) > 1 || std.i32.abs(dist[4] - dist[5]) > 1 { return .Wrong(b.index(at), 0) }
+    let air: bool = false
+    for x in (at.x - dist[4])..=(at.x + dist[5]) {
+        for z in (at.z - dist[2])..=(at.z + dist[3]) {
+            let edge: bool = x == at.x - dist[4] || x == at.x + dist[5]
+            let end: bool = z == at.z - dist[2] || z == at.z + dist[3]
+            if edge && end { continue }
+            for d in 0..=dist[0] {
+                if (edge || end) && (d == 0 || d == dist[0]) { continue }
+                let c: Cell = Cell { x, y: at.y - d, z }
+                if c == at { continue }
+                required.push(c)
+                let j: u32 = b.index(c)
+                let block: u64 = blocks[j.to_u64()]
+                if block == std.u64.MAX { return .Sleeping }
+                if d == dist[0] {
+                    if block != id_of("minecraft:bricks") { return .Wrong(j, 1) }
+                } else if edge || end || d == 0 {
+                    if !p.structures.walls.contains(block) { return .Wrong(j, 0) }
+                } else if block == 0 {
+                    air = true
+                } else if p.book.tags.items.holds(id_of("minecraft:logs_that_burn"), block) {
+                    logs.push(c)
+                } else { return .Wrong(j, 2) }
+            }
+        }
+    }
+    if air { logs.clear() }
+    .Formed
+}
+
+pub fn Plant.scan_pile(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    let at: Cell = s.cell
+    let b: Bounds = Bounds { low: Cell { x: at.x - 5, y: at.y - 5, z: at.z - 5 }, high: Cell { x: at.x + 5, y: at.y, z: at.z + 5 } }
+    p.machines[n].multi.bounds = .Some(b)
+    let (blocks, _): (Vec<u64>, Vec<u32>) = p.read_box(s.dim, b)
+    let logs: Vec<Cell> = []
+    let required: Vec<Cell> = []
+    match p.pile_shape(b, blocks, at, mut logs, mut required) {
+        .Sleeping => p.unlink(i, false),
+        .Wrong(j, k) => {
+            p.unlink(i, true)
+            p.machines[n].multi.fault = .Some((b.cell(j), ["Pile wall", "Bricks", "Logs"][k.to_u64()].clone()))
+        },
+        .Formed => {
+            if logs.is_empty() { p.machines[n].work.rest() }
+            p.machines[n].multi.required = move required
+            p.machines[n].multi.logs = move logs
+            p.machines[n].multi.formed = true
+            p.queue(i)
+        },
+    }
+}
+
+priv fn use_match(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if u.creative { return true }
+    let box: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+    if box.item != id_of("gtceu:matchbox") { return false }
+    let key: str = "gtceu:matches_left"
+    let left: [u8; 1] = [16]
+    if box.meta != 0 && marrow.WorldRead.component_read(box.meta, id_of(key), mut left) != 1 { left[0] = 16 }
+    if left[0] <= 1 { return marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(Stack { item: id_of("minecraft:paper"), count: 1 })) }
+    let patch: component.ComponentPatch = component.ComponentPatch.new()
+    component.ComponentPatch.set_key(mut patch, key, [left[0] - 1])
+    box.meta = marrow.WorldWrite.component_merge(box.meta, component.encode_patch(patch))
+    box.meta != marrow.META_ID_INVALID && marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(box))
+}
+
+pub fn Plant.light_pile(mut p: Plant, i: u32, u: User, item: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if !p.machines[n].multi.formed || p.machines[n].work.status != .Idle { return false }
+    let count: u64 = p.machines[n].multi.logs.len()
+    if count == 0 { return false }
+    let charge: bool = item == id_of("minecraft:fire_charge")
+    if item == id_of("minecraft:flint_and_steel") {
+        let _ = u.wear(1)
+    } else if item == id_of("gtceu:matchbox") {
+        if !use_match(u) { return false }
+    } else if item == id_of("gtceu:invar_lighter") || item == id_of("gtceu:platinum_lighter") {
+        if !u.creative { return false }
+    } else if charge || item == id_of("gtceu:matches") {
+        let stack: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+        if stack.is_empty() || !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(stack.of(stack.count - 1))) { return false }
+    } else { return false }
+    u.sound(if charge { "minecraft:item.firecharge.use" } else { "minecraft:item.flintandsteel.use" }, p.machines[n].spot.cell)
+    p.machines[n].work = Work { status: .Working, ticks: std.f64.sqrt(count.to_f64() * 240000.0).to_u32() }
+    p.wake(i)
+    true
+}
+
+pub fn Plant.charcoal(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status != .Working { return false }
+    p.machines[n].work.progress += 1
+    let s: Place = p.machines[n].spot
+    if p.dice.next_u64() % 10 == 0 { marrow.WorldWrite.play_sound(id_of("minecraft:block.campfire.crackle"), 0, s.dim, s.cell.middle(), 1.0, 1.0, 0) }
+    for k in 0..9i32 {
+        if p.dice.next_u64() % 10 != 0 { continue }
+        smoke(s.dim, s.cell.step(5, k % 3 - 1).step(3, k / 3 - 1).middle(), "minecraft:large_smoke")
+    }
+    if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
+    let .Some(state) = marrow.WorldRead.block_state_id("gtceu:brittle_charcoal") else { return false }
+    for c in p.machines[n].multi.logs { marrow.WorldWrite.set_block(s.dim, c.x, c.y, c.z, state) }
+    p.machines[n].multi.logs.clear()
+    p.machines[n].work.rest()
+    false
+}
+
+pub fn smoke(dim: i32, pos: marrow.Vec3d, name: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.spawn_particle(dim, id_of(name), pos, marrow.Vec3d { x: 0.03, y: 0.1, z: 0.03 }, 0.01, 1, 0, 0)
+}
+
+pub fn Plant.fire(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let s: Place = m.spot
+    let side: u64 = m.facing.to_u64()
+    let working: bool = m.work.status == .Working
+    let tick: u64 = p.clock + m.offset.to_u64()
+    if p.rig(i).role == .Furnace {
+        let back: Cell = s.cell.step(opposite(side), 1)
+        let pos: marrow.Vec3d = face_point(s.cell, side, -0.76)
+        if tick % 20 == 0 { smoke(s.dim, pos, "minecraft:lava") }
+        if !working { return }
+        smoke(s.dim, pos, "minecraft:large_smoke")
+        let near: [ai.EntityId; 64] = [ai.EntityId.null(); 64]
+        let c: marrow.Vec3d = marrow.Vec3d { x: back.x.to_f64(), y: back.y.to_f64(), z: back.z.to_f64() }
+        let count: u32 = marrow.WorldRead.entity_query_box(s.dim, c, marrow.Vec3d { x: c.x + 1.0, y: c.y + 1.0, z: c.z + 1.0 }, mut near)
+        for j in 0..count.to_u64() {
+            if marrow.WorldRead.entity_max_health(near[j]) is .Some(_) { let _ = marrow.WorldWrite.apply_damage(near[j], id_of("minecraft:lava"), 3.0, ai.EntityId.null()) }
+        }
+        if tick % 10 == 0 { clear_snow(s.dim, back, marrow.WorldRead.get_block(s.dim, back.x, back.y, back.z)) }
+    }
+    if !working { return }
+    let pos: marrow.Vec3d = face_point(s.cell, side, 0.52)
+    let jitter: f64 = (p.dice.next_u64() % 601).to_f64() / 1000.0 - 0.3
+    if side >= 4 { pos.z += jitter } else { pos.x += jitter }
+    pos.y += (p.dice.next_u64() % 376).to_f64() / 1000.0 - 0.2
+    smoke(s.dim, pos, "minecraft:large_smoke")
+    smoke(s.dim, pos, "minecraft:flame")
+    if p.dice.next_u64() % 10 == 0 { marrow.WorldWrite.play_sound(id_of("minecraft:block.furnace.fire_crackle"), 0, s.dim, pos, 1.0, 1.0, 0) }
+}
+
+pub fn face_point(c: Cell, side: u64, far: f64) -> marrow.Vec3d {
+    let pos: marrow.Vec3d = c.middle()
+    let d: (i32, i32, i32) = FACE_STEPS[side]
+    marrow.Vec3d { x: pos.x + d.0.to_f64() * far, y: pos.y + d.1.to_f64() * far, z: pos.z + d.2.to_f64() * far }
+}

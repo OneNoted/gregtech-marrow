@@ -163,6 +163,10 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
     if v.health <= 0.0 || !reachable(m.viewers[at]) { return }
     let creative: bool = v.game_mode == marrow.GAME_MODE_CREATIVE
+    if bytes[0] == ASK_PANEL && bytes.len() == 2 {
+        if bytes[1] == 5 { return m.repair(i, player, creative) }
+        return m.plant.control(i, bytes[1])
+    }
     let s: storage.ContainerSession = m.session(m.viewers[at], i)
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
     if bytes[0] == ASK_CLICK {
@@ -177,6 +181,10 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
         let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2, creative, true)
     } else {
         return if bytes[0] == ASK_TANK { m.on_tank(at, i, player, (r.u8() ?? 0).to_u64()) }
+    }
+    if manual(m.plant.rig(i)) {
+        let tape: Stack = plain_stack(s.get_slot(0))
+        if !tape.is_empty() && tape.item != id_of("gtceu:duct_tape") { return }
     }
     m.keep(at, i, s)
 }

@@ -1,0 +1,149 @@
+namespace gregtech
+
+pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u32]) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let parts: Vec<u32> = []
+    let steam: Option<u32> = .None
+    let exhaust: Option<Cell> = .None
+    for c in plan.checks {
+        let block: u64 = blocks[c.index.to_u64()]
+        let .Some(r) = p.rigs.by_block.lookup(block) else { continue }
+        let role: Role = p.rigs.all[r.to_u64()].role
+        let s: Place = Place { dim: p.machines[n].spot.dim, cell: plan.bounds.cell(c.index) }
+        if s == p.machines[n].spot { continue }
+        let part: u32 = if p.find(s) is .Some(found) { found } else {
+            p.add(s, r, (facing_of(states[c.index.to_u64()]) ?? 2).to_u8())
+        }
+        let m: view Machine = p.machines[part.to_u64()]
+        if m.rig != r || m.away { return false }
+        if p.rig(part).exclusive && !m.multi.owners.is_empty() && !m.multi.owners.contains(i) {
+            let controller: Place = p.machines[n].spot
+            if !m.multi.waiting.contains(controller) { p.machines[part.to_u64()].multi.waiting.push(controller) }
+            p.machines[n].multi.fault = .Some((s.cell, "Unclaimed part"))
+            return false
+        }
+        if role == .SteamHatch { steam = .Some(part) }
+        if role == .Muffler { exhaust = .Some(s.cell.step(m.facing.to_u64(), 1)) }
+        parts.push(part)
+    }
+    if p.rig(i).role == .Parallel && steam is .None { return false }
+    if parts != p.machines[n].multi.parts {
+        p.unlink(i, false)
+        for part in parts {
+            p.machines[part.to_u64()].multi.owners.push(i)
+            p.queue(part)
+        }
+        p.machines[n].multi.parts = move parts
+        p.machines[n].multi.steam = steam
+    }
+    p.machines[n].multi.exhaust = exhaust
+    true
+}
+
+priv fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: u64 = source.to_u64()
+    let from: u64 = p.rig(source).items_in
+    let to: Option<u32> = p.find(dest)
+    let c: Cell = dest.cell
+    let busy: bool = false
+    for j in from..p.machines[a].items.len() {
+        let s: Stack = p.machines[a].items[j]
+        if s.is_empty() { continue }
+        let left: Stack = s
+        if to is .Some(target) {
+            let .Some(b) = p.proxy(target) else { continue }
+            if b == source { continue }
+            let count: u64 = p.rig(b).items_in
+            if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { continue }
+            let slots: [Stack] = p.machines[b.to_u64()].items.view_of_mut()
+            left = put_stack(mut slots[..count], s, FULL_STACK)
+            if left.count != s.count { p.wake(b) }
+        } else {
+            let sent: i64 = marrow.WorldWrite.storage_transfer_ex(dest.dim, c.x, c.y, c.z, face, marrow.STORAGE_SLOT_ANY, s.item, s.meta, s.count.to_i64(), 0, false).moved
+            left = s.of(s.count - sent.to_u32())
+        }
+        if left.count != s.count { p.machines[a].items[j] = left; p.wake(source) }
+        if !left.is_empty() { busy = true }
+    }
+    busy
+}
+
+priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let c: Cell = src.cell
+    let text: [u8; 0] = []
+    let .Some(box) = marrow.WorldRead.container_info(src.dim, c.x, c.y, c.z, 0, mut text) else { return false }
+    for j in 0..box.slot_count {
+        let s: Stack = from_handle(marrow.WorldRead.container_slot_get(src.dim, c.x, c.y, c.z, j.to_u16()))
+        if s.is_empty() { continue }
+        let max: u32 = most_of(s.item, s.meta)
+        for k in 0..p.rig(i).items_in {
+            let here: Stack = p.machines[i.to_u64()].items[k]
+            if !here.is_empty() && !here.same(s) || here.count >= max { continue }
+            let moved: i64 = marrow.WorldWrite.storage_transfer_ex(src.dim, c.x, c.y, c.z, face, j.to_u16(), s.item, s.meta, -std.num.min(max - here.count, s.count).to_i64(), 0, false).moved
+            if moved >= 0 { continue }
+            p.machines[i.to_u64()].items[k] = s.of(here.count + (-moved).to_u32())
+            p.wake(i)
+        }
+    }
+    true
+}
+
+priv fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
+    for j in 0..p.machines[source.to_u64()].tanks.len() {
+        let t: Tank = p.machines[source.to_u64()].tanks[j]
+        if t.amount == 0 || !p.gives_away(source, j) && p.rig(source).role != .Reservoir { continue }
+        let moved: u32 = p.offer_fluid(dest, face.to_u64(), t.fluid, t.amount)
+        if moved == 0 { continue }
+        let _ = p.machines[source.to_u64()].tanks[j].drain(moved)
+        p.wake(source)
+    }
+}
+
+pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !p.machines[i.to_u64()].multi.automatic { return false }
+    let role: Role = p.rig(i).role
+    let side: u64 = p.machines[i.to_u64()].facing.to_u64()
+    if role == .Valve && side != DOWN { return false }
+    let .Some(own) = p.proxy(i) else { return false }
+    let s: Place = p.machines[i.to_u64()].spot
+    let other: Place = Place { dim: s.dim, cell: s.cell.step(side, 1) }
+    let face: u8 = opposite(side).to_u8()
+    let input: bool = role == .Input || role == .SteamHatch
+    let has_items: bool = !p.machines[own.to_u64()].items.is_empty()
+    let neighbor: Option<u32> = p.find(other)
+    if neighbor is .None && !has_items { return false }
+    if (p.clock + p.machines[i.to_u64()].offset.to_u64()) % 5 != 0 { return true }
+    if input {
+        if neighbor is .Some(part) {
+            let .Some(source) = p.proxy(part) else { return false }
+            if source == own { return false }
+            p.send_liquid(source, s, side.to_u8())
+            if has_items { let _ = p.send_items(source, s, side.to_u8()) }
+            return true
+        }
+        return p.pull_items(i, other, face)
+    }
+    if neighbor is .Some(part) {
+        if p.proxy(part) == .Some(own) { return false }
+        p.send_liquid(own, other, face)
+    }
+    let busy: bool = has_items && p.send_items(own, other, face)
+    busy || neighbor is .Some(_) && p.machines[own.to_u64()].tanks.find_index({ t => t.amount > 0 }) is .Some(_)
+}
+
+pub fn Mod.swap_bus(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(tool) = m.tools.lookup(ev.item_hash) else { return false }
+    if m.kinds[tool.kind].name != "screwdriver" { return false }
+    let next: str = if ev.block_hash == id_of("gtceu:steam_input_bus") { "steam_output_bus" } else if ev.block_hash == id_of("gtceu:steam_output_bus") { "steam_input_bus" } else { return false }
+    let s: Place = place_of(ev)
+    let .Some(i) = m.plant.settle(s, ev.block_hash) else { return false }
+    let side: u8 = m.plant.machines[i.to_u64()].facing
+    let .Some(rig) = m.plant.rigs.by_block.lookup(pattern_id(next)) else { return false }
+    let .Some(state) = marrow.WorldRead.block_state_id("$NS:$next[facing=${FACES[side.to_u64()]}]") else { return false }
+    m.plant.clear_out(i)
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, state)
+    let _ = m.plant.add(s, rig, side)
+    m.plant.changed(s, false)
+    let _ = user_of(ev).wear(1)
+    true
+}

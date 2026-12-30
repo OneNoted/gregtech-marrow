@@ -22,15 +22,6 @@ priv fn picture_at(name: str, size: (f32, f32), at: (f32, f32)) needs { marrow.U
     let _ = marrow.Ui.sprite(gui(name), marrow.rect(0.0, 0.0, size.0, size.1), marrow.rect(at.0, at.1, size.0, size.1), WHITE_INK)
 }
 
-priv fn panel(r: marrow.Rect) needs { marrow.Ui } {
-    let key: u64 = gui("base/background")
-    let across: [(f32, f32, f32, f32); 3] = [(0.0, 4.0, r.x, 4.0), (4.0, 8.0, r.x + 4.0, r.w - 8.0), (12.0, 4.0, r.x + r.w - 4.0, 4.0)]
-    let down: [(f32, f32, f32, f32); 3] = [(0.0, 4.0, r.y, 4.0), (4.0, 8.0, r.y + 4.0, r.h - 8.0), (12.0, 4.0, r.y + r.h - 4.0, 4.0)]
-    for a in across {
-        for d in down { let _ = marrow.Ui.sprite(key, marrow.rect(a.0, d.0, a.1, d.1), marrow.rect(a.2, d.2, a.3, d.3), WHITE_INK) }
-    }
-}
-
 priv fn item_view(s: Stack) -> marrow.ItemView {
     if s.is_empty() { return marrow.item_view_empty() }
     marrow.ItemView {
@@ -100,11 +91,20 @@ priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
     }
 }
 
-priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data } {
+priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str, role: Role) needs { marrow.Ui, marrow.Data } {
     let t: Tank = w.view.tanks[n]
     let area: marrow.Rect = marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)
-    picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
+    if role == .None {
+        picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
+    } else if role == .Coke {
+        picture_at("primitive/primitive_large_fluid_tank", (20.0, 58.0), at)
+        area = marrow.rect(at.0 + 1.0, at.1 + 1.0, 18.0, 56.0)
+    } else {
+        picture_at("base/fluid_slot", (18.0, 18.0), at)
+        area = marrow.rect(at.0 + 1.0, at.1 + 1.0, 16.0, 16.0)
+    }
     if t.amount > 0 { liquid(t, area) }
+    if role == .Coke { picture_at("primitive/primitive_large_fluid_tank_overlay", (20.0, 58.0), at) }
     if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { w.asks.push([ASK_TANK, n.to_u8()]) }
     if marrow.Ui.hit_test(area) {
         let name: str = if t.amount == 0 { "Empty" } else { w.fluids.lookup(t.fluid) ?? "?" }
@@ -114,6 +114,12 @@ priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str) needs 
 
 priv fn bar(name: str, size: f32, way: str, part: f32, at: (f32, f32)) needs { marrow.Ui } {
     let key: u64 = gui(name)
+    if name.starts_with("primitive/") {
+        picture_at(name, (20.0, 15.0), at)
+        let wide: f32 = std.f32.floor(20.0 * part)
+        if wide > 0.0 { let _ = marrow.Ui.sprite(key, marrow.rect(0.0, 15.0, wide, 15.0), marrow.rect(at.0, at.1, wide, 15.0), WHITE_INK) }
+        return
+    }
     let _ = marrow.Ui.sprite(key, marrow.rect(0.0, 0.0, size, size), marrow.rect(at.0, at.1, size, size), WHITE_INK)
     let full: f32 = std.f32.floor(size * std.num.max(std.num.min(part, 1.0), 0.0))
     if full <= 0.0 { return }
@@ -148,9 +154,9 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, 
     let metal: str = if rig.steel { "steel" } else { "bronze" }
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
-    if l.background == "base/background" { panel(marrow.rect(x, y, l.size.0, l.size.1)) } else { picture_at(l.background, l.size, (x, y)) }
-    marrow.Ui.glyph_run("gt.title", rig.title, x + 6.0, y + 6.0, 0, 1.0, INK, 0)
-    for n in 0..l.tanks.len() { if n < w.view.tanks.len() { w.tank_at(n, (x + l.tanks[n].0, y + l.tanks[n].1), metal) } }
+    if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { picture_at(l.background, l.size, (x, y)) }
+    w.panel(rig, l, x, y)
+    for n in 0..l.tanks.len() { if n < w.view.tanks.len() { w.tank_at(n, (x + l.tanks[n].0, y + l.tanks[n].1), metal, rig.role) } }
     if l.heat is .Some(at) { w.draw_heat(rig, (x + at.0, y + at.1), metal) }
     for m in l.marks { picture_at(m.3, (m.2, m.2), (x + m.0, y + m.1)) }
     if !l.bar.is_empty() { bar(l.bar, l.bar_size, l.bar_way, w.view.done(rig.job), (x + l.bar_at.0, y + l.bar_at.1)) }

@@ -1,0 +1,255 @@
+namespace gregtech
+
+pub struct Choice {
+    pub name: str
+    pub blocks: Vec<u64>
+    pub least: u32
+    pub most: u32
+    pub layer_min: u32
+    pub layer_max: u32
+    pub preview: u32
+    pub same: bool
+}
+
+pub struct Aisle {
+    pub letters: Vec<u8>
+    pub low: u32
+    pub high: u32
+}
+
+pub struct Pattern {
+    pub name: str
+    pub axes: str
+    pub center: Cell
+    pub width: u32 = 0
+    pub height: u32 = 0
+    pub layers: Vec<Aisle> = []
+    pub choices: Vec<Choice> = []
+    pub legend: Vec<Vec<u8>> = []
+    pub extra: u32 = 0
+}
+
+@derive(Copy)
+pub struct Bounds {
+    pub low: Cell
+    pub high: Cell
+}
+
+@derive(Copy)
+pub struct Check {
+    pub index: u32
+    pub letter: u8
+}
+
+pub struct Plan {
+    pub bounds: Bounds
+    pub checks: Vec<Check> = []
+    pub ends: Vec<u64> = []
+}
+
+@derive(Copy, Eq)
+pub enum Fit {
+    Formed
+    Sleeping
+    Wrong(u32, u8)
+}
+
+priv fn count_at(parts: Vec<str>, i: u64, fallback: u32) -> u32 {
+    if i >= parts.len() { return fallback }
+    std.num.parse_u32(parts[i]) ?? fallback
+}
+
+priv fn pattern_id(name: str) -> u64 {
+    if name.contains(":") { id_of(name) } else { content.id_hash(NS, name) }
+}
+
+priv fn read_choice(term: str, name: str, groups: Map<str, Vec<u64>>) -> Choice {
+    let c: Vec<str> = term.split(",")
+    let blocks: Vec<u64> = match c[0] {
+        "self" => [pattern_id(name)],
+        "air" => [0],
+        "any" => [],
+        _ => groups.lookup(c[0]) ?? [pattern_id(c[0])],
+    }
+    Choice {
+        name: c[0].clone(), blocks: move blocks
+        least: count_at(c, 1, 0), most: count_at(c, 2, std.u32.MAX)
+        layer_min: count_at(c, 3, 0), layer_max: count_at(c, 4, std.u32.MAX)
+        preview: count_at(c, 5, 0), same: c[0] == "@coil" || c[0] == "@filter"
+    }
+}
+
+priv fn read_pattern(c: Vec<str>, name: str, variant: u64, groups: Map<str, Vec<u64>>) -> Pattern {
+    let pos: Vec<str> = words(c[2])
+    let p: Pattern = Pattern {
+        name: name.clone(), axes: c[1].clone()
+        center: Cell { x: count_at(pos, 0, 0).to_i32(), y: count_at(pos, 1, 0).to_i32(), z: count_at(pos, 2, 0).to_i32() }
+    }
+    for line in words(c[3]) {
+        let parts: Vec<str> = line.split(":")
+        let limits: Vec<str> = if parts.len() == 1 { [] } else { parts[0].split("-") }
+        let grid: Vec<str> = parts[parts.len() - 1].split("/")
+        p.width = grid[0].len().to_u32()
+        p.height = grid.len().to_u32()
+        let layer: Aisle = Aisle { letters: [], low: count_at(limits, 0, 1), high: count_at(limits, 1, 1) }
+        p.extra += layer.high - layer.low
+        for row in grid {
+            for x in 0..row.len() { layer.letters.push(row.byte(x) - 65) }
+        }
+        p.layers.push(move layer)
+    }
+    let ids: Map<str, u8> = Map.new()
+    for i in 4..c.len() {
+        let variants: Vec<str> = c[i].split(";")
+        let line: view str = variants[if variants.len() == 1 { 0 } else { variant }]
+        let list: Vec<u8> = []
+        for term in words(line[2..].clone()) {
+            if ids.lookup(term) is .Some(id) {
+                list.push(id)
+            } else {
+                let id: u8 = p.choices.len().to_u8()
+                ids.insert(term.clone(), id)
+                list.push(id)
+                p.choices.push(read_choice(term, name, groups))
+            }
+        }
+        p.legend.push(move list)
+    }
+    move p
+}
+
+pub fn read_patterns() -> Vec<Pattern> {
+    let groups: Map<str, Vec<u64>> = Map.new()
+    for c in rows(PART_GROUPS) {
+        let ids: Vec<u64> = []
+        for word in words(c[1]) { ids.push(pattern_id(word)) }
+        groups.insert("@${c[0]}", move ids)
+    }
+    let out: Vec<Pattern> = []
+    for c in rows(PATTERNS) {
+        let names: Vec<str> = words(c[0])
+        for i in 0..names.len() { out.push(read_pattern(c, names[i], i, groups)) }
+    }
+    move out
+}
+
+priv fn directions(axes: str, front: u64, roll: u64, flip: bool) -> [u64; 3] {
+    let right: u64 = right_of(front)
+    let top: u64 = if front < 2 { [2u64, 5, 3, 4][roll] } else { [UP, opposite(right), DOWN, right][roll] }
+    let left: u64 = if front == UP { right_of(top) } else if front == DOWN { opposite(right_of(top)) } else { [opposite(right), DOWN, right, UP][roll] }
+    if flip { left = opposite(left) }
+    match axes.byte(0) {
+        'R' => [opposite(left), opposite(front), top],
+        'B' => [opposite(front), top, opposite(left)],
+        _ => [left, top, front],
+    }
+}
+
+pub fn Bounds.volume(b: Bounds) -> u64 {
+    ((b.high.x - b.low.x + 1) * (b.high.z - b.low.z + 1) * (b.high.y - b.low.y + 1)).to_u64()
+}
+
+pub fn Bounds.index(b: Bounds, c: Cell) -> u32 {
+    ((c.x - b.low.x) + (b.high.x - b.low.x + 1) * ((c.z - b.low.z) + (b.high.z - b.low.z + 1) * (c.y - b.low.y))).to_u32()
+}
+
+pub fn Bounds.cell(b: Bounds, index: u32) -> Cell {
+    let x: i32 = b.high.x - b.low.x + 1
+    let z: i32 = b.high.z - b.low.z + 1
+    let n: i32 = index.to_i32()
+    Cell { x: b.low.x + n % x, z: b.low.z + n / x % z, y: b.low.y + n / x / z }
+}
+
+pub fn Bounds.between(a: Cell, b: Cell) -> Bounds {
+    Bounds {
+        low: Cell { x: std.num.min(a.x, b.x), y: std.num.min(a.y, b.y), z: std.num.min(a.z, b.z) }
+        high: Cell { x: std.num.max(a.x, b.x), y: std.num.max(a.y, b.y), z: std.num.max(a.z, b.z) }
+    }
+}
+
+pub fn Bounds.union(a: Bounds, b: Bounds) -> Bounds {
+    Bounds { low: Bounds.between(a.low, b.low).low, high: Bounds.between(a.high, b.high).high }
+}
+
+priv fn origin_at(p: Pattern, at: Cell, d: [u64; 3]) -> Cell {
+    let center: i32 = 0
+    for i in 0..p.center.z.to_u64() { center += p.layers[i].high.to_i32() }
+    at.step(d[0], -p.center.x).step(d[1], -p.center.y).step(d[2], -center)
+}
+
+pub fn Pattern.bounds(p: Pattern, at: Cell, front: u64, roll: u64, flip: bool) -> Bounds {
+    let d: [u64; 3] = directions(p.axes, front, roll, flip)
+    let depth: i32 = 0
+    for layer in p.layers { depth += layer.high.to_i32() }
+    let origin: Cell = origin_at(p, at, d)
+    let end: Cell = origin.step(d[0], p.width.to_i32() - 1).step(d[1], p.height.to_i32() - 1).step(d[2], depth - 1)
+    Bounds.between(origin, end)
+}
+
+pub fn Pattern.plan(p: Pattern, at: Cell, front: u64, roll: u64, flip: bool, extra: u32) -> Plan {
+    p.plan_in(p.bounds(at, front, roll, flip), at, front, roll, flip, extra)
+}
+
+pub fn Pattern.plan_in(p: Pattern, b: Bounds, at: Cell, front: u64, roll: u64, flip: bool, extra: u32) -> Plan {
+    let d: [u64; 3] = directions(p.axes, front, roll, flip)
+    let origin: Cell = origin_at(p, at, d)
+    let plan: Plan = Plan { bounds: b, checks: Vec.with_capacity(b.volume()) }
+    let z: u32 = 0
+    for layer in p.layers {
+        let copies: u32 = layer.low + std.num.min(extra, layer.high - layer.low)
+        for _ in 0..copies {
+            let start: Cell = origin.step(d[2], z.to_i32())
+            for j in 0..layer.letters.len() {
+                let letter: u8 = layer.letters[j]
+                if p.choices[p.legend[letter.to_u64()][0].to_u64()].blocks.is_empty() { continue }
+                let c: Cell = start.step(d[0], (j.to_u32() % p.width).to_i32()).step(d[1], (j.to_u32() / p.width).to_i32())
+                plan.checks.push(Check { index: b.index(c), letter })
+            }
+            z += 1
+            plan.ends.push(plan.checks.len())
+        }
+    }
+    move plan
+}
+
+pub fn Pattern.check(p: Pattern, plan: Plan, blocks: [u64]) -> Fit {
+    let counts: [u32; 64] = [0; 64]
+    let kinds: [u64; 64] = [0; 64]
+    let start: u64 = 0
+    for end in plan.ends {
+        let local: [u32; 64] = [0; 64]
+        for j in start..end {
+            let c: Check = plan.checks[j]
+            let block: u64 = blocks[c.index.to_u64()]
+            if block == std.u64.MAX { return .Sleeping }
+            let found: bool = false
+            for key in p.legend[c.letter.to_u64()] {
+                let n: u64 = key.to_u64()
+                let choice: view Choice = p.choices[n]
+                if counts[n] >= choice.most || local[n] >= choice.layer_max || !choice.blocks.contains(block) { continue }
+                if choice.same && counts[n] > 0 && kinds[n] != block { continue }
+                kinds[n] = block
+                counts[n] += 1
+                local[n] += 1
+                found = true
+                break
+            }
+            if !found { return .Wrong(c.index, c.letter) }
+        }
+        for n in 0..p.choices.len() {
+            if local[n] < p.choices[n].layer_min { return p.missing(plan.checks.view_of()[start..end], blocks, n) }
+        }
+        start = end
+    }
+    for n in 0..p.choices.len() {
+        if counts[n] < p.choices[n].least { return p.missing(plan.checks, blocks, n) }
+    }
+    .Formed
+}
+
+priv fn Pattern.missing(p: Pattern, cells: [Check], blocks: [u64], n: u64) -> Fit {
+    for c in cells {
+        if p.legend[c.letter.to_u64()].contains(n.to_u8()) && !p.choices[n].blocks.contains(blocks[c.index.to_u64()]) { return .Wrong(c.index, c.letter) }
+    }
+    .Wrong(0, 0)
+}

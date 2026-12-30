@@ -10,17 +10,17 @@ mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_h
 spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay|area:1:1:0 path douse|
 scythe|tool|ab|5000|-3000|4000|1000|3|1|minecraft:mineable/hoe|handle_scythe scythe|area:2:2:2 till reap|
 saw|tool|c|-1000|-2600|4000|1000|1|2||handle_saw saw saw_overlay|ice|gtceu:saw
-hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay|crush prospect|
-mallet|tool|c||-2400|4000|1000|1|1||handle_hammer mallet mallet_overlay||
+hammer|tool|bc|1000|-2800|4000|1000|1|2|gtceu:mineable/by_hammer|handle_hammer hammer hammer_overlay|crush prospect|gtceu:forge_hammer
+mallet|tool|c||-2400|4000|1000|1|1||handle_hammer mallet mallet_overlay||gtceu:soft_hammer
 wrench|tool|bc|1000|-2800|4000|1000|1|1|c:mineable/wrench|void wrench wrench_overlay|turn|!gtceu:wrench
-file|tool|c||-2400|4000|1000|1|4||handle_file file file_overlay||
+file|tool|c||-2400|4000|1000|1|4||handle_file file file_overlay||gtceu:file
 crowbar|tool|bc|2000|-2400|4000|1000|1|1||handle_crowbar crowbar crowbar_overlay|rails|!minecraft:entity.item.break
-screwdriver|tool|c|-1000|3000|4000|1000|1|4||handle_screwdriver screwdriver||
-mortar|tool|c||-2400|4000|1000|1|2||mortar_base mortar mortar_overlay||
+screwdriver|tool|c|-1000|3000|4000|1000|1|4||handle_screwdriver screwdriver||gtceu:screwdriver
+mortar|tool|c||-2400|4000|1000|1|2||mortar_base mortar mortar_overlay||gtceu:mortar
 wire_cutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|wire_cutter_base wire_cutter wire_cutter_overlay||!gtceu:wirecutter
 knife|weapon|ac|0|3000|4000|1000|1|1||knife_base knife knife_overlay||
 butchery_knife|weapon|a|1500|-1300|4000|1000|1|1||butchery_knife_base butchery_knife butchery_knife_overlay||
-plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay||
+plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay||gtceu:plunger
 """
 
 @derive(Copy, Eq)

@@ -101,9 +101,20 @@ pub fn RecipeBook.cook(mut book: RecipeBook, dim: i32, item: u64) -> Option<u64>
         book.table.stuff.push(Stuff { kind: ITEM, what: hit.result.key.bits, amount: hit.result.amount.to_u32() })
         book.table.recipes.push(MachineRecipe { id: item, kind: id_of(COOKS), category: id_of(COOKS), ticks: hit.cooking_time, eu: COOK_EU, start, outputs: start + 1, conditions: start + 2, end: start + 2 })
         found = .Some(book.table.recipes.len() - 1)
+        let root: u64 = book.roots.lookup(id_of(COOKS)) ?? book.branches.len()
+        if root == book.branches.len() { book.branches.push(Branch { children: true }) }
+        book.roots.insert(id_of(COOKS), root)
+        book.paths.insert((root, ITEM, item, 0), book.branches.len())
+        book.branches.push(Branch { leaf: found })
     }
     book.asked.insert(item, found)
     found
+}
+
+pub fn RecipeBook.forget_cooking(mut book: RecipeBook) {
+    let .Some(root) = book.roots.lookup(id_of(COOKS)) else { return }
+    for item in book.asked.keys() { let _ = book.paths.remove((root, ITEM, item, 0)) }
+    book.asked.clear()
 }
 
 priv fn accepts(s: Stuff, slot: RecipeSlot, tags: Tags) -> bool {

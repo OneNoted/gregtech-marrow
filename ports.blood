@@ -93,20 +93,19 @@ priv fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
 }
 
 pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    let m: view Machine = p.machines[i.to_u64()]
-    if !m.multi.automatic { return false }
+    if !p.machines[i.to_u64()].multi.automatic { return false }
     let role: Role = p.rig(i).role
-    let side: u64 = m.facing.to_u64()
+    let side: u64 = p.machines[i.to_u64()].facing.to_u64()
     if role == .Valve && side != DOWN { return false }
     let .Some(own) = p.proxy(i) else { return false }
-    let s: Place = m.spot
+    let s: Place = p.machines[i.to_u64()].spot
     let other: Place = Place { dim: s.dim, cell: s.cell.step(side, 1) }
     let face: u8 = opposite(side).to_u8()
     let input: bool = role == .Input || role == .SteamHatch
     let has_items: bool = !p.machines[own.to_u64()].items.is_empty()
     let neighbor: Option<u32> = p.find(other)
     if neighbor is .None && !has_items { return false }
-    if (p.clock + m.offset.to_u64()) % 5 != 0 { return true }
+    if (p.clock + p.machines[i.to_u64()].offset.to_u64()) % 5 != 0 { return true }
     if input {
         if neighbor is .Some(part) {
             let .Some(source) = p.proxy(part) else { return false }

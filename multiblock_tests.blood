@@ -55,3 +55,108 @@ test "all controller orientations, mirrors, lengths and every required cell" {
         }
     }
 }
+
+priv fn test_rig(p: Plant, name: str) -> u16 {
+    p.rigs.by_block.lookup(pattern_id(name)) ?? 0
+}
+
+priv fn plant_at(mut p: Plant, name: str, c: Cell) -> u32 {
+    p.add(Place { dim: 0, cell: c }, test_rig(p, name), 2)
+}
+
+priv fn build(mut p: Plant, name: str, changes: [(u64, str)]) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i: u32 = plant_at(mut p, name, BASE)
+    let k: u64 = p.rig(i).pattern ?? 999
+    let plan: Plan = p.rigs.patterns[k].plan(BASE, 2, 0, false, 0)
+    let blocks: Vec<u64> = example(p.rigs.patterns[k], plan)
+    for (j, id) in changes { blocks[plan.checks[j].index.to_u64()] = pattern_id(id) }
+    for j in 0..blocks.len() {
+        let c: Cell = plan.bounds.cell(j.to_u32())
+        let state: u32 = if blocks[j] == 0 { 0 } else { j.to_u32() + 200 }
+        if state != 0 { p.structures.names.insert(state, blocks[j]) }
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, state)
+    }
+    p.inspect_changes()
+    assert p.machines[i.to_u64()].multi.formed
+    i
+}
+
+priv fn part_of(p: Plant, i: u32, role: Role) -> u64 {
+    for h in p.machines[i.to_u64()].multi.parts { if p.rig(h).role == role { return h.to_u64() } }
+    999
+}
+
+priv fn restore(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } fails { BadSave } {
+    let bytes: Vec<u8> = p.save([])
+    let names: Map<u32, u64> = std.mem.replace(mut p.structures.names, Map.new())
+    p.forget()
+    p.structures.names = move names
+    p.load(bytes, { _ => 0 })?
+    p.inspect_changes()
+    assert p.machines[0].multi.formed
+}
+
+priv fn sample_plant(kind: str, ticks: u32, eu: i64, stuff: Vec<Stuff>, inputs: u64) -> Plant {
+    small_plant([MachineRecipe { id: 1, kind: pattern_id(kind), category: 0, ticks, eu, start: 0, outputs: inputs, conditions: stuff.len(), end: stuff.len() }], stuff)
+}
+
+test "multiblock steam buses, parallel limit, steam cost and reforming after load" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        for name in ["steam_oven", "steam_grinder"] {
+            let oven: bool = name == "steam_oven"
+            let p: Plant = sample_plant(if oven { "electric_furnace" } else { "macerator" }, 100, if oven { 4 } else { 2 }, [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED }], 1)
+            let i: u32 = build(mut p, name, [(3, "steam_input_bus"), (4, "steam_output_bus")])
+            let (a, b, h): (u64, u64, u64) = (part_of(p, i, .Input), part_of(p, i, .Output), part_of(p, i, .SteamHatch))
+            p.machines[a].items[0] = Stack { item: RAW, count: 8 }
+            p.machines[h].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 64000, size: 64000 }
+            for _ in 0..51 { p.tick() }
+            assert p.machines[0].work.progress == 50 && p.machines[0].work.parallel == 8
+            assert p.machines[a].items[0].is_empty()
+            restore(mut p)?
+            for _ in 0..100 { p.tick() }
+            assert p.machines[b].items[0].count == 8
+            assert p.machines[h].tanks[0].amount == 64000 - 150 * (if oven { 56 } else { 28 })
+            p.machines[a].items[0] = Stack { item: RAW, count: 8 }
+            p.wake(a.to_u32())
+            p.tick()
+            assert p.machines[0].work.status == .Working
+            p.remove(h.to_u32())
+            assert !p.machines[0].multi.formed && p.machines[0].work.status == .Idle && p.machines[b].items[0].count == 8
+        }
+    }
+}
+
+test "multiblock timings for the largest structure and full steam oven" {
+    let p: Plant = sample_plant("electric_furnace", 1000000, 4, [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED }], 1)
+    let k: u64 = p.rigs.all[test_rig(p, "mega_blast_furnace").to_u64()].pattern ?? 999
+    let plan: Plan = p.rigs.patterns[k].plan(BASE, 2, 0, false, 0)
+    let blocks: Vec<u64> = example(p.rigs.patterns[k], plan)
+    let before: u64 = std.perf.now_ns()
+    for _ in 0..1000 { assert (p.rigs.patterns[k].check(plan, blocks) == .Formed).black_box() }
+    let elapsed: u64 = std.perf.now_ns() - before
+    dbg("Mega blast furnace, ns per match: ${elapsed / 1000}")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = build(mut p, "steam_oven", [(3, "steam_input_bus"), (4, "steam_output_bus")])
+        let (a, b, h): (u64, u64, u64) = (part_of(p, i, .Input), part_of(p, i, .Output), part_of(p, i, .SteamHatch))
+        for j in 0..4u64 {
+            p.machines[a].items[j] = Stack { item: RAW, count: 64 }
+            p.machines[b].items[j] = Stack { item: HAMMERED, count: 62 }
+        }
+        p.machines[h].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 64000, size: 64000 }
+        p.tick()
+        assert p.machines[0].work.parallel == 8
+        let start: u64 = std.perf.now_ns()
+        let allocations: u64 = std.perf.heap_allocs()
+        for _ in 0..1000 { assert p.run_batch(i) }
+        let cost: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == allocations
+        assert p.machines[0].work.progress == 1000
+        let _ = dbg("Steam oven, ns per recipe tick: ${cost / 1000}")
+    }
+}

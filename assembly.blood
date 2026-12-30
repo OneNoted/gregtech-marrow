@@ -289,3 +289,33 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
     }
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
 }
+
+priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
+    b.push_byte(m.work.parallel.to_u8())
+    b.push_byte(m.multi.throttle.to_u8())
+    b.push_byte(m.multi.fixed)
+    b.push_byte(m.multi.duration.to_u8())
+    b.push_byte(m.multi.voiding)
+    b.push_byte(if m.multi.automatic { 1 } else { 0 })
+    b.push_u32_le(m.multi.service)
+    b.push_u32_le(m.multi.rate)
+    b.push_byte(m.offset)
+    b.push_byte(m.work.chances.len().to_u8())
+    for pair in m.work.chances {
+        b.push_u64_le(pair.0)
+        b.push_u32_le(pair.1.to_u32())
+    }
+}
+
+priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader) fails { BadSave } {
+    m.work.parallel = std.num.clamp(small(mut r)?.to_u32(), 1, 8)
+    m.multi.throttle = std.num.clamp(small(mut r)?.to_u32(), 25, 100)
+    m.multi.fixed = small(mut r)?
+    m.multi.duration = std.num.clamp(small(mut r)?.to_u32(), 90, 110)
+    m.multi.voiding = small(mut r)?
+    m.multi.automatic = small(mut r)? != 0
+    m.multi.service = word(mut r)?
+    m.multi.rate = word(mut r)?
+    m.offset = small(mut r)?
+    for _ in 0..small(mut r)? { m.work.chances.push((long(mut r)?, word(mut r)?.to_i32())) }
+}

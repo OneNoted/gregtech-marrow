@@ -22,7 +22,7 @@ priv fn put_cover(mut b: std.bytes.Bytes, c: Cover) {
     b.push_bytes(c.expression.bytes[..c.expression.size.to_u64()])
     for n in [c.rate, c.amount, c.low, c.high, c.channel] { b.push_u32_le(n) }
     for n in [c.side.to_u8(), c.mode, c.manual, c.distribution, c.smart] { b.push_byte(n) }
-    for on in [c.enabled, c.inward, c.inverted, c.latch, c.blacklist] { b.push_byte(if on { 1 } else { 0 }) }
+    for on in [c.enabled, c.inward, c.inverted, c.latch, c.blacklist, c.buckets, c.batch_buckets] { b.push_byte(if on { 1 } else { 0 }) }
 }
 
 priv fn read_cover(mut r: std.bytes.Reader, metas: Map<u32, u32>, types: Map<u64, CoverType>, version: u16) -> Cover fails { BadSave } {
@@ -53,6 +53,7 @@ priv fn read_cover(mut r: std.bytes.Reader, metas: Map<u32, u32>, types: Map<u64
     c.inverted = small(mut r)? != 0
     c.latch = small(mut r)? != 0
     c.blacklist = small(mut r)? != 0
+    if version >= 11 { c.buckets = small(mut r)? != 0; c.batch_buckets = small(mut r)? != 0 }
     c
 }
 

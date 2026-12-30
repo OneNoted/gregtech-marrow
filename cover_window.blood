@@ -90,6 +90,15 @@ priv fn Window.filter_grid(mut w: Window, c: Cover, x: f32, y: f32) needs { marr
     write_text("gt.list", if c.blacklist { "−" } else { "+" }, x + 62.0, y + 25.0, 1.0, INK)
 }
 
+priv fn Window.bucket_mode(mut w: Window, x: f32, y: f32, action: u8, buckets: bool) needs { marrow.Assets, marrow.Ui } {
+    let name: str = if buckets { "bucket" } else { "milli_bucket" }
+    w.cover_button(x, y, action, "", localized("cover.bucket.mode.$name"))
+    let area: marrow.Rect = marrow.rect(x + 1.0, y + 1.0, 16.0, 16.0)
+    if buckets {
+        marrow.Ui.item("gt.bucket.$action", item_view(Stack { item: id_of("minecraft:water_bucket"), count: 1 }), area)
+    } else { picture_at("icon/bucket_mode/water_drop", (16.0, 16.0), (area.x, area.y)) }
+}
+
 pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marrow.Assets, marrow.Ui, marrow.Data } {
     let kind: CoverKind = c.spec.kind
     write_text("gt.title", cover_title(c), x + 10.0, y + 5.0, 0.85, INK)
@@ -115,7 +124,13 @@ pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marro
     if motor || ender {
         let flow: str = if c.inward { "import" } else { "export" }
         w.cover_button(x + 10.0, y + 45.0, 1, "io_mode/$flow", cover_text("cover.conveyor.mode.$flow", title_of(flow)))
-        if motor { w.setting(x + 10.0, y + 20.0, 156.0, 10, "${c.rate}", if c.fluid() { "mB/s" } else { cover_text("cover.conveyor.transfer_rate", "items/s") }) }
+        if motor && c.fluid() {
+            let rate: u32 = c.rate / (if c.buckets { 20000 } else { 20 })
+            w.setting(x + 10.0, y + 20.0, 134.0, 10, "$rate", if c.buckets { "B/t" } else { "mB/t" })
+            w.bucket_mode(x + 146.0, y + 20.0, 16, c.buckets)
+        } else if motor {
+            w.setting(x + 10.0, y + 20.0, 156.0, 10, "${c.rate}", cover_text("cover.conveyor.transfer_rate", "items/s"))
+        }
         if ender { w.setting(x + 10.0, y + 20.0, 156.0, 14, "${c.channel}", cover_text("cover.ender_link.channel", "Channel")) }
     }
     if kind is .Conveyor | .Arm {
@@ -124,8 +139,12 @@ pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marro
     }
     if kind is .Arm | .Regulator || blank && c.spec.advanced {
         let mode: str = if blank { if c.mode == 0 { "void_any" } else { "void_overflow" } } else { ["transfer_any", "transfer_exact", "keep_exact"][c.mode.to_u64()] }
-        w.cover_button(x + 36.0, y + 45.0, 2, "${if blank { "voiding_mode" } else { "transfer_mode" }}/$mode", cover_text("cover.robotic_arm.transfer_mode.$mode", title_of(mode)))
-        if c.mode != 0 { w.setting(x + 64.0, y + 45.0, 80.0, 11, "${c.amount}", title_of(mode)) }
+        w.cover_button(x + 146.0, y + 45.0, 2, "${if blank { "voiding_mode" } else { "transfer_mode" }}/$mode", cover_text("cover.robotic_arm.transfer_mode.$mode", title_of(mode)))
+        if c.mode != 0 && kind == .Regulator {
+            let amount: u32 = if c.batch_buckets { c.amount / BUCKET } else { c.amount }
+            w.setting(x + 35.0, y + 45.0, 84.0, 11, "$amount", title_of(mode))
+            w.bucket_mode(x + 121.0, y + 45.0, 17, c.batch_buckets)
+        } else if c.mode != 0 { w.setting(x + 64.0, y + 45.0, 80.0, 11, "${c.amount}", title_of(mode)) }
     }
     if detector || kind == .Controller {
         let invert: str = if c.inverted { "inverted" } else { "normal" }

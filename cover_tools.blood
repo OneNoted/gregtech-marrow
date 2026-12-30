@@ -110,7 +110,16 @@ pub fn Mod.configure_cover(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { mar
         7 => c.blacklist = !c.blacklist,
         8 => c.smart = (c.smart + 1) % 3,
         9 => m.filter_slot(at, mut c),
-        10 => if number > 0 && number <= c.spec.rate { c.rate = number; c.left = std.num.min(c.left, number) },
+        10 => {
+            let unit: u32 = if c.fluid() { if c.buckets { 20000 } else { 20 } } else { 1 }
+            if number <= c.spec.rate / unit && (number > 0 || c.fluid()) {
+                c.rate = number * unit
+                c.left = std.num.min(c.left, c.rate)
+            }
+        },
+        11 if c.batch_buckets => c.amount = std.num.clamp(number, 1, 1000000) * BUCKET,
+        16 if c.spec.kind is .Pump | .Regulator && c.spec.rate >= 20000 => c.buckets = !c.buckets,
+        17 if c.spec.kind == .Regulator => c.batch_buckets = !c.batch_buckets,
         11 => c.amount = std.num.clamp(number, 1, if c.spec.kind == .Controller { 15 } else if c.fluid() { 1000000000 } else { 1024 }),
         12 => if number < c.high { c.low = number },
         13 => if number > c.low { c.high = number },

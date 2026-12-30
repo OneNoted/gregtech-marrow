@@ -102,7 +102,7 @@ test "stores keep large stacks out of the ordinary slots and display their actua
 
 test "stores keep their contents in one dropped item, including component patches and creative settings" {
     let p: Plant = hammer_plant(10000)
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {
         let patch: component.ComponentPatch = component.ComponentPatch.new()

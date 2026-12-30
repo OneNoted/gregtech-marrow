@@ -391,3 +391,22 @@ test "covers resolve tag expressions, wildcard names, untagged items and reloads
         assert !compile_tags(marrow.TAG_KIND_ITEM, "!(ingots/*").matches(iron.item)
     }
 }
+
+test "covers retain regulator bucket settings and charge the rate per tick" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let m: Mod = Mod.load()?
+    let n: u64 = m.plant.place("steel_drum", 0)
+    fit(mut m.plant, n, 4, "hv_fluid_regulator")
+    m.viewers.push(Viewer { player: 7, place: m.plant.machines[n].spot, face: 4 })
+    provide { marrow.SimHost(sim) } {
+        m.configure_cover(0, 0, [ASK_COVER, 16])
+        m.configure_cover(0, 0, [ASK_COVER, 17])
+        m.configure_cover(0, 0, [ASK_COVER, 10, 49])
+        m.configure_cover(0, 0, [ASK_COVER, 11, 51])
+    }
+    let p: Plant = hammer_plant(10000)
+    p.load(m.plant.save([]), { _ => 0 })?
+    let c: Cover = p.machines[n].covers[0]
+    assert c.buckets && c.batch_buckets && c.rate == 20000 && c.amount == 3000
+}

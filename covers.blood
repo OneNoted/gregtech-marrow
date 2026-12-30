@@ -50,6 +50,8 @@ pub struct Cover {
     pub left: u32 = 0
     pub amount: u32 = 1
     pub waiting: u32 = 0
+    pub buckets: bool = false
+    pub batch_buckets: bool = false
     pub low: u32 = 64
     pub high: u32 = 512
     pub channel: u32 = 0

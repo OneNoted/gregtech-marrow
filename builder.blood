@@ -317,5 +317,6 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     write_tags(mut clot, "block", w.block_tags)
     write_tags(mut clot, "fluid", w.fluid_tags)
     clot.add_asset("assets/gtceu/lang/en_us.json", "{${std.text.join(w.lang, ",")}}")
+    clot.add_asset(MACHINE_FILE, book.machine_file()?)
     for r in book.recipes()? { clot.add_asset("data/gtceu/recipe/${r.id}.json", r.json) }
 }

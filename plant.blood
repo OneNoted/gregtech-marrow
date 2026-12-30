@@ -54,6 +54,7 @@ pub struct Machine {
     pub boiler: Boiler = Boiler {}
     pub multi: Assembly = Assembly {}
     pub energy: i64 = 0
+    pub wiring: Wiring = Wiring {}
     pub current: Current = Current {}
     pub open: u8 = 0
     pub shut: u8 = 0
@@ -108,6 +109,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         p.machines.push(move m)
     }
     p.at.insert(s, i)
+    p.rewire(i)
     if manual(p.rig(i)) { p.machines[i.to_u64()].multi.fixed = 0 }
     p.watch(i)
     p.wake(i)
@@ -115,6 +117,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 }
 
 pub fn Plant.remove(mut p: Plant, i: u32) {
+    p.rewire(i)
     p.detach(i)
     p.at.remove(p.machines[i.to_u64()].spot)
     p.machines[i.to_u64()].alive = false
@@ -166,6 +169,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Steam => p.work(i),
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
         .Pipe => p.flow(i),
+        .Cable => p.cool(i),
         .Drum => p.pour_out(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
@@ -208,7 +212,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
     if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
-    if rig.job is .Pipe { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
+    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
     if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
 }
 
@@ -220,7 +224,7 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
         .Steam => "c:steam",
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Crate => return false,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }

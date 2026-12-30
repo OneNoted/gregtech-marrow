@@ -8,6 +8,7 @@ pub enum Job {
     LiquidBoiler
     SolarBoiler
     Pipe
+    Cable
     Drum
     Crate
 }
@@ -27,6 +28,7 @@ pub struct RecipeKind {
 }
 
 pub struct Rig {
+    pub cable: Cable = Cable {}
     pub power: Power = Power {}
     pub id: u64
     pub name: str
@@ -126,7 +128,7 @@ pub fn Rigs.kind(rigs: Rigs, id: u64) -> Option<view RecipeKind> {
     .None
 }
 
-priv fn Rigs.push(mut rigs: Rigs, move rig: Rig) {
+pub fn Rigs.push(mut rigs: Rigs, move rig: Rig) {
     rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
     rigs.all.push(move rig)
 }
@@ -195,6 +197,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
         rigs.push(move rig)
     }
     rigs.add_pipes(materials)
+    rigs.add_cables(materials)
     rigs.patterns = read_patterns()
     for i in 0..rigs.patterns.len() {
         if rigs.by_block.lookup(pattern_id(rigs.patterns[i].name)) is .Some(r) { rigs.all[r.to_u64()].pattern = .Some(i) }

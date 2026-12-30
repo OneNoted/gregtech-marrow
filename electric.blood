@@ -55,7 +55,7 @@ priv fn power_of(m: MachineKind) -> Power {
     Power { kind, voltage: v, amps, capacity: v * packets * amps }
 }
 
-priv fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
+pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
     let front: bool = side == m.facing.to_u64()
     let v: i64 = e.voltage
     match e.kind {
@@ -118,7 +118,7 @@ pub fn Plant.emit(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     for side in 0..6u64 {
         if sides & 1u8 << side.to_u8() == 0 { continue }
         let .Some(j) = p.find(neighbour(s, side)) else { continue }
-        let sent: i64 = p.receive(j, opposite(side), voltage, left)
+        let sent: i64 = if p.rig(j).job == .Cable { p.conduct(j, opposite(side), voltage, left) } else { p.receive(j, opposite(side), voltage, left) }
         p.machines[n].energy -= sent * voltage
         left -= sent
         if left == 0 { break }
@@ -137,7 +137,7 @@ pub fn Plant.indicate(mut p: Plant, i: u32) needs { marrow.WorldWrite } {
     p.machines[i.to_u64()].current.signal = level
 }
 
-pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return false }
     let tool: view ToolType = m.kinds[held.kind]
     let n: u64 = i.to_u64()
@@ -146,6 +146,11 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
         .Transformer if tool.name is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
         .Diode if tool.name == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
         .Inlet | .Outlet | .Consumer | .Generator if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },
+        .None if tool.name == "wire_cutter" && m.plant.rig(i).job == .Cable && ev.face < 6 => {
+            let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
+            let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)
+            m.plant.cut(i, side, !m.plant.machines[n].opens(side))
+        },
         _ => return false,
     }
     m.plant.wake(i)

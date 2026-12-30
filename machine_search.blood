@@ -1,0 +1,157 @@
+namespace gregtech
+
+@derive(Copy)
+pub struct RecipeSlot {
+    pub what: u64
+    pub amount: u32
+    pub data: u64 = 0
+}
+
+pub struct Tags {
+    pub by_item: Map<u64, Vec<u64>> = Map.new()
+}
+
+pub fn Tags.add(mut tags: Tags, tag: u64, item: u64) {
+    let list: Vec<u64> = tags.by_item.remove(item) ?? []
+    if !list.contains(tag) { list.push(tag) }
+    tags.by_item.insert(item, move list)
+}
+
+pub fn Tags.holds(tags: Tags, tag: u64, item: u64) -> bool {
+    let .Some(list) = tags.by_item.get_view(item) else { return false }
+    list.contains(tag)
+}
+
+pub struct RecipeTags {
+    pub items: Tags = Tags {}
+    pub fluids: Tags = Tags {}
+}
+
+priv struct Branch {
+    leaf: Option<u64> = .None
+    children: bool = false
+}
+
+pub struct RecipeBook {
+    pub table: MachineTable
+    pub tags: RecipeTags
+    paths: Map<(u64, u8, u64, u64), u64> = Map.new()
+    branches: Vec<Branch> = []
+}
+
+priv fn recipe_path(parent: u64, s: Stuff) -> (u64, u8, u64, u64) {
+    (parent, s.kind, s.what, s.data)
+}
+
+pub fn RecipeBook.index(move table: MachineTable, move tags: RecipeTags) -> RecipeBook {
+    let book: RecipeBook = RecipeBook { table: move table, tags: move tags }
+    let frequency: Map<(u64, u8, u64, u64), u32> = Map.new()
+    for r in book.table.recipes {
+        for i in r.start..r.outputs {
+            let key: (u64, u8, u64, u64) = recipe_path(r.kind, book.table.stuff[i])
+            frequency.insert(key, (frequency.lookup(key) ?? 0) + 1)
+        }
+    }
+    let order: Vec<(u32, u64)> = []
+    for n in 0..book.table.recipes.len() {
+        let r: MachineRecipe = book.table.recipes[n]
+        order.clear()
+        for i in r.start..r.outputs {
+            order.push((frequency.lookup(recipe_path(r.kind, book.table.stuff[i])) ?? 0, i))
+        }
+        order.sort()
+        let parent: u64 = r.kind
+        for pair in order {
+            let key: (u64, u8, u64, u64) = recipe_path(parent, book.table.stuff[pair.1])
+            if parent != r.kind { book.branches[parent].children = true }
+            if book.paths.lookup(key) is .Some(child) {
+                parent = child
+            } else {
+                parent = book.branches.len()
+                book.paths.insert(key, parent)
+                book.branches.push(Branch {})
+            }
+        }
+        book.branches[parent].leaf = .Some(n)
+    }
+    move book
+}
+
+priv fn accepts(s: Stuff, slot: RecipeSlot, tags: Tags) -> bool {
+    if s.kind == ITEM_TAG || s.kind == FLUID_TAG { return tags.holds(s.what, slot.what) }
+    s.what == slot.what && (s.data == 0 || s.data == slot.data)
+}
+
+priv fn supplied(inputs: [Stuff], slots: [RecipeSlot], tags: Tags) -> bool {
+    if inputs.is_empty() { return true }
+    let left: [u32; 16] = [0; 16]
+    for i in 0..inputs.len() { left[i] = inputs[i].amount }
+    for slot in slots {
+        let amount: u32 = slot.amount
+        for i in 0..inputs.len() {
+            if amount == 0 { break }
+            if left[i] == 0 || inputs[i].kind == CIRCUIT || !accepts(inputs[i], slot, tags) { continue }
+            let take: u32 = std.num.min(amount, left[i])
+            amount -= take
+            left[i] -= take
+        }
+    }
+    for i in 0..inputs.len() {
+        if inputs[i].kind != CIRCUIT && left[i] != 0 { return false }
+    }
+    true
+}
+
+pub fn RecipeBook.matches(book: RecipeBook, r: MachineRecipe, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>) -> bool {
+    let all: [Stuff] = book.table.stuff.view_of()
+    let split: u64 = r.start
+    while split < r.outputs && all[split].kind < FLUID {
+        if all[split].kind == CIRCUIT && circuit != .Some(all[split].what.to_u8()) { return false }
+        split += 1
+    }
+    supplied(all[r.start..split], items, book.tags.items) && supplied(all[split..r.outputs], fluids, book.tags.fluids)
+}
+
+priv fn RecipeBook.descend(book: RecipeBook, key: (u64, u8, u64, u64), items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>, allowed: MachineRecipe -> bool) -> Option<u64> {
+    let .Some(child) = book.paths.lookup(key) else { return .None }
+    let branch: view Branch = book.branches[child]
+    if branch.leaf is .Some(n) {
+        let r: view MachineRecipe = book.table.recipes[n]
+        if book.matches(r, items, fluids, circuit) && allowed(r) { return .Some(n) }
+    }
+    if branch.children { return book.search(child, items, fluids, circuit, allowed) }
+    .None
+}
+
+pub fn RecipeBook.search(book: RecipeBook, parent: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>, allowed: MachineRecipe -> bool) -> Option<u64> {
+    if circuit is .Some(c) {
+        if book.descend((parent, CIRCUIT, c.to_u64(), 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+    }
+    for kind in [ITEM, FLUID] {
+        let slots: [RecipeSlot] = if kind == ITEM { items } else { fluids }
+        let tags: view Tags = if kind == ITEM { book.tags.items } else { book.tags.fluids }
+        for i in 0..slots.len() {
+            let slot: RecipeSlot = slots[i]
+            if slot.amount == 0 { continue }
+            let seen: bool = false
+            for j in 0..i {
+                if slots[j].amount > 0 && slots[j].what == slot.what && slots[j].data == slot.data { seen = true }
+            }
+            if seen { continue }
+            if book.descend((parent, kind, slot.what, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+            if tags.by_item.get_view(slot.what) is .Some(list) {
+                for tag in list {
+                    if book.descend((parent, kind + 1, tag, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+                }
+            }
+            if slot.data != 0 {
+                if book.descend((parent, kind, slot.what, slot.data), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+            }
+        }
+    }
+    .None
+}
+
+pub fn RecipeBook.find(book: RecipeBook, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>) -> Option<u64> {
+    book.search(kind, items, fluids, circuit, { _ => true })
+}

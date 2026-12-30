@@ -4,7 +4,7 @@ pub const SOUNDS: str = "arc assembler bath boiler centrifuge chainsaw chemical 
 priv const TO_EARS: str = "gtceu:hum"
 priv const EARSHOT: f64 = 17.0
 priv const MOST_HEARD: u64 = 24
-priv const EAR_BEAT: u64 = 10
+priv const EAR_BEAT: u64 = 12
 priv const KEEP_BEAT: u32 = 60
 
 @derive(Copy, Eq)
@@ -56,7 +56,7 @@ pub fn Plant.heard_from(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_ears(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % EAR_BEAT != 0 { return }
-    for who in players() { m.post.tell(who, TO_EARS, m.plant.heard_from(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
+    for who in m.post.here.clone() { m.post.tell(who, TO_EARS, m.plant.heard_from(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
 }
 
 priv fn voice(h: Hum) -> u64 {

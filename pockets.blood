@@ -57,7 +57,7 @@ pub fn Stack.draw_saber(mut s: Stack, on: bool) -> bool needs { marrow.WorldWrit
 }
 
 pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let all: Vec<u32> = players()
+    let all: Vec<u32> = m.post.here.clone()
     for n in 0..all.len() {
         let player: u32 = all[n]
         if (m.plant.clock + player.to_u64()) % POCKET_BEAT != 0 { continue }

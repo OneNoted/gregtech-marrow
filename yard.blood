@@ -67,6 +67,7 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Data, marrow.Net, marrow.WorldRe
     if m.plant.clock % 20 == 0 { m.plant.air.enabled = marrow.WorldRead.game_rule_bool(0, pattern_id("environmental_hazards")) ?? false }
     m.plant.spread_pollution()
     m.plant.tick()
+    m.count_heads()
     m.serve_viewers()
     m.serve_ears()
     m.serve_eyes()

@@ -6,6 +6,7 @@ test "hazardous stacks count once per slot, exposure survives a save and the mas
     let u: User = owner(sim)
     let m: Mod = Mod.load()?
     provide { marrow.SimHost(sim) } {
+        m.post.here = [7]
         put(0, Stack { item: pattern_id("lead_dust"), count: 64 })
         put(1, Stack { item: pattern_id("tiny_lead_dust"), count: 1 })
         put(2, Stack { item: pattern_id("lead_ingot"), count: 64 })

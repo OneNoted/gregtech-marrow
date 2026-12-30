@@ -1,6 +1,7 @@
 namespace gregtech
 
 priv const TO_FACES: str = "gtceu:faces"
+priv const FACE_BEAT: u64 = 12
 priv const QUARTER_TURN: f32 = 0.70710677
 pub const ORIENT: [[f32; 4]; 6] = [
     [QUARTER_TURN, 0.0, 0.0, QUARTER_TURN], [-QUARTER_TURN, 0.0, 0.0, QUARTER_TURN],
@@ -124,8 +125,8 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
 }
 
 pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
-    if m.plant.clock % 10 != 0 { return }
-    for who in players() { m.post.tell(who, TO_FACES, m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
+    if m.plant.clock % FACE_BEAT != 0 { return }
+    for who in m.post.here.clone() { m.post.tell(who, TO_FACES, m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
 }
 
 pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {

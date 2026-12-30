@@ -1,6 +1,9 @@
 namespace gregtech
 
+priv const HEAD_COUNT: u64 = 4
+
 pub struct Post {
+    pub here: Vec<u32> = []
     sent: Map<(u32, u64), u64> = Map.new()
 }
 
@@ -13,7 +16,12 @@ pub fn Post.tell(mut p: Post, player: u32, channel: str, bytes: Vec<u8>) needs {
 }
 
 pub fn Post.leave(mut p: Post, player: u32) {
+    p.here.retain({ one => one != player })
     for to in p.sent.keys() { if to.0 == player { let _ = p.sent.remove(to) } }
+}
+
+pub fn Mod.count_heads(mut m: Mod) needs { marrow.WorldRead } {
+    if m.plant.clock % HEAD_COUNT == 0 { m.post.here = players() }
 }
 
 pub fn players() -> Vec<u32> needs { marrow.WorldRead } {

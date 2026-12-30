@@ -20,6 +20,7 @@ test "a battery that is switched on charges the tools in the same bag and shows 
     let u: User = owner(sim)
     let m: Mod = Mod.load()?
     provide { marrow.SimHost(sim) } {
+        m.post.here = [7]
         let cell: Stack = Stack { item: id_of("gtceu:lv_lithium_battery"), count: 1 }
         let .Some(b) = battery_of(m.plant.rigs.cells, cell) else { assert false; return }
         assert b.fill(mut cell, 120000)
@@ -45,6 +46,7 @@ test "the nano saber burns its charge while it is lit and goes out when it is em
     let u: User = owner(sim)
     let m: Mod = Mod.load()?
     provide { marrow.SimHost(sim) } {
+        m.post.here = [7]
         let saber: Stack = Stack { item: id_of("gtceu:nano_saber"), count: 1 }
         put(0, saber)
         assert !m.switch_on(u)

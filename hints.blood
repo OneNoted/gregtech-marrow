@@ -131,7 +131,7 @@ priv fn Mod.hint_for(m: Mod, player: u32) -> Option<ToolHint> needs { marrow.Wor
 
 pub fn Mod.serve_hints(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % HINT_BEAT != 0 { return }
-    for player in players() {
+    for player in m.post.here.clone() {
         let b: std.bytes.Bytes = std.bytes.Bytes.new()
         if m.hint_for(player) is .Some(h) {
             for v in [h.cell.x, h.cell.y, h.cell.z] { b.push_u32_le(v.to_u32()) }

@@ -207,7 +207,9 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
         let title: str = localized("block.gtceu.${r.name}")
         write_text("gt.title", title, x + dx, y + dy, 1.0, INK)
     }
-    if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
+    if r.job == .Steam && !w.view.issue.is_empty() {
+        write_text("gt.vent", localized(w.view.issue), x + 6.0, y + 18.0, 1.0, 0x8b1616ff)
+    } else if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
         kit_vanilla.mc_tooltip_sdk("gt.issue", localized("gtceu.multiblock.invalid_structure"), [w.view.issue.clone()])
     }
     if r.role == .ParallelHatch {

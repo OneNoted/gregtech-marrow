@@ -66,7 +66,7 @@ priv const STEAM_BAG: (f32, f32) = (7.0, 84.0)
 pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let m: view Machine = p.machines[i.to_u64()]
     let stored: u32 = if m.multi.steam is .Some(h) { p.machines[h.to_u64()].tanks[0].amount } else { 0 }
-    let issue: str = if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
+    let issue: str = if m.vent && p.rig(i).job == .Steam { "gtceu.multiblock.large_miner.vent" } else if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
     let energy: i64 = m.energy
     let capacity: i64 = p.rig(i).power.capacity
     if p.rig(i).role == .Substation {

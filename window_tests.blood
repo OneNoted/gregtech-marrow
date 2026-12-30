@@ -42,3 +42,25 @@ test "clicks move coal between the bag, the hand and the boiler, and nothing get
         assert m.viewers.is_empty() && m.plant.machines[i].items[0].is_empty() && stack_in(0).count == 40
     }
 }
+
+test "the steam window reports a blocked exhaust until the player turns it" {
+    let p: Plant = hammer_plant(10000)
+    let i: u64 = p.place("lp_steam_forge_hammer", 0)
+    p.machines[i].items[0] = Stack { item: RAW, count: 2 }
+    p.machines[i].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 1000, size: STEAM_TANK }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_block_facts(sim, 77, marrow.BlockFacts { flags: marrow.BLOCK_KNOWN | marrow.BLOCK_FULL_CUBE, ..marrow.block_facts_empty() })
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 0, 63, 0, 77)
+        assert p.wrench(0, DOWN, false)
+        for _ in 0..22 { p.tick() }
+        assert p.machines[i].vent && p.machines[i].items[0].count == 1
+        let v: View = View.decode(p.view(0, Stack {}).encode())?
+        assert v.issue == "gtceu.multiblock.large_miner.vent"
+        assert p.wrench(0, UP, false)
+        p.tick()
+        assert p.view(0, Stack {}).issue.is_empty() && p.machines[i].items[0].is_empty()
+    }
+}

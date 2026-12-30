@@ -13,6 +13,7 @@ pub struct View {
     pub mode: u8 = 0
     pub outputs: u8 = 0
     pub parallel: u32 = 1
+    pub distinct: bool = false
     pub batch: bool = false
     pub recipe_type: u8 = 0
     pub formed: bool = false
@@ -74,7 +75,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     View {
         store: m.store
         energy, capacity, eu: m.work.eu, tier: if p.rig(i).job == .Grid { m.current.grid.tier } else { p.rig(i).tier }
-        mode: m.current.mode, stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, parallel: m.work.parallel, batch: m.current.batch, recipe_type: m.current.recipe_type
+        mode: m.current.mode, stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, distinct: m.multi.distinct, parallel: if p.rig(i).role == .ParallelHatch { parallel_limit(p.rig(i), m) } else { m.work.parallel }, batch: m.current.batch, recipe_type: m.current.recipe_type
         formed: m.multi.formed, automatic: m.multi.automatic, throttle: m.multi.throttle, rate: m.multi.rate, stored
         fixed: m.multi.fixed, duration: m.multi.duration, voiding: m.multi.voiding, issue: move issue
         rig: m.rig
@@ -86,7 +87,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
         carried
         items: m.items.clone()
         tanks: m.tanks.clone()
-        numbers: if p.rig(i).mines() { m.miner_numbers(p.rig(i)) } else { [] }
+        numbers: if p.rig(i).mines() { m.miner_numbers(p.rig(i)) } else { p.generator_numbers(i) }
     }
 }
 
@@ -99,7 +100,7 @@ pub fn View.encode(v: View) -> Vec<u8> {
     b.push_u16_le(v.rig)
     for n in [v.energy, v.capacity, v.eu] { b.push_u64_le(n.to_u64()) }
     b.push_u32_le(v.parallel)
-    for n in [v.tier, v.circuit, v.outputs, v.recipe_type, v.mode, (if v.batch { 1 } else { 0 }) + (if v.stop_after { 2 } else { 0 })] { b.push_byte(n) }
+    for n in [v.tier, v.circuit, v.outputs, v.recipe_type, v.mode, (if v.batch { 1 } else { 0 }) + (if v.stop_after { 2 } else { 0 }) + (if v.distinct { 4 } else { 0 })] { b.push_byte(n) }
     for n in [v.place.dim, v.place.cell.x, v.place.cell.y, v.place.cell.z] { b.push_u32_le(n.to_u32()) }
     b.push_byte(v.status)
     for n in [v.progress, v.ticks, v.heat] { b.push_u32_le(n) }
@@ -152,6 +153,7 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     v.recipe_type = small(mut r)?
     v.mode = small(mut r)?
     let flags: u8 = small(mut r)?
+    v.distinct = flags & 4 != 0
     v.batch = flags & 1 != 0
     v.stop_after = flags & 2 != 0
     v.place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }

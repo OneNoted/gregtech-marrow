@@ -1,0 +1,201 @@
+namespace gregtech
+
+priv const PRODUCTION: str = """
+alloy_blast_smelter|alloy_blast_smelter/tin_alloy
+bronze_large_boiler|large_boiler/gtceu_oil
+steel_large_boiler|large_boiler/gtceu_oil
+titanium_large_boiler|large_boiler/gtceu_oil
+tungstensteel_large_boiler|large_boiler/gtceu_oil
+coke_oven|coke_oven/coal_to_coke
+cracker|cracker/steam_crack_ethane
+distillation_tower|distillation_tower/distill_creosote
+electric_blast_furnace|electric_blast_furnace/aluminium_from_sapphire_gem
+implosion_compressor|implosion_compressor/implode_dust_ender_pearl_tnt
+large_arc_smelter|arc_furnace/tempered_glass
+large_assembler|assembler/chest
+large_autoclave|autoclave/clay_from_dust
+large_brewer|fluid_heater/heat_water_to_steam
+large_centrifuge|centrifuge/butane_separation
+large_chemical_bath|chemical_bath/paper_from_wood_dust
+large_chemical_reactor|large_chemical_reactor/sulfuric_acid_from_sulfur
+large_circuit_assembler|circuit_assembler/nand_chip_ulv_good_board
+large_cutter|lathe/lathe_hsss_nugget_to_round
+large_distillery|distillation_tower/distill_creosote
+large_electrolyzer|electrolyzer/graphite_electrolysis
+large_electromagnet|electromagnetic_separator/separate_hematite_pure_dust_to_dust
+large_engraving_laser|laser_engraver/engrave_ilc_silicon
+large_extractor|extractor/fish_oil_from_cod
+large_extruder|extruder/fluid_cell_tin
+large_maceration_tower|macerator/dirt_from_bio_chaff
+large_material_press|compressor/ice_from_dust
+large_mixer|mixer/flour_to_dough
+large_packer|packer/hay_block
+large_sifting_funnel|sifter/sift_lazurite_purified_ore_to_gems
+large_solidifier|fluid_solidifier/candle
+large_wiremill|wiremill/string_from_polycaprolactam
+mega_blast_furnace|electric_blast_furnace/aluminium_from_sapphire_gem
+mega_vacuum_freezer|vacuum_freezer/ice
+multi_smelter|alloy_smelter/iron_dust_and_tin_dust_into_tin_alloy
+primitive_blast_furnace|primitive_blast_furnace/steel_from_coal_gem
+pyrolyse_oven|pyrolyse_oven/bio_chaff_to_biomass
+steam_grinder|macerator/dirt_from_bio_chaff
+steam_oven|sand
+vacuum_freezer|vacuum_freezer/ice
+"""
+
+priv fn fit_port(shape: Pattern, plan: Plan, mut blocks: [u64], ability: str, name: str) {
+    let .Some(n) = shape.choices.find_index({ c => c.name == ability }) else { return }
+    let id: u64 = pattern_id(name)
+    for existing in [true, false] {
+        for c in plan.checks {
+            if !shape.legend[c.letter.to_u64()].contains(n.to_u8()) { continue }
+            let j: u64 = c.index.to_u64()
+            let old: u64 = blocks[j]
+            if shape.choices[n].blocks.contains(old) != existing { continue }
+            if !existing && shape.choices.find_index({ rule => (rule.name.starts_with("@") || rule.name == "steam_input_bus") && rule.blocks.contains(old) }) is .Some(_) { continue }
+            blocks[j] = id
+            if shape.check(plan, blocks) == .Formed { return }
+            blocks[j] = old
+        }
+    }
+}
+
+priv fn production_site(mut p: Plant, name: str) needs { marrow.WorldRead } {
+    p.forget()
+    let i: u32 = plant_at(mut p, name, BASE)
+    let k: u64 = p.rig(i).pattern ?? 999
+    let shape: view Pattern = p.rigs.patterns[k]
+    let plan: Plan = shape.plan(BASE, 2, 0, false, shape.extra)
+    let blocks: Vec<u64> = example(shape, plan)
+    for (ability, part) in [
+        ("@input_energy", "iv_energy_input_hatch"), ("@maintenance", "auto_maintenance_hatch"),
+        ("@import_items", "hv_input_bus"), ("@export_items", "hv_output_bus"),
+        ("@import_fluids", "ev_input_hatch_4x"), ("@export_fluids", "ev_output_hatch_4x"),
+        ("@export_fluids_1x", "ev_output_hatch"), ("steam_input_bus", "steam_input_bus"), ("steam_output_bus", "steam_output_bus"),
+    ] { fit_port(shape, plan, mut blocks, ability, part) }
+    assert shape.check(plan, blocks) == .Formed
+    let states: Vec<u32> = Vec.filled(blocks.len(), 0)
+    assert p.attach(i, plan, blocks, states)
+    p.machines[0].multi.formed = true
+    if p.machines[0].multi.steam is .Some(h) {
+        p.machines[h.to_u64()].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 64000, size: 64000 }
+    }
+}
+
+priv fn stock_site(mut p: Plant, r: MachineRecipe, samples: Map<(u8, u64), u64>) {
+    let (a, b): (u64, u64) = (0, 0)
+    for h in p.machines[0].multi.parts {
+        if p.rig(h).role != .Input { continue }
+        if p.rig(h).items_in > 0 { a = h.to_u64() }
+        if !p.rig(h).tanks.is_empty() { b = h.to_u64() }
+    }
+    let (item, tank): (u64, u64) = (0, 0)
+    for j in r.start..r.outputs {
+        let s: Stuff = p.book.table.stuff[j]
+        let id: u64 = samples.lookup((s.kind, s.what)) ?? s.what
+        if s.kind == CIRCUIT {
+            p.machines[a].current.circuit = .Some(s.what.to_u8())
+        } else if s.is_fluid() {
+            p.machines[b].tanks[tank].fluid = id
+            p.machines[b].tanks[tank].amount = s.amount
+            tank += 1
+        } else {
+            p.machines[a].items[item] = Stack { item: id, count: s.amount }
+            item += 1
+        }
+    }
+    if p.rig(0).role == .Large {
+        p.machines[b].tanks[1].fluid = id_of("minecraft:water")
+        p.machines[b].tanks[1].amount = 16000
+        p.machines[0].boiler.heat = 100
+    }
+    for k in 0..p.rig(0).recipes.len() {
+        if p.rig(0).recipes[k] == r.kind { p.machines[0].current.recipe_type = k.to_u8(); break }
+    }
+}
+
+priv fn produced(p: Plant, s: Stuff) -> bool {
+    for j in 0..=p.machines[0].multi.parts.len() {
+        let h: u32 = handler(p.machines[0], 0, j)
+        let r: view Rig = p.rig(h)
+        if h != 0 && r.role != .Output { continue }
+        let m: view Machine = p.machines[h.to_u64()]
+        if s.is_fluid() {
+            for t in m.tanks { if t.fluid == s.what && t.amount >= s.amount { return true } }
+        } else {
+            for n in r.items_in..r.items_in + r.items_out {
+                if m.items[n].item == s.what && m.items[n].count >= s.amount { return true }
+            }
+        }
+    }
+    false
+}
+
+priv fn verify_site(mut p: Plant, recipe: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let r: MachineRecipe = p.book.table.recipes[recipe]
+    let boiler: bool = p.rig(0).role == .Large
+    p.machines[0].work.stop_after = true
+    for _ in 0..=r.ticks * 2 + 300 {
+        for j in 0..p.machines[0].current.grid.hatches.len() {
+            let h: u32 = p.machines[0].current.grid.hatches[j]
+            p.machines[h.to_u64()].energy = p.rig(h).power.capacity
+        }
+        p.clock += 1
+        let busy: bool = if boiler { p.large_boiler(0) } else { p.run_batch(0) }
+        assert p.machines[0].work.recipe == .Some(recipe)
+        if p.machines[0].work.status == .Paused { break }
+        assert busy
+    }
+    assert p.machines[0].work.status == .Paused
+    if boiler { assert produced(p, Stuff { kind: FLUID, what: id_of(STEAM_FLUID) }); return }
+    for j in r.outputs..r.conditions {
+        let s: Stuff = p.book.table.stuff[j]
+        if s.chance == s.max_chance { assert produced(p, s) }
+    }
+}
+
+test "production table finishes a real recipe in every ordinary batch controller" {
+    let source: Book = Book.load()?
+    let entries: Map<str, Vec<str>> = test_members(source)?
+    let known: RecipeTags = tags()
+    let samples: Map<(u8, u64), u64> = Map.new()
+    entries.for_each { tag, ids =>
+        for id in ids { known.items.add(id_of(tag), id_of(id)) }
+        samples.insert((ITEM_TAG, id_of(tag)), id_of(ids[0]))
+    }
+    for name in ["water", "oil", "steam", "creosote", "oxygen", "tin", "ethane", "butane", "wax"] {
+        let id: u64 = if name == "water" { id_of("minecraft:water") } else { pattern_id(name) }
+        known.fluids.add(id_of("c:$name"), id)
+        samples.insert((FLUID_TAG, id_of("c:$name")), id)
+    }
+    let p: Plant = Plant.new(Rigs.load(source.materials), RecipeBook.index(source.machine_table()?, move known))
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for x in [-1i32, 0, 1] {
+        for z in [-2i32, -1, 0, 1] { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) }
+    }
+    let sand: u64 = id_of("minecraft:sand")
+    marrow.sim_add_cooking_recipe(sim, marrow.COOKING_SMELTING, sand, marrow.CookingMatch {
+        result: to_handle(Stack { item: id_of("minecraft:glass"), count: 1 }), experience: 0.1, cooking_time: 200
+    })
+    provide { marrow.SimHost(sim) } {
+        let sites: Vec<Vec<str>> = rows(PRODUCTION)
+        let covered: Set<u64> = Set.new()
+        for row in sites {
+            assert covered.insert(pattern_id(row[0]))
+            production_site(mut p, row[0])
+            let recipe: u64 = if row[1] == "sand" { p.book.cook(0, sand) ?? 999999 } else {
+                let key: u64 = pattern_id(row[1])
+                p.book.table.recipes.find_index({ r => r.id == key }) ?? 999999
+            }
+            assert recipe < p.book.table.recipes.len()
+            let r: MachineRecipe = p.book.table.recipes[recipe]
+            stock_site(mut p, r, samples)
+            verify_site(mut p, recipe)
+        }
+        for r in p.rigs.all {
+            if r.job == .Grid || r.role is .Large | .Parallel | .Coke | .Furnace { assert covered.contains(r.id) }
+        }
+        assert covered.len() == 40
+    }
+}

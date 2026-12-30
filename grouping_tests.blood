@@ -1,0 +1,110 @@
+namespace gregtech
+
+priv fn named_part(p: Plant, name: str) -> u64 {
+    for h in p.machines[0].multi.parts { if p.rig(h).name == name { return h.to_u64() } }
+    999
+}
+
+priv fn assembly_fixture() -> Plant needs { marrow.WorldRead, marrow.WorldWrite } {
+    let p: Plant = sample_plant("assembler", 100, 30, [
+        Stuff { kind: ITEM, what: 101 }, Stuff { kind: ITEM, what: 102 },
+        Stuff { kind: CIRCUIT, what: 6 }, Stuff { kind: FLUID, what: 103, amount: 50 },
+        Stuff { kind: ITEM, what: 104 },
+    ], 4)
+    let _ = build(mut p, "large_assembler", [
+        (0, "hv_energy_input_hatch"), (1, "auto_maintenance_hatch"), (2, "iv_parallel_hatch"),
+        (3, "lv_input_bus"), (4, "luv_dual_input_hatch"), (5, "lv_output_bus"), (6, "mv_output_bus"),
+    ])
+    let power: u64 = named_part(p, "hv_energy_input_hatch")
+    p.machines[power].energy = 32000
+    let dual: u64 = named_part(p, "luv_dual_input_hatch")
+    p.machines[dual].items[0] = Stack { item: 102, count: 8 }
+    p.machines[dual].tanks[0] = Tank { fluid: 103, amount: 400, size: 16000 }
+    p.control(dual.to_u32(), 17)
+    move p
+}
+
+test "painted groups share plain inputs, keep circuits separate and remember the output colour after loading" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = assembly_fixture()
+        let plain: u64 = named_part(p, "lv_input_bus")
+        let dual: u64 = named_part(p, "luv_dual_input_hatch")
+        let other: u64 = named_part(p, "lv_output_bus")
+        let dest: u64 = named_part(p, "mv_output_bus")
+        let hatch: u64 = named_part(p, "iv_parallel_hatch")
+        assert p.machines[dual].items.len() == 4 && p.machines[dual].tanks.len() == 2
+        p.machines[plain].items[0] = Stack { item: 101, count: 8 }
+        p.machines[plain].paint = 1
+        p.machines[dual].paint = 2
+        p.machines[other].paint = 1
+        p.machines[dest].paint = 2
+        assert !p.run_batch(0)
+        assert p.machines[dual].tanks[0].amount == 400 && p.machines[plain].items[0].count == 8
+        p.machines[plain].paint = 0
+        assert p.machines[0].current.grid.parallel == 4
+        p.control(hatch.to_u32(), 1)
+        p.control(hatch.to_u32(), 1)
+        p.control(0, 8)
+        assert p.run_batch(0)
+        assert p.machines[0].work.parallel == 4 && p.machines[0].work.ticks == 100 && p.machines[0].work.eu == 240
+        assert p.machines[dual].tanks[0].amount == 200 && p.machines[plain].items[0].count == 4
+        p.machines[0].work.stop_after = true
+        for _ in 0..50 { assert p.run_batch(0) }
+        restore(mut p)?
+        assert p.machines[0].current.grid.parallel == 2 && p.machines[0].multi.colour == 2
+        for _ in 0..50 { let _ = p.run_batch(0) }
+        assert p.machines[other].items[0].is_empty()
+        assert p.machines[dest].items[0] == Stack { item: 104, count: 4 }
+    }
+}
+
+test "distinct dual hatches supply a whole recipe alone and never drain an earlier bus" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = assembly_fixture()
+        let first: u64 = named_part(p, "lv_input_bus")
+        let dual: u64 = named_part(p, "luv_dual_input_hatch")
+        p.machines[first].items[0] = Stack { item: 101, count: 8 }
+        p.control(dual.to_u32(), 45)
+        assert !p.run_batch(0)
+        p.machines[dual].items[1] = Stack { item: 101, count: 4 }
+        p.wake(dual.to_u32())
+        assert p.run_batch(0)
+        assert p.machines[first].items[0].count == 8 && p.machines[dual].items[1].is_empty()
+        assert p.machines[dual].tanks[0].amount == 200
+        restore(mut p)?
+        assert p.machines[dual].multi.distinct && p.machines[dual].current.circuit == .Some(6)
+        let v: View = View.decode(p.view(dual.to_u32(), Stack {}).encode())?
+        assert v.distinct && v.circuit == 6
+        p.remove(dual.to_u32())
+        assert !p.machines[0].multi.formed && p.machines[0].work.ticks == 0
+    }
+}
+
+test "parallel control limits, voiding and active recipe type locks" {
+    let p: Plant = small_plant([], [])
+    for (name, cap) in [("iv", 4u32), ("luv", 16), ("zpm", 64), ("uv", 256)] {
+        let h: u32 = plant_at(mut p, "${name}_parallel_hatch", BASE)
+        assert p.view(h, Stack {}).parallel == cap
+        for _ in 0..18 { p.control(h, 46) }
+        assert p.view(h, Stack {}).parallel == 1
+        for _ in 0..18 { p.control(h, 47) }
+        assert p.view(h, Stack {}).parallel == cap
+        p.remove(h)
+    }
+    let i: u32 = plant_at(mut p, "large_distillery", BASE)
+    for mode in [1u8, 2, 3, 0] {
+        p.control(i, 3)
+        assert p.machines[i.to_u64()].multi.voiding == mode
+    }
+    p.control(i, 9)
+    assert p.machines[i.to_u64()].current.recipe_type == 1
+    p.machines[i.to_u64()].work.ticks = 10
+    p.control(i, 9)
+    assert p.machines[i.to_u64()].current.recipe_type == 1
+}

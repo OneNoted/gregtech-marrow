@@ -17,6 +17,10 @@ pub enum Role {
     Output
     Maintenance
     Muffler
+    ParallelHatch
+    Turbine
+    Engine
+    Rotor
 }
 
 pub struct Assembly {
@@ -36,6 +40,12 @@ pub struct Assembly {
     pub rate: u32 = 0
     pub biome: i32 = 0
     pub automatic: bool = true
+    pub rpm: u32 = 0
+    pub running: u32 = 0
+    pub boost: bool = false
+    pub distinct: bool = false
+    pub colour: u32 = 0
+    pub limit: u32 = 0
     pub voiding: u8 = 0
     pub fixed: u8 = 63
     pub service: u32 = 0
@@ -53,6 +63,8 @@ pub struct Structures {
 
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
+        "LargeTurbine" => .Turbine, "LargeCombustionEngine" => .Engine, "RotorHolderPart" => .Rotor,
+        "ParallelHatchPart" => .ParallelHatch,
         "CokeOven" => .Coke, "PrimitiveBlastFurnace" => .Furnace, "CharcoalPileIgniter" => .Pile,
         "PrimitivePump" => .Pump, "LargeBoiler" => .Large, "SteamParallelMultiblock" => .Parallel,
         "MultiblockTank" => .Reservoir, "TankValvePart" => .Valve, "CokeOvenHatch" => .CokeHatch,
@@ -74,6 +86,10 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
     match r.role {
         .Coke => { r.items_in = 1; r.items_out = 1; r.tanks = [32000] },
         .Furnace => { r.items_in = 3; r.items_out = 3 },
+        .Turbine | .Engine => r.tier = match m.id {
+            "steam_large_turbine" => 3, "gas_large_turbine" | "large_combustion_engine" => 4, _ => 5,
+        },
+        .Rotor => r.items_in = 1,
         .SteamHatch => r.tanks = [64000],
         .Reservoir => {},
         .Muffler => r.items_out = size * size,
@@ -322,7 +338,12 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
 }
 
 priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
-    b.push_byte(m.work.parallel.to_u8())
+    b.push_u32_le(m.multi.rpm)
+    b.push_u32_le(m.multi.running)
+    b.push_byte(if m.multi.boost { 1 } else { 0 })
+    b.push_byte(if m.multi.distinct { 1 } else { 0 })
+    b.push_u32_le(m.multi.colour)
+    b.push_u32_le(m.multi.limit)
     b.push_byte(m.multi.throttle.to_u8())
     b.push_byte(m.multi.fixed)
     b.push_byte(m.multi.duration.to_u8())
@@ -339,11 +360,16 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
 }
 
 priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails { BadSave } {
-    m.work.parallel = std.num.clamp(small(mut r)?.to_u32(), 1, 8)
+    m.multi.rpm = std.num.min(10000, word(mut r)?)
+    m.multi.running = word(mut r)? % 72000
+    m.multi.boost = small(mut r)? != 0
+    m.multi.distinct = small(mut r)? != 0
+    m.multi.colour = word(mut r)?
+    m.multi.limit = word(mut r)?
     m.multi.throttle = std.num.clamp(small(mut r)?.to_u32(), 25, 100)
     m.multi.fixed = small(mut r)?
     m.multi.duration = std.num.clamp(small(mut r)?.to_u32(), 90, 110)
-    m.multi.voiding = small(mut r)?
+    m.multi.voiding = small(mut r)? & 3
     m.multi.automatic = small(mut r)? != 0
     m.multi.service = word(mut r)?
     m.multi.rate = word(mut r)?

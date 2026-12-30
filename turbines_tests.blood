@@ -1,0 +1,140 @@
+namespace gregtech
+
+priv fn fuel_tank(name: str, amount: u32) -> Tank {
+    Tank { fluid: pattern_id(name), amount, size: 128000 }
+}
+
+priv fn turbine(mut p: Plant, name: str, holder: str) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let changes: Vec<(u64, str)> = [(5, "auto_maintenance_hatch"), (30, "ev_input_hatch"), (16, holder.clone()), (19, "iv_energy_output_hatch")]
+    if name != "gas_large_turbine" { changes.push((13, "lv_output_hatch")) }
+    let _ = build(mut p, name, changes)
+    let h: u64 = named_part(p, holder)
+    let d: u64 = named_part(p, "iv_energy_output_hatch")
+    p.machines[h].facing = 5
+    p.machines[d].facing = 4
+    if name == "gas_large_turbine" {
+        let muffler: u64 = part_of(p, 0, .Muffler)
+        p.machines[muffler].facing = 3
+    }
+    p.machines[h].items[0] = Stack { item: pattern_id("turbine_rotor"), count: 1 }
+}
+
+test "large turbine halves short fuel loads, accelerates and coasts, saves rotor wear and supplies a machine" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        turbine(mut p, "steam_large_turbine", "hv_rotor_holder")
+        let h: u64 = named_part(p, "hv_rotor_holder")
+        let feed: u64 = named_part(p, "ev_input_hatch")
+        let dest: u64 = named_part(p, "lv_output_hatch")
+        let d: u64 = named_part(p, "iv_energy_output_hatch")
+        p.machines[h].offset = 0
+        p.machines[feed].tanks[0] = fuel_tank("steam", 640 * 30)
+        let .Some(w) = p.wheel(h.to_u32()) else { assert false; return }
+        assert w.power == 130 && w.efficiency == 105 && w.life == 45600
+        assert p.run_batch(0)
+        assert p.machines[0].work.parallel == 21 && p.machines[0].work.eu == 0
+        for _ in 0..5 { p.clock += 1; assert p.run_batch(0) }
+        restore(mut p)?
+        assert p.machines[h].multi.rpm == 5 && p.machines[0].work.progress == 5
+        p.machines[0].work.stop_after = true
+        for _ in 0..5 { p.clock += 1; let _ = p.run_batch(0) }
+        assert p.machines[dest].tanks[0].amount == 84
+        assert p.coast(h.to_u32()) && p.machines[h].multi.rpm == 7
+        p.machines[h].multi.rpm = 4999
+        p.machines[feed].tanks[0] = fuel_tank("steam", 640 * 42)
+        p.control(0, 4)
+        assert p.run_batch(0)
+        assert p.machines[0].work.eu == -1330
+        p.machines[h].offset = 0
+        p.clock = 20
+        assert p.run_batch(0)
+        assert p.machines[h].multi.rpm == 5000 && noted(p.machines[h].items[0].meta, WEAR) == .Some(1)
+        let c: Cell = p.machines[d].spot.cell.step(4, 1)
+        let machine: u32 = plant_at(mut p, "iv_forge_hammer", c)
+        for _ in 0..7 { p.clock += 1; assert p.run_batch(0) }
+        let _ = p.emit(d.to_u32())
+        assert p.machines[machine.to_u64()].energy == 8192
+        p.remove(h.to_u32())
+        assert !p.machines[0].multi.formed && p.machines[0].work.status == .Idle
+    }
+}
+
+test "large turbines respect the blade material and holder tier, check clearance and wear out" {
+    let p: Plant = production_plant()?
+    for (name, fuel, holder, runs, ticks) in [
+        ("gas_large_turbine", "methane", "iv_rotor_holder", 256u32, 10u32),
+        ("plasma_large_turbine", "helium_plasma", "iv_rotor_holder", 8, 56),
+    ] {
+        p.forget()
+        p.book.tags.fluids.add(id_of("c:$fuel"), pattern_id(fuel))
+        let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+        defer marrow.sim_close(move sim)
+        marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+        provide { marrow.SimHost(sim) } {
+            turbine(mut p, name, holder)
+            let h: u64 = named_part(p, holder)
+            let feed: u64 = named_part(p, "ev_input_hatch")
+            p.machines[feed].tanks[0] = fuel_tank(fuel, 2048)
+            let recipe: u64 = p.book.table.recipes.find_index({ r => r.id == pattern_id("assembler/assemble_aluminium_turbine_blade") }) ?? 999999
+            let row: MachineRecipe = p.book.table.recipes[recipe]
+            let rotor: Stack = product(p.book.table.stuff[row.outputs], 1)
+            assert noted(rotor.meta, BLADE) == .Some(id_of("aluminium").to_i64())
+            p.machines[h].items[0] = rotor
+            let front: Cell = p.machines[h].spot.cell.step(5, 1).step(UP, 1)
+            marrow.WorldWrite.set_block(0, front.x, front.y, front.z, 450)
+            assert !p.run_batch(0)
+            marrow.WorldWrite.set_block(0, front.x, front.y, front.z, 0)
+            p.wake(h.to_u32())
+            p.machines[h].multi.rpm = 3500
+            assert p.run_batch(0)
+            assert p.machines[0].work.parallel == runs && p.machines[0].work.ticks == ticks
+            let d: u64 = named_part(p, "iv_energy_output_hatch")
+            p.machines[0].work.stop_after = true
+            for _ in 0..ticks { p.clock += 1; let _ = p.run_batch(0) }
+            assert p.machines[d].energy == ticks.to_i64() * (if runs == 8 { 4096 } else { 2048 })
+            let .Some(w) = p.wheel(h.to_u32()) else { assert false; return }
+            assert p.machines[h].items[0].note(WEAR, w.life.to_i64() - 1)
+            p.control(0, 4)
+            assert p.run_batch(0)
+            p.machines[h].offset = 0
+            p.clock = 60
+            assert !p.run_batch(0) && p.machines[h].items[0].is_empty()
+        }
+    }
+}
+
+test "large combustion engines take lubricant every 72 working ticks and boost the next batch" {
+    let p: Plant = production_plant()?
+    p.book.tags.fluids.add(id_of("c:diesel"), pattern_id("diesel"))
+    for (name, gas, rate, power) in [
+        ("large_combustion_engine", "oxygen", 1u32, 6144i64),
+        ("extreme_combustion_engine", "liquid_oxygen", 4, 32768),
+    ] {
+        p.forget()
+        let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+        defer marrow.sim_close(move sim)
+        marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+        provide { marrow.SimHost(sim) } {
+            let _ = build(mut p, name, [(4, "luv_energy_output_hatch"), (10, "auto_maintenance_hatch"), (12, "hv_muffler_hatch"), (14, "ev_input_hatch_4x")])
+            let h: u64 = named_part(p, "ev_input_hatch_4x")
+            let exhaust: u64 = part_of(p, 0, .Muffler)
+            p.machines[exhaust].facing = 5
+            p.machines[h].tanks[0] = fuel_tank("diesel", 6000)
+            p.machines[h].tanks[1] = fuel_tank(gas, rate * 100)
+            assert !p.run_batch(0)
+            p.machines[h].tanks[2] = fuel_tank("lubricant", 3)
+            p.wake(h.to_u32())
+            assert p.run_batch(0)
+            assert p.machines[0].work.eu == -volts(p.rig(0).tier)
+            for _ in 0..15 { p.clock += 1; assert p.run_batch(0) }
+            assert p.machines[0].work.eu == -power && p.machines[h].tanks[2].amount == 2
+            restore(mut p)?
+            assert p.machines[0].multi.boost && p.machines[0].multi.running == 15
+            for _ in 15..73 { p.clock += 1; assert p.run_batch(0) }
+            assert p.machines[h].tanks[2].amount == 1 && p.machines[h].tanks[1].amount == rate * 27
+        }
+    }
+}

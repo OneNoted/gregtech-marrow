@@ -1,0 +1,248 @@
+namespace gregtech
+
+priv const BLADE: str = "gtceu:blade"
+priv const WEAR: str = "gtceu:rotor_wear"
+
+@derive(Copy)
+pub struct Wheel {
+    pub power: u32
+    pub efficiency: u32
+    pub life: u32
+    pub damage: f32
+    pub rgb: u32
+}
+
+priv fn wheels(materials: Materials) -> Map<u64, Wheel> {
+    let list: Map<u64, Wheel> = Map.new()
+    for m in materials.all {
+        let .Some(r) = m.rotor else { continue }
+        list.insert(id_of(m.name), Wheel {
+            power: r.power, efficiency: r.efficiency, life: 800 * std.f64.pow(r.durability.to_f64(), 0.65).to_u32()
+            damage: r.milli_damage.to_f32() / 1000.0, rgb: m.rgb
+        })
+    }
+    move list
+}
+
+pub fn Plant.wheel(p: Plant, h: u32) -> Option<Wheel> needs { marrow.WorldRead } {
+    let rotor: Stack = p.machines[h.to_u64()].items[0]
+    if rotor.item != pattern_id("turbine_rotor") || rotor.count != 1 { return .None }
+    p.rigs.rotor_stats(rotor.meta)
+}
+
+priv fn max_speed(tier: u8) -> u32 {
+    2000 + tier.to_u32() * 1000
+}
+
+priv fn intake_bounds(m: Machine) -> Bounds {
+    let face: u64 = m.facing.to_u64()
+    let top: u64 = if face < 2 { 2 } else { UP }
+    let side: u64 = if face < 2 { 5 } else { right_of(face) }
+    let front: Cell = m.spot.cell.step(face, 1)
+    Bounds.between(front.step(top, -1).step(side, -1), front.step(top, 1).step(side, 1))
+}
+
+priv fn clear_intake(m: Machine, center: bool) -> bool needs { marrow.WorldRead } {
+    let b: Bounds = intake_bounds(m)
+    for j in 0..b.volume() {
+        if !center && j == 4 { continue }
+        let c: Cell = b.cell(j.to_u32())
+        if marrow.WorldRead.get_block(m.spot.dim, c.x, c.y, c.z) != 0 { return false }
+    }
+    true
+}
+
+pub fn Plant.connect_generator(mut p: Plant, i: u32, parts: [u32]) -> bool {
+    let g: Grid = Grid {}
+    for h in parts {
+        if p.rig(h).power.kind == .Outlet { g.hatches.push(h) }
+        if p.rig(h).role == .Rotor { g.holder = .Some(h) }
+    }
+    if g.hatches.len() != 1 { return false }
+    if p.rig(i).role == .Turbine && g.holder is .None { return false }
+    let intake: u64 = (g.holder ?? i).to_u64()
+    let plane: Bounds = intake_bounds(p.machines[intake])
+    if p.machines[i.to_u64()].multi.bounds is .Some(b) { p.machines[i.to_u64()].multi.bounds = .Some(b.union(plane)) }
+    p.machines[i.to_u64()].current.grid = move g
+    true
+}
+
+pub fn Plant.generator_ready(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let tier: u8 = p.rig(i).tier
+    let .Some(h) = p.machines[n].current.grid.holder else {
+        return clear_intake(p.machines[n], false) && p.auxiliary(i, pattern_id("lubricant"), 1, false)
+    }
+    let .Some(w) = p.wheel(h) else { return false }
+    if p.rig(h).tier < tier || !clear_intake(p.machines[h.to_u64()], true) { return false }
+    let extra: u32 = (p.rig(h).tier - tier).to_u32()
+    p.machines[n].current.grid.voltage = 2 * volts(tier) * (w.power << extra).to_i64() / 100
+    p.machines[n].current.grid.efficiency = std.num.max(100, w.efficiency * (100 + 10 * extra) / 100)
+    true
+}
+
+pub fn Plant.generator_order(p: Plant, i: u32, r: MachineRecipe, fluids: [RecipeSlot]) -> Option<(Order, u32)> {
+    if r.eu >= 0 || r.outputs != r.start + 1 { return .None }
+    let m: view Machine = p.machines[i.to_u64()]
+    let g: view Grid = m.current.grid
+    let cost: i64 = -r.eu
+    let o: Order = Order { ticks: p.base_burn(i, r.ticks), eu: 0, outputs: (r.outputs, r.conditions) }
+    let fuel: Stuff = p.book.table.stuff[r.start]
+    let amount: u64 = 0
+    for s in fluids { if accepts(fuel, s, p.book.tags.fluids) { amount += s.amount.to_u64() } }
+    let enough: u64 = amount / fuel.amount.to_u64()
+    let runs: u32 = 0
+    if g.holder is .Some(h) {
+        if g.voltage <= cost { return .None }
+        let limit: u32 = ((g.voltage + cost - 1) / cost).to_u32()
+        runs = limit
+        while runs.to_u64() > enough { runs /= 2 }
+        let peak: i64 = if runs == limit { g.voltage } else { cost * runs.to_i64() }
+        let speed: i64 = p.machines[h.to_u64()].multi.rpm.to_i64()
+        let full: i64 = max_speed(p.rig(h).tier).to_i64()
+        o.eu = -(peak * speed * speed / (full * full))
+        o.ticks = std.num.max(1, o.ticks * g.efficiency / 100)
+    } else {
+        let limit: i64 = volts(p.rig(i).tier) * (if m.multi.boost { 2 } else { 1 }) / cost
+        runs = std.num.min(limit.to_u64(), enough).to_u32()
+        o.eu = r.eu * runs.to_i64()
+        if m.multi.boost { o.eu = if p.rig(i).tier == 5 { o.eu * 2 } else { o.eu * 3 / 2 } }
+    }
+    if runs == 0 { return .None }
+    .Some((o, runs))
+}
+
+priv fn Plant.auxiliary(mut p: Plant, i: u32, fluid: u64, need: u32, consume: bool) -> bool {
+    let n: u64 = i.to_u64()
+    for j in 0..p.machines[n].multi.parts.len() {
+        let h: u32 = p.machines[n].multi.parts[j]
+        if p.rig(h).role != .Input { continue }
+        for k in 0..p.machines[h.to_u64()].tanks.len() {
+            let t: Tank = p.machines[h.to_u64()].tanks[k]
+            if t.fluid != fluid || t.amount < need { continue }
+            if consume {
+                let _ = p.machines[h.to_u64()].tanks[k].drain(need)
+                p.wake(h)
+            }
+            return true
+        }
+    }
+    false
+}
+
+priv fn Plant.spin(mut p: Plant, h: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = h.to_u64()
+    if p.machines[n].items[0].is_empty() { return false }
+    let speed: u32 = p.machines[n].multi.rpm
+    if speed == 0 { p.queue(h) }
+    p.machines[n].multi.rpm = std.num.min(speed + 1, max_speed(p.rig(h).tier))
+    if (p.clock + p.machines[n].offset.to_u64()) % 20 != 0 { return true }
+    let .Some(w) = p.wheel(h) else { return false }
+    let damage: i64 = (noted(p.machines[n].items[0].meta, WEAR) ?? 0) + 1
+    if damage >= w.life.to_i64() {
+        p.machines[n].items[0] = Stack {}
+        p.machines[n].multi.rpm = 0
+        return false
+    }
+    p.machines[n].items[0].note(WEAR, damage)
+}
+
+pub fn Plant.coast(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    let speed: u32 = p.machines[n].multi.rpm
+    if speed == 0 { return false }
+    for owner in p.machines[n].multi.owners {
+        if p.machines[owner.to_u64()].work.status == .Working { return true }
+    }
+    p.machines[n].multi.rpm = if p.machines[n].items[0].is_empty() { 0 } else { std.num.max(3, speed) - 3 }
+    p.machines[n].multi.rpm > 0
+}
+
+pub fn Plant.generate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let outlet: u32 = p.machines[n].current.grid.hatches[0]
+    let at: u64 = outlet.to_u64()
+    let amount: i64 = -p.machines[n].work.eu
+    let e: Power = p.rig(outlet).power
+    if amount > e.capacity - p.machines[at].energy {
+        p.machines[n].work.status = .Waiting
+        return false
+    }
+    if p.machines[n].current.grid.holder is .Some(h) {
+        if !p.spin(h) { p.machines[n].work.rest(); return false }
+    } else {
+        let timer: u32 = p.machines[n].multi.running
+        if timer % 72 == 0 && !p.auxiliary(i, pattern_id("lubricant"), 1, true) {
+            p.machines[n].work.rest()
+            return false
+        }
+        let tier: u8 = p.rig(i).tier
+        let gas: u64 = if tier == 5 { pattern_id("liquid_oxygen") } else { pattern_id("oxygen") }
+        let boosted: bool = e.voltage >= volts(tier + 1) && p.auxiliary(i, gas, if tier == 5 { 4 } else { 1 }, true)
+        p.machines[n].multi.boost = boosted
+        p.machines[n].multi.running = (timer + 1) % 72000
+    }
+    p.machines[at].energy += amount
+    p.queue(outlet)
+    true
+}
+
+pub fn Plant.rotor_running(p: Plant, i: u32) -> bool {
+    for h in p.machines[i.to_u64()].multi.owners {
+        if p.machines[h.to_u64()].work.ticks > 0 { return true }
+    }
+    false
+}
+
+pub fn Plant.generator_numbers(p: Plant, i: u32) -> Vec<i32> {
+    let m: view Machine = p.machines[i.to_u64()]
+    if !m.multi.formed { return [] }
+    if p.rig(i).role == .Engine { return [if m.multi.boost { 1 } else { 0 }] }
+    let g: view Grid = m.current.grid
+    let .Some(h) = g.holder else { return [] }
+    [p.machines[h.to_u64()].multi.rpm.to_i32(), max_speed(p.rig(h).tier).to_i32(), g.efficiency.to_i32(), g.voltage.to_i32()]
+}
+
+pub fn Window.generator_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    picture_at("base/display_steel", (162.0, 121.0), (x + 7.0, y + 4.0))
+    write_text("gt.title", localized("block.gtceu.${r.name}"), x + 11.0, y + 9.0, 1.0, WHITE_INK)
+    let state: str = if !w.view.formed { "gtceu.multiblock.invalid_structure" } else { match w.view.status {
+        1 => "gtceu.multiblock.running", 2 => "gtceu.multiblock.waiting", 3 => "gtceu.multiblock.work_paused", _ => "gtceu.multiblock.idling",
+    } }
+    write_text("gt.status", localized(state), x + 11.0, y + 22.0, 0.8, WHITE_INK)
+    let values: [i32] = w.view.numbers.view_of()
+    let power: i64 = if w.view.status == 1 { -w.view.eu } else { 0 }
+    if values.len() == 4 {
+        let lines: [str; 3] = [
+            filled(localized("gtceu.multiblock.turbine.rotor_speed"), ["${values[0]}", "${values[1]}"]),
+            filled(localized("gtceu.multiblock.turbine.efficiency"), ["${values[2]}"]),
+            filled(localized("gtceu.multiblock.turbine.energy_per_tick"), ["$power", "${values[3]}"]),
+        ]
+        for j in 0..3u64 { write_text("gt.line.$j", lines[j], x + 11.0, y + 36.0 + j.to_f32() * 13.0, 0.8, WHITE_INK) }
+    } else if values.len() == 1 {
+        write_text("gt.production", filled(localized("gtceu.multiblock.turbine.energy_per_tick_maxed"), ["$power"]), x + 11.0, y + 36.0, 0.8, WHITE_INK)
+        if values[0] != 0 {
+            let key: str = if r.tier == 5 { "liquid_oxygen_boosted" } else { "oxygen_boosted" }
+            write_text("gt.boost", localized("gtceu.multiblock.large_combustion_engine.$key"), x + 11.0, y + 49.0, 0.8, WHITE_INK)
+        }
+    }
+    w.control(x + 14.0, y + 99.0, 4, if w.view.status == 3 { "[>]" } else { "[II]" })
+}
+
+priv fn Rigs.rotor_stats(rigs: Rigs, meta: u32) -> Option<Wheel> needs { marrow.WorldRead } {
+    let material: u64 = (noted(meta, BLADE) ?? id_of("steel").to_i64()).to_u64()
+    rigs.wheels.lookup(material)
+}
+
+pub fn Window.rotor_panel(w: Window, rigs: Rigs, x: f32, y: f32) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    if w.view.items.is_empty() || w.view.items[0].item != pattern_id("turbine_rotor") { return }
+    let meta: u32 = w.view.items[0].meta
+    let .Some(wheel) = rigs.rotor_stats(meta) else { return }
+    let used: i64 = std.num.clamp(noted(meta, WEAR) ?? 0, 0, wheel.life.to_i64())
+    let percent: i64 = 100 - 100 * used / wheel.life.to_i64()
+    let colour: u32 = (wheel.rgb << 8) | 255
+    let art: u64 = id_of("gtceu:textures/item/tools/turbine.png")
+    let _ = marrow.Ui.sprite(art, marrow.rect(0.0, 0.0, 16.0, 16.0), marrow.rect(x + 24.0, y + 26.0, 32.0, 32.0), colour)
+    let line: str = filled(localized("gtceu.multiblock.turbine.rotor_durability"), ["$percent"])
+    write_text("gt.wear", line, x + 24.0, y + 64.0, 0.85, if percent <= 10 { 0xcc0000ff } else { INK })
+}

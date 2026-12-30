@@ -122,7 +122,7 @@ pub fn Plant.large_boiler(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead
     if !formed { return heat > 0 && p.machines[n].multi.fault is .Some(_) }
     if tick % 5 == 0 {
         let need: u32 = if heat >= 100 { heat * p.machines[n].multi.throttle * 5 / 16000 } else { 0 }
-        let water: u32 = if need == 0 { 0 } else { p.draw_fluid(i, Stuff { kind: FLUID_TAG, what: id_of("c:water") }, need) }
+        let water: u32 = if need == 0 { 0 } else { p.draw_fluid(i, Stuff { kind: FLUID_TAG, what: id_of("c:water") }, need, .None) }
         p.machines[n].multi.rate = water * 32
         if water > 0 { p.distribute(i, Stuff { kind: FLUID, what: id_of(STEAM_FLUID) }, water * 160) }
         if water < need { p.explode_boiler(i); return false }
@@ -145,7 +145,8 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             p.fire(i)
             busy || role == .Furnace
         },
-        .Parallel => p.run_batch(i),
+        .Rotor => p.coast(i),
+        .Parallel | .Turbine | .Engine => p.run_batch(i),
         _ => false,
     }
 }
@@ -155,6 +156,10 @@ pub fn Mod.part_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> Option<boo
     let n: u64 = i.to_u64()
     if role == .Reservoir && !m.plant.machines[n].multi.formed { return .Some(false) }
     let u: User = m.user_of(ev)
+    if role == .Rotor && m.plant.machines[n].multi.rpm > 0 && !u.creative {
+        if m.plant.wheel(i) is .Some(w) { let _ = marrow.WorldWrite.apply_damage(marrow.player_entity(u.player), pattern_id("turbine"), w.damage, ai.EntityId.null()) }
+        return .Some(true)
+    }
     if role == .Pile { return .Some(m.plant.light_pile(i, u, ev.item_hash)) }
     if role == .Maintenance && manual(m.plant.rig(i)) {
         let fixed: u8 = m.plant.machines[n].multi.fixed

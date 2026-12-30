@@ -171,6 +171,7 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets
         w.electric_panel(rig, l, x, y, rigs.cells)
         if rig.mines() { w.drill_lines(rig, x, y) }
     } else { w.panel(rig, l, x, y) }
+    if rig.role == .Rotor && w.view.cover is .None { w.rotor_panel(rigs, x, y) }
     for n in 0..l.tanks.len() {
         if n >= w.view.tanks.len() { break }
         let at: (f32, f32) = (x + l.tanks[n].0, y + l.tanks[n].1)

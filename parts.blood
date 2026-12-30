@@ -77,7 +77,9 @@ priv fn Casing.see_through(c: Casing) -> bool {
 
 pub fn register_parts(mut b: content.ContentPackBuilder) fails { BadMaterial } {
     for p in read_parts()? {
-        b.add_item_in_tab(NS, p.id, content.ItemDef { rarity: p.rarity, ..item_def(p.stack, p.durability, false) }, NS, TAB_ITEMS)
+        let def: content.ItemDef = content.ItemDef { rarity: p.rarity, ..item_def(p.stack, p.durability, false) }
+        if food_of(p.id) is .Some(f) { def = content.ItemDef { category: content.ITEM_FOOD, nutrition: f.0, saturation: f.1, ..def } }
+        b.add_item_in_tab(NS, p.id, def, NS, TAB_ITEMS)
     }
     for name in ["active", "lit", "powered", "inverted", "bloom"] { state(mut b, name, "false,true", content.PROP_BOOL, if name == "bloom" { 1 } else { 0 }) }
     for c in read_casings() {
@@ -119,6 +121,9 @@ priv fn Writer.write_part(mut w: Writer, mut clot: pack.ClotBuilder, p: Thing) {
             entries.push("{\"threshold\":$n,\"model\":{\"type\":\"minecraft:model\",\"model\":\"$one\"}}")
         }
         "{\"type\":\"minecraft:range_dispatch\",\"property\":\"minecraft:custom_model_data\",\"entries\":[${std.text.join(entries, ",")}],\"fallback\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/$id/0\"}}"
+    } else if p.look == "lighter" {
+        let (shut, open): (str, str) = (w.model(mut clot, "item/$id", flat(id.replace("_lighter", "_closed_lighter"))), w.model(mut clot, "item/${id}_open", flat(id)))
+        "{\"type\":\"minecraft:condition\",\"property\":\"minecraft:custom_model_data\",\"on_true\":{\"type\":\"minecraft:model\",\"model\":\"$open\"},\"on_false\":{\"type\":\"minecraft:model\",\"model\":\"$shut\"}}"
     } else if p.look == "cell" {
         let empty: str = w.model(mut clot, "item/$id", flat("$id/base"))
         let full: str = w.model(mut clot, "item/$id/full", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/$id/base\",\"layer1\":\"$NS:item/$id/overlay\"}}")

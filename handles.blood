@@ -24,10 +24,11 @@ priv fn Plant.can_face(p: Plant, i: u32, side: u64) -> bool {
 pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let at: u64 = i.to_u64()
     if p.rig(i).job is .Pipe {
-        if sneaks { p.machines[at].shut ^= 1u8 << side.to_u8() } else { p.join(i, side, !p.machines[at].opens(side)) }
+        if sneaks { p.paths.clear(); p.machines[at].shut ^= 1u8 << side.to_u8() } else { p.join(i, side, !p.machines[at].opens(side)) }
         p.wake(i)
         return true
     }
+    if !sneaks && p.rig(i).store != .None && (p.rig(i).turn == .Never || side != p.machines[at].facing.to_u64()) { p.machines[at].side = side.to_u8(); p.wake(i); return true }
     if side == p.machines[at].facing.to_u64() {
         if !p.rig(i).rolls { return false }
         p.machines[at].roll = (p.machines[at].roll + (if sneaks { 3 } else { 1 })) % 4
@@ -72,6 +73,7 @@ pub fn Mod.use_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs {
     let done: bool = match m.kinds[held.kind].like {
         "wrench" => m.plant.wrench(i, side, sneaks),
         "mallet" => m.plant.mallet(i, ev.player_id, sneaks),
+        "screwdriver" if m.plant.rig(i).store != .None && side == m.plant.machines[i.to_u64()].side.to_u64() => { m.plant.store_switch(i, 5); true },
         "screwdriver" => m.plant.resize_area(i, m.user_of(ev), sneaks) || m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),
         _ => false,
     }

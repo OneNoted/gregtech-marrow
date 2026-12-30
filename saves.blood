@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 8
+priv const SAVE_VERSION: u16 = 12
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -56,12 +56,18 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
     b.push_u32_le(m.work.parallel)
     b.push_byte(if m.current.batch { 1 } else { 0 })
     b.push_byte(m.current.recipe_type)
+    b.push_u32_le(m.paint)
+    put_covers(mut b, m)
+    if m.store == (Store {}) { b.push_byte(0) } else { b.push_byte(1); m.store.write(mut b) }
 }
 
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
     let out: Vec<u32> = []
+    for channel in p.covers.channels.values_view() { cover_meta(mut out, channel.item) }
     for m in p.machines {
         if !m.alive { continue }
+        cover_metas(mut out, m)
+        cover_meta(mut out, m.store.key)
         for s in m.items {
             if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
         }
@@ -92,6 +98,7 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
         let recipe: u64 = if m.work.recipe is .Some(r) { p.book.table.recipes[r].id } else { 0 }
         put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe, p.clock)
     }
+    put_channels(mut b, p.covers)
     b.into_vec()
 }
 
@@ -107,7 +114,7 @@ priv fn small(mut r: std.bytes.Reader) -> u8 fails { BadSave } {
     r.u8() ?? fail BadSave {}
 }
 
-priv fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+pub fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
     let items: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
     for n in 0..items {
         let s: Stack = Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }
@@ -124,8 +131,7 @@ priv fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u3
 pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if word(mut r)? != SAVE_MAGIC { fail BadSave {} }
-    let version: u16 = r.u16_le() ?? 0
-    if version < 1 || version > SAVE_VERSION { fail BadSave {} }
+    if r.u16_le() != .Some(SAVE_VERSION) { fail BadSave {} }
     let metas: Map<u32, u32> = Map.new()
     for _ in 0..word(mut r)? {
         let old: u32 = word(mut r)?
@@ -133,11 +139,9 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         let patch: [u8] = r.take(size) ?? fail BadSave {}
         metas.insert(old, known(patch))
     }
-    if version >= 8 {
-        let size: u64 = word(mut r)?.to_u64()
-        let drafts: MachineTable = MachineTable.decode(r.take(size) ?? fail BadSave {}) catch { _ => fail BadSave {} }
-        p.book.adopt(drafts, metas)
-    }
+    let size: u64 = word(mut r)?.to_u64()
+    let drafts: MachineTable = MachineTable.decode(r.take(size) ?? fail BadSave {}) catch { _ => fail BadSave {} }
+    p.book.adopt(drafts, metas)
     let recipes: Map<u64, u64> = Map.new()
     for n in 0..p.book.table.recipes.len() { recipes.insert(p.book.table.recipes[n].id, n) }
     for _ in 0..word(mut r)? {
@@ -167,27 +171,21 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         p.machines[i].pours = pours != 0
         p.machines[i].drill = move drill
         p.machines[i].read_rest(mut r, metas)?
-        if version >= 2 {
-            read_assembly(mut p.machines[i], mut r, p.clock)?
-        }
-        if version >= 3 {
-            p.machines[i].current.mode = small(mut r)? % 5
-        }
-        if version >= 4 {
-            p.machines[i].wiring.kelvin = std.num.clamp(word(mut r)?, 293, 3000)
-        }
-        if version >= 5 {
-            p.machines[i].current.automatic = small(mut r)? & 3
-            p.machines[i].current.allow = small(mut r)? & 3
-            let c: u8 = small(mut r)?
-            if c <= 32 { p.machines[i].current.circuit = .Some(c) }
-            p.machines[i].work.parallel = std.num.clamp(word(mut r)?, 1, 65536)
-        }
-        if version >= 6 {
-            p.machines[i].current.batch = small(mut r)? != 0
-            let kind: u8 = small(mut r)?
-            if kind.to_u64() < p.rig(i.to_u32()).recipes.len() { p.machines[i].current.recipe_type = kind }
-        }
+        read_assembly(mut p.machines[i], mut r, p.clock)?
+        p.machines[i].current.mode = small(mut r)? % 5
+        p.machines[i].wiring.kelvin = std.num.clamp(word(mut r)?, 293, 3000)
+        p.machines[i].current.automatic = small(mut r)? & 3
+        p.machines[i].current.allow = small(mut r)? & 3
+        let c: u8 = small(mut r)?
+        if c <= 32 { p.machines[i].current.circuit = .Some(c) }
+        p.machines[i].work.parallel = std.num.clamp(word(mut r)?, 1, 65536)
+        p.machines[i].current.batch = small(mut r)? != 0
+        let kind: u8 = small(mut r)?
+        if kind.to_u64() < p.rig(i.to_u32()).recipes.len() { p.machines[i].current.recipe_type = kind }
+        p.machines[i].paint = word(mut r)?
+        p.read_covers(i, mut r, metas)?
+        if small(mut r)? != 0 { p.machines[i].store = read_store(mut r, metas)? }
         if rig is .None { p.remove(i.to_u32()) }
     }
+    read_channels(mut r, mut p.covers, metas)?
 }

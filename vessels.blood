@@ -11,6 +11,8 @@ aluminium_fluid_cell|32000|aluminium|
 stainless_steel_fluid_cell|64000|stainless_steel|
 titanium_fluid_cell|128000|titanium|
 tungsten_steel_fluid_cell|512000|tungsten_steel|
+invar_lighter|100|||butane propane
+platinum_lighter|1000|||butane propane
 """
 
 pub struct Vessel {
@@ -18,6 +20,7 @@ pub struct Vessel {
     pub bears: Bearing
     pub whole: bool
     pub name: str
+    pub only: Vec<u64>
 }
 
 pub struct Vessels {
@@ -33,7 +36,12 @@ pub fn Vessels.load(materials: Materials) -> Vessels {
         if materials.by_name.lookup(c[2]) is .Some(m) {
             if materials.all[m.to_u64()].fluid_pipe is .Some(p) { bears = p.bearing() }
         }
-        v.kinds.insert(content.id_hash(NS, c[0]), Vessel { size: std.num.parse_u32(c[1]) ?? 0, bears, whole: c[3] == "whole", name: c[0].clone() })
+        let only: Vec<u64> = []
+        if c.len() > 4 {
+            for name in words(c[4]) { only.push(content.id_hash(NS, name)) }
+            bears = ANYTHING
+        }
+        v.kinds.insert(content.id_hash(NS, c[0]), Vessel { size: std.num.parse_u32(c[1]) ?? 0, bears, whole: c[3] == "whole", name: c[0].clone(), only: move only })
     }
     for m in materials.all {
         for f in m.fluids {
@@ -51,17 +59,31 @@ pub fn fluid_in(meta: u32) -> (u64, u32) needs { marrow.WorldRead } {
     (r.u64_le() ?? 0, r.u32_le() ?? 0)
 }
 
-pub fn Vessels.filled(v: Vessels, item: u64, fluid: u64, amount: u32) -> Option<Stack> needs { marrow.WorldWrite } {
-    if amount == 0 { return .Some(Stack { item, count: 1 }) }
-    let (.Some((key, rgb)), .Some(kind)) = (v.names.lookup(fluid), v.kinds.lookup(item)) else { return .None }
+pub fn Vessel.takes(v: Vessel, fluid: u64, facts: Map<u64, FluidFact>) -> bool {
+    let .Some(f) = facts.lookup(fluid) else { return false }
+    v.bears.holds(f) && (v.only.is_empty() || v.only.contains(fluid))
+}
+
+pub fn Stack.fill(mut s: Stack, fluid: u64, amount: u32) -> bool needs { marrow.WorldWrite } {
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(fluid)
+    bytes.push_u32_le(amount)
+    s.mark(CONTENT, bytes.into_vec())
+}
+
+pub fn Vessels.filled(v: Vessels, held: Stack, fluid: u64, amount: u32) -> Option<Stack> needs { marrow.WorldWrite } {
+    let item: u64 = held.item
+    let (.Some((key, rgb)), .Some(kind)) = (v.names.lookup(fluid), v.kinds.get_view(item)) else { return .None }
+    if amount == 0 && kind.only.is_empty() { return .Some(Stack { item, count: 1 }) }
+    if !kind.only.is_empty() {
+        let lighter: Stack = held.of(1)
+        return if lighter.fill(fluid, amount) { .Some(lighter) } else { .None }
+    }
     let looks: str = "{\"minecraft:custom_model_data\":{\"colors\":[$rgb]},\"minecraft:item_name\":{\"translate\":\"gtceu.filled.${kind.name}\",\"with\":[{\"translate\":\"$key\"}]}}"
     let meta: u32 = marrow.WorldWrite.component_intern_snbt(0, marrow.SNBT_ITEM_COMPONENTS, looks)
     if meta == marrow.META_ID_INVALID { return .None }
     let s: Stack = Stack { item, count: 1, meta }
-    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
-    bytes.push_u64_le(fluid)
-    bytes.push_u32_le(amount)
-    if s.mark(CONTENT, bytes.into_vec()) { .Some(s) } else { .None }
+    if s.fill(fluid, amount) { .Some(s) } else { .None }
 }
 
 pub fn Vessels.line(v: Vessels, meta: u32) -> str needs { marrow.Assets, marrow.WorldRead } {

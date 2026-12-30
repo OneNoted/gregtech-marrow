@@ -41,6 +41,8 @@ pub struct Boiler {
 }
 
 pub struct Machine {
+    pub store: Store = Store {}
+    pub packed: Option<u64> = .None
     pub spot: Place
     pub rig: u16
     pub facing: u8
@@ -58,7 +60,12 @@ pub struct Machine {
     pub boiler: Boiler = Boiler {}
     pub multi: Assembly = Assembly {}
     pub drill: Drill = Drill {}
+    pub paint: u32 = 0
     pub energy: i64 = 0
+    pub inhibited: bool = false
+    pub covers: Vec<Cover> = []
+    pub pocket: Vec<Stack> = []
+    pub shipped: Shipment = Shipment {}
     pub wiring: Wiring = Wiring {}
     pub current: Current = Current {}
     pub open: u8 = 0
@@ -69,6 +76,8 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub covers: Covers = Covers {}
+    pub paths: Map<u32, Paths> = Map.new()
     pub ores: OreList = OreList {}
     pub rigs: Rigs
     pub book: RecipeBook
@@ -106,6 +115,8 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
     }
+    if r.store == .CreativeTank { m.store.rate = BUCKET }
+    if r.store == .Energy { m.store.rate = 0; m.energy = r.power.capacity }
     if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
     let i: u32 = p.machines.len().to_u32()
@@ -121,7 +132,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
     let here: Vec<u32> = p.by_chunk.remove(chunk) ?? []
     here.push(i)
     p.by_chunk.insert(chunk, move here)
-    p.rewire(i)
+    p.connections_changed(i)
     if manual(p.rig(i)) { p.machines[i.to_u64()].multi.fixed = 0 }
     p.watch(i)
     p.wake(i)
@@ -129,8 +140,12 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 }
 
 pub fn Plant.remove(mut p: Plant, i: u32) {
-    p.rewire(i)
+    p.connections_changed(i)
     p.detach(i)
+    if !p.machines[i.to_u64()].covers.is_empty() {
+        p.covers.active.retain({ pair => pair.0 != i })
+        if !p.covers.rules.is_empty() { p.covers.changed = true }
+    }
     let s: Place = p.machines[i.to_u64()].spot
     p.at.remove(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
@@ -146,6 +161,8 @@ pub fn Plant.forget(mut p: Plant) {
     p.machines.clear()
     p.free.clear()
     p.at.clear()
+    p.paths.clear()
+    p.covers = Covers {}
     p.by_chunk.clear()
     p.awake.clear()
 }
@@ -166,12 +183,13 @@ pub fn Plant.queue(mut p: Plant, i: u32) {
 pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     p.clock += 1
     p.inspect_changes()
+    p.run_covers()
     let kept: u64 = 0
     let at: u64 = 0
     while at < p.awake.len() {
         let i: u32 = p.awake[at]
         at += 1
-        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
+        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].inhibited && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
             p.awake[kept] = i
             kept += 1
         } else {
@@ -185,14 +203,14 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     let busy: bool = match p.rig(i).job {
         .Steam => p.work(i),
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
-        .Pipe => p.flow(i),
+        .Pipe => p.rig(i).freight.rate == 0 && p.flow(i),
         .Cable => p.cool(i),
         .Electric | .Field => p.drive(i),
         .Grid => p.machines[i.to_u64()].multi.formed && p.run_batch(i),
         .Accelerator => p.accelerate(i),
         .Drum => p.pour_out(i),
         .Miner => p.mine(i),
-        .Crate => false,
+        .Crate => p.run_store(i),
         .Nothing => p.run_multi(i),
     }
     if p.rig(i).power.kind != .None {
@@ -213,7 +231,7 @@ priv fn Plant.show(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldW
 
 pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let m: view Machine = p.machines[i.to_u64()]
-    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12 | m.open.to_u32() << 16)
+    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12 | m.drawn().to_u32() << 16)
     let s: Place = m.spot
     let state: Option<u32> = p.states.lookup(key)
     if state is .None {
@@ -233,20 +251,23 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
     if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
-    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
+    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.drawn() & (1 << side.to_u8()) != 0}") } }
     if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
 }
 
 pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if p.rig(i).role != .None { return p.part_accepts(i, tank, fluid) }
     let holds: Tank = p.machines[i.to_u64()].tanks[tank]
+    let key: Stack = p.machines[i.to_u64()].store.key
+    if !key.is_empty() && key.item != fluid { return false }
     if holds.amount > 0 { return holds.fluid == fluid }
     let wanted: str = match p.rig(i).job {
         .Steam | .Miner => "c:steam",
         .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field => return false,
+        .Crate => return p.rig(i).store != .None,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }
@@ -262,12 +283,14 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
+    if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
     let .Some(i) = p.proxy(part) else { return 0 }
     for t in 0..p.machines[i.to_u64()].tanks.len() {
         let holds: Tank = p.machines[i.to_u64()].tanks[t]
+        if (p.machines[i.to_u64()].store.voiding || p.rig(i).store == .CreativeTank) && p.accepts_fluid(i, t, fluid) { return std.u32.MAX }
         if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.amount < holds.size { return holds.size - holds.amount }
     }
     0
@@ -275,6 +298,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
+    if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
@@ -282,6 +306,7 @@ pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, am
     let n: u64 = i.to_u64()
     for t in 0..p.machines[n].tanks.len() {
         if p.gives_away(i, t) || !p.accepts_fluid(i, t, fluid) { continue }
+        if p.rig(i).store is .Tank | .CreativeTank { return p.store_fluid(i, fluid, amount) }
         let holds: Tank = p.machines[n].tanks[t]
         let moved: u32 = std.num.min(holds.size - holds.amount, amount)
         if moved == 0 { continue }
@@ -298,6 +323,7 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
     if !p.machines[n].pours || t.amount == 0 { return false }
     if (p.clock + p.machines[n].offset.to_u64()) % 5 != 0 { return true }
     let s: Place = p.machines[n].spot
+    if !p.allows(i, DOWN, Stack { item: t.fluid, count: 1 }, true, false) { return true }
     let moved: u32 = p.offer_fluid(Place { dim: s.dim, cell: s.cell.step(DOWN, 1) }, UP, t.fluid, t.amount)
     let _ = p.machines[n].tanks[0].drain(moved)
     true

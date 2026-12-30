@@ -9,10 +9,10 @@ Mod {
     license: "LGPL-3.0-only"
     namespaces: ["gtceu"]
     include_c_tags: true
-    caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .Assets]
+    caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .Render, .Assets]
     hooks: [
         .Init, .ServerTick, .ChunkDecorate, .FeaturePlace, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad,
-        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave, .ItemTooltip, .LivingDamaged, .CraftEval,
+        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .WorldRenderInstanced, .PlayerLeave, .ItemTooltip, .LivingDamaged, .CraftEval, .ProjectileEvent,
     ]
     deps: []
 }

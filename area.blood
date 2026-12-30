@@ -1,8 +1,6 @@
 namespace gregtech
 
 priv const AREA: str = "gtceu:area"
-pub const AREA_MARK: u8 = 3
-pub const ASK_AREA: u8 = 5
 priv const AREA_SIZE: (f32, f32) = (120.0, 80.0)
 priv const AREA_NAMES: [str; 3] = ["columns", "rows", "layers"]
 priv const NAMES_AT: [f32; 3] = [6.0, 49.0, 79.0]

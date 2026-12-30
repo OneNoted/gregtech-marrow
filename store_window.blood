@@ -1,0 +1,176 @@
+namespace gregtech
+
+priv fn store_layout(r: Rig) -> Layout {
+    let l: Layout = crate_layout(0)
+    if r.store == .Buffer {
+        let width: u64 = r.tier.to_u64() + 2
+        let high: f32 = (width * 18).to_f32()
+        for k in 0..width {
+            for j in 0..width { l.slots.push((18.0 + (j * 18).to_f32(), 18.0 + (k * 18).to_f32(), "")) }
+            l.tanks.push((120.0, 18.0 + (k * 18).to_f32()))
+        }
+        l.bag = (7.0, high + 26.0)
+    } else if r.store.creative() {
+        l.bag = (7.0, 132.0)
+        if r.store == .CreativeTank { l.tanks.push((42.0, 22.0)) }
+    } else {
+        l.bag = (7.0, 87.0)
+        if r.store == .Tank { l.tanks.push((120.0, 39.0)) }
+    }
+    l.size = (176.0, l.bag.1 + 82.0)
+    move l
+}
+
+priv fn Window.store_button(mut w: Window, x: f32, y: f32, action: u8, name: str, enabled: bool, key: str) needs { marrow.Ui, marrow.Assets } {
+    let rect: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    let label: str = localized("gtceu.gui.$key.tooltip.${if enabled { "enabled" } else { "disabled" }}")
+    picture_at("widget/toggle_button_background", (18.0, 18.0), (x, y))
+    let size: f32 = if name == "lock" { 16.0 } else { 18.0 }
+    let _ = marrow.Ui.sprite(gui("widget/button_$name"), marrow.rect(0.0, 0.0, size, size), rect, if enabled { WHITE_INK } else { 0x909090ff })
+    if marrow.Ui.sense("gt.store.$action", marrow.UiRole.Button, label, rect).clicked { w.asks.push([ASK_COVER, action]) }
+    if marrow.Ui.hit_test(rect) { kit_vanilla.mc_tooltip_sdk("gt.store.tip", label, []) }
+}
+
+priv fn Window.stock_slot(mut w: Window, x: f32, y: f32, action: u8, s: Stack) needs { marrow.Ui } {
+    let rect: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    picture_at("base/slot", (18.0, 18.0), (x, y))
+    if !s.is_empty() { marrow.Ui.item("gt.stock.item.$action", item_view(s.of(1)), rect) }
+    if marrow.Ui.sense("gt.stock.$action", marrow.UiRole.Button, "item", rect).clicked { w.asks.push([ASK_COVER, action]) }
+}
+
+pub fn Window.store_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let s: Store = w.view.store
+    let label: str = localized("block.gtceu.${r.name}")
+    marrow.Ui.glyph_run("gt.title", label, x + 7.0, y + 5.0, 0, 0.9, INK, 0)
+    let items: bool = r.items_in > 0
+    let output: u8 = if items { 6 } else { 7 }
+    let kind: str = if items { "item" } else { "fluid" }
+    let on: bool = w.view.outputs & (if items { 1u8 } else { 2u8 }) != 0
+    let key: str = "gtceu.gui.${kind}_auto_output.tooltip.${if on { "enabled" } else { "disabled" }}"
+    if r.store == .Buffer {
+        w.store_output(x + 146.0, y + 18.0, 6, on, key)
+        w.store_output(x + 146.0, y + 36.0, 7, w.view.outputs & 2 != 0, "gtceu.gui.fluid_auto_output.tooltip.${if w.view.outputs & 2 != 0 { "enabled" } else { "disabled" }}")
+    } else if r.store.creative() {
+        let energy: bool = r.store == .Energy
+        if energy {
+            w.store_output(x + 8.0, y + 22.0, 4, w.view.outputs != 0, "gtceu.creative.activity.${if w.view.outputs != 0 { "on" } else { "off" }}")
+            let mode: str = localized("gtceu.creative.energy.${if s.sink { "sink" } else { "source" }}")
+            let rect: marrow.Rect = marrow.rect(x + 42.0, y + 22.0, 64.0, 18.0)
+            frame("base/background_inverse", (rect.x, rect.y), (64.0, 18.0))
+            marrow.Ui.glyph_run("gt.mode", mode, rect.x + 6.0, rect.y + 5.0, 0, 1.0, WHITE_INK, 1)
+            if marrow.Ui.sense("gt.store.4", marrow.UiRole.Button, mode, rect).clicked { w.asks.push([ASK_COVER, 4]) }
+        } else {
+            w.store_output(x + 8.0, y + 22.0, output, on, key)
+            if items { w.stock_slot(x + 42.0, y + 22.0, 8, w.view.items[0]) }
+        }
+        let rate: str = localized(if energy { "gtceu.creative.energy.voltage" } else if items { "gtceu.creative.chest.ipc" } else { "gtceu.creative.tank.mbpc" })
+        let period: str = localized(if energy { "gtceu.creative.energy.amperage" } else { "gtceu.creative.chest.tpc" })
+        marrow.Ui.glyph_run("gt.rate", rate, x + 10.0, y + 47.0, 0, 1.0, INK, 0)
+        marrow.Ui.glyph_run("gt.period", period, x + 10.0, y + 84.0, 0, 1.0, INK, 0)
+        w.setting(x + 10.0, y + 58.0, 152.0, 10, "${s.rate}", rate)
+        w.setting(x + 10.0, y + 95.0, 152.0, 11, "${s.period}", period)
+    } else {
+        frame("base/background_inverse", (x + 33.0, y + 16.0), (109.0, 63.0))
+        frame("base/display", (x + 37.0, y + 20.0), (81.0, 55.0))
+        let count: u32 = if items { w.view.items[0].count } else { w.view.tanks[0].amount }
+        marrow.Ui.glyph_run("gt.stored", localized(if items { "gtceu.machine.quantum_chest.items_stored" } else { "gtceu.creative.tank.fluid" }), x + 41.0, y + 24.0, 0, 0.9, WHITE_INK, 1)
+        marrow.Ui.glyph_run("gt.count", "$count", x + 41.0, y + 35.0, 0, 1.0, WHITE_INK, 1)
+        w.store_output(x + 37.0, y + 57.0, output, on, key)
+        w.store_button(x + 55.0, y + 57.0, 2, "lock", s.locked, "${kind}_lock")
+        w.store_button(x + 73.0, y + 57.0, 3, "void", s.voiding, "${kind}_voiding_partial")
+        if items {
+            w.stock_slot(x + 91.0, y + 57.0, 9, s.key)
+            w.stock_slot(x + 120.0, y + 21.0, 8, Stack {})
+            w.stock_slot(x + 120.0, y + 39.0, 7, w.view.items[0])
+            w.stock_slot(x + 120.0, y + 58.0, 6, Stack {})
+            marrow.Ui.glyph_run("gt.extract", "↓", x + 126.0, y + 63.0, 0, 1.0, INK, 0)
+        }
+    }
+}
+
+pub fn Mod.store_ask(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if bytes.len() < 2 || bytes.len() > 14 { return }
+    let n: u64 = i.to_u64()
+    let kind: StoreKind = m.plant.rig(i).store
+    let held: Stack = m.viewers[at].carried
+    if bytes[0] == ASK_PANEL {
+        if bytes[1] == 4 && kind == .Energy { m.plant.store_switch(i, 0) }
+        if bytes[1] == 6 || bytes[1] == 7 { m.plant.store_switch(i, bytes[1] - 6) }
+        return
+    }
+    if bytes[0] == ASK_TANK {
+        if kind == .CreativeTank { m.plant.sample_fluid(i, m.plant.rigs.buckets.full.lookup(held.item) ?? 0) }
+        else { m.on_tank(at, i, m.viewers[at].player, bytes[1].to_u64()); m.plant.machines[n].remember() }
+        return
+    }
+    match bytes[1] {
+        2 | 3 | 4 => m.plant.store_switch(i, bytes[1]),
+        6 | 7 if kind == .Chest && held.is_empty() => {
+            let item: Stack = m.plant.machines[n].items[0]
+            if item.is_empty() { return }
+            let take: u32 = std.num.min(most_of(item.item, item.meta), item.count)
+            if bytes[1] == 6 { give(m.viewers[at].player, item.of(take)) } else { m.viewers[at].carried = item.of(take) }
+            m.plant.machines[n].items[0] = item.of(item.count - take)
+        },
+        8 if kind == .Chest => {
+            let moved: u32 = m.plant.deposit(i, held, false)
+            m.viewers[at].carried = held.of(held.count - moved)
+        },
+        8 if kind == .CreativeChest => m.plant.machines[n].items[0] = if held.is_empty() { Stack {} } else { held.of(1) },
+        9 if kind == .Chest => {
+            let here: Stack = m.plant.machines[n].items[0]
+            if !here.is_empty() && !held.is_empty() && !here.same(held) { return }
+            m.plant.machines[n].store.locked = !held.is_empty()
+            m.plant.machines[n].store.key = if held.is_empty() { Stack {} } else { held.of(1) }
+        },
+        10 | 11 if kind.creative() => {
+            let value: u32 = std.num.parse_u32(std.text.from_utf8_lossy(bytes[2..])) catch { _ => return }
+            let num: u32 = std.num.clamp(value, 1, 2147483647)
+            if bytes[1] == 10 { m.plant.machines[n].store.rate = num } else { m.plant.machines[n].store.period = num }
+        },
+        _ => return,
+    }
+    m.plant.wake(i)
+}
+
+priv fn Plant.sample_fluid(mut p: Plant, i: u32, fluid: u64) {
+    p.machines[i.to_u64()].tanks[0] = Tank { fluid, amount: if fluid == 0 { 0 } else { BUCKET }, size: BUCKET }
+    p.wake(i)
+}
+
+pub fn Mod.store_front(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let kind: StoreKind = m.plant.rig(i).store
+    if !kind.screen() || ev.face.to_u64() != m.plant.machines[n].facing.to_u64() { return false }
+    let u: User = m.user_of(ev)
+    let s: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+    if s.is_empty() || !u.may(m.plant.machines[n].spot.cell) { return false }
+    match kind {
+        .CreativeChest => m.plant.machines[n].items[0] = s.of(1),
+        .CreativeTank => {
+            let .Some(fluid) = m.plant.rigs.buckets.full.lookup(s.item) else { return false }
+            m.plant.sample_fluid(i, fluid)
+        },
+        .Chest => {
+            let count: u32 = m.plant.deposit(i, s, true)
+            if count == 0 || !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(s.of(s.count - count))) { return false }
+            let _ = m.plant.deposit(i, s, false)
+        },
+        _ => return false,
+    }
+    m.plant.wake(i)
+    true
+}
+
+priv fn Window.store_output(mut w: Window, x: f32, y: f32, action: u8, on: bool, key: str) needs { marrow.Ui, marrow.Assets } {
+    let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    let name: str = localized(key)
+    let icon: str = if action == 4 { "button_power" } else { "toggle_button_background" }
+    let _ = marrow.Ui.sprite(gui("widget/$icon"), marrow.rect(0.0, if on { 18.0 } else { 0.0 }, 18.0, 18.0), area, WHITE_INK)
+    if action != 4 {
+        let kind: str = if action == 6 { "item" } else { "fluid" }
+        picture_at("widget/button_${kind}_output_overlay", (18.0, 18.0), (x, y))
+    }
+    if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.output", name, []) }
+    if marrow.Ui.sense("gt.switch.$action", marrow.UiRole.Button, name, area).clicked { w.asks.push([ASK_PANEL, action]) }
+}

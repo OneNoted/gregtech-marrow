@@ -1,0 +1,469 @@
+namespace gregtech
+
+priv fn fit(mut p: Plant, i: u64, side: u64, item: str) {
+    assert p.mount(i.to_u32(), side, Stack { item: pattern_id(item), count: 1 })
+    p.machines[i].offset = 0
+}
+
+test "covers move real items and water at every tier in both directions" {
+    let p: Plant = hammer_plant(10000)
+    assert p.covers.types.len() == 68
+    for t in 1..9u8 {
+        let tier: str = std.text.ascii_lower_str(voltage_name(t))
+        let x: i32 = t.to_i32() * 12
+        for arm in [false, true] {
+            let at: i32 = x + (if arm { 6 } else { 0 })
+            let a: u64 = p.place("wood_crate", at)
+            let b: u64 = p.place("wood_crate", at + 1)
+            let d: u64 = p.place("steel_drum", at + 2)
+            let e: u64 = p.place("steel_drum", at + 3)
+            fit(mut p, a, 5, "${tier}_${if arm { "robot_arm" } else { "conveyor_module" }}")
+            fit(mut p, d, 5, "${tier}_${if arm { "fluid_regulator" } else { "electric_pump" }}")
+            let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 64 }
+            p.machines[a].items[0] = s
+            let water: u64 = id_of("minecraft:water")
+            p.machines[d].tanks[0] = Tank { fluid: water, amount: 64000, size: 64000 }
+            if arm {
+                p.machines[a].covers[0].mode = 1
+                p.machines[a].covers[0].amount = 7
+                p.machines[d].covers[0].mode = 1
+                p.machines[d].covers[0].amount = 999
+            }
+            p.pass(4)
+            assert p.machines[b].items[0].is_empty() && p.machines[e].tanks[0].amount == 0
+            p.pass(1)
+            let count: u32 = if arm { 7 } else { std.num.min(64, 2 << (2 * t.to_u32())) }
+            let amount: u32 = if arm { 999 } else { std.num.min(64000, 320 << (2 * t.to_u32())) }
+            assert p.machines[b].items[0] == s.of(count)
+            assert p.machines[e].tanks[0].amount == amount
+            for n in [a, d] {
+                p.machines[n].covers[0].inward = true
+                p.machines[n].covers[0].mode = if arm { 2 } else { 0 }
+                p.machines[n].covers[0].amount = if n == a { 63 } else { 63999 }
+            }
+            p.pass(20)
+            assert p.machines[b].items[0].count == (if arm { 1 } else { 0 })
+            assert p.machines[e].tanks[0].amount == (if arm { 1 } else { 0 })
+        }
+    }
+}
+
+test "covers block the pipe and filter by sample, tag and recipe" {
+    let p: Plant = hammer_plant(10000)
+    let entry: Place = freight_line(mut p, 2)
+    let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 3 }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for name in ["facade_cover", "shutter_module_cover", "item_filter", "item_tag_filter", "item_smart_filter"] {
+            fit(mut p, 1, 4, name)
+            assert p.push_items(99, entry, 4, s, false) == 0
+            let c: Cover = p.machines[1].covers[0]
+            c.enabled = false
+            c.samples[0] = s
+            c.tag = id_of("c:ingots")
+            p.book.tags.items.add(c.tag, s.item)
+            if name == "item_smart_filter" {
+                p.book = RecipeBook.index(MachineTable {
+                    recipes: [MachineRecipe { id: 1, kind: pattern_id("electrolyzer"), category: 0, ticks: 10, eu: 16, start: 0, outputs: 1, conditions: 1, end: 1 }]
+                    stuff: [Stuff { kind: ITEM, what: s.item }]
+                }, RecipeTags {})
+            }
+            p.machines[1].covers[0] = c
+            if name != "facade_cover" { assert p.push_items(99, entry, 4, s, false) == 3 }
+            assert p.unmount(1, 4).is_some()
+        }
+    }
+    let d: u64 = p.place("steel_drum", 7)
+    p.book.tags.fluids.add(id_of("c:water"), id_of("minecraft:water"))
+    for name in ["fluid_filter", "fluid_tag_filter"] {
+        fit(mut p, d, 5, name)
+        let water: u64 = id_of("minecraft:water")
+        let spot: Place = p.machines[d].spot
+        assert p.offer_fluid(spot, 5, water, 1000) == 0
+        p.machines[d].covers[0].samples[0] = Stack { item: water }
+        p.machines[d].covers[0].tag = id_of("c:water")
+        assert p.offer_fluid(spot, 5, water, 1000) == 1000
+        assert p.unmount(d.to_u32(), 5).is_some()
+    }
+}
+
+test "covers rest without scheduling passive faces" {
+    let p: Plant = hammer_plant(10000)
+    for x in 0..1000i32 {
+        let n: u64 = p.place("wood_crate", x)
+        fit(mut p, n, 5, "shutter_module_cover")
+    }
+    p.pass(2)
+    assert p.covers.active.is_empty() && p.awake.is_empty()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..1000 { p.run_covers() }
+        let passive: u64 = std.perf.now_ns() - start
+        for n in 0..1000u64 {
+            fit(mut p, n, 4, "lv_conveyor_module")
+            p.machines[n].offset = (n % 20).to_u8()
+        }
+        let before: u64 = std.perf.heap_allocs()
+        let warm: u64 = std.perf.now_ns()
+        for _ in 0..1000 { p.clock += 1; p.run_covers() }
+        let active: u64 = std.perf.now_ns() - warm
+        let allocs: u64 = std.perf.heap_allocs() - before
+        let _ = dbg("1000 covers, ns per tick passive ${passive / 1000}, empty conveyors ${active / 1000}, allocations $allocs")
+        assert p.covers.active.len() == 1000
+    }
+}
+
+test "covers keep pocket contents, filters, channel stores and metadata through a reload" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("steel_drum", 3)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 10, meta: 5 }
+    fit(mut p, a, 3, "storage_cover")
+    assert !p.mount(0, 4, Stack { item: pattern_id("storage_cover"), count: 1 })
+    p.machines[a].pocket[17] = s
+    fit(mut p, a, 4, "ender_item_link_cover")
+    fit(mut p, b, 4, "ender_fluid_link_cover")
+    fit(mut p, b, 5, "infinite_water_cover")
+    for n in [a, b] {
+        let k: u64 = if n == a { 1 } else { 0 }
+        p.machines[n].covers[k].inward = true
+        p.machines[n].covers[k].channel = 71
+    }
+    p.machines[a].items[0] = s
+    p.pass(25)
+    assert p.machines[a].items[0].is_empty() && p.machines[b].tanks[0].amount == 0
+    assert p.metas() == [5u32]
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([(5, [1])]), { _ => 6 })?
+    assert q.machines[a].pocket[17].meta == 6
+    q.machines[a].covers[1].inward = false
+    q.machines[b].covers[0].inward = false
+    q.pass(5)
+    assert q.machines[a].items[0] == Stack { meta: 6, ..s }
+    assert q.machines[b].tanks[0].amount >= 16000
+}
+
+test "covers only void when enabled and keep the requested total across slots" {
+    let p: Plant = hammer_plant(10000)
+    for advanced in [true, false] {
+        let x: i32 = if advanced { 0 } else { 4 }
+        let a: u64 = p.place("wood_crate", x)
+        let b: u64 = p.place("steel_drum", x + 1)
+        let prefix: str = if advanced { "advanced_" } else { "" }
+        fit(mut p, a, 4, "${prefix}item_voiding_cover")
+        fit(mut p, b, 4, "${prefix}fluid_voiding_cover")
+        p.machines[a].items[0] = Stack { item: id_of("minecraft:diamond"), count: 64 }
+        p.machines[a].items[1] = p.machines[a].items[0]
+        p.machines[b].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 1000, size: 64000 }
+        p.pass(5)
+        assert p.machines[a].items[0].count == 64 && p.machines[b].tanks[0].amount == 1000
+        for n in [a, b] {
+            p.machines[n].covers[0].enabled = true
+            p.machines[n].covers[0].mode = 1
+            p.machines[n].covers[0].amount = 75
+        }
+        p.pass(5)
+        assert p.machines[a].items[1].count == (if advanced { 11 } else { 0 })
+        assert p.machines[b].tanks[0].amount == (if advanced { 75 } else { 0 })
+    }
+}
+
+test "covers detect progress, maintenance, charge, fluid and items and switch on redstone" {
+    let p: Plant = hammer_plant(10000)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let a: u64 = p.place("lv_forge_hammer", 0)
+    let b: u64 = p.place("maintenance_hatch", 1)
+    let d: u64 = p.place("steel_drum", 2)
+    let e: u64 = p.place("wood_crate", 8)
+    let h: u64 = p.place("lv_forge_hammer", 4)
+    fit(mut p, h, 5, "machine_controller_cover")
+    fit(mut p, h, 4, "ender_redstone_link_cover")
+    fit(mut p, e, 4, "ender_redstone_link_cover")
+    p.machines[h].covers[1].inward = true
+    marrow.sim_set_redstone_signal(sim, 0, 5, 64, 0, 4, 6, 0)
+    marrow.sim_set_redstone_signal(sim, 0, 3, 64, 0, 5, 9, 0)
+    p.machines[a].energy = 1024
+    p.machines[a].work = Work { status: .Working, progress: 5, ticks: 10 }
+    p.machines[d].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 32000, size: 64000 }
+    p.machines[e].items[0] = Stack { item: id_of("minecraft:diamond"), count: 64 }
+    fit(mut p, b, 5, "maintenance_detector_cover")
+    for advanced in [false, true] {
+        let prefix: str = if advanced { "advanced_" } else { "" }
+        let face: u64 = if advanced { 1 } else { 0 }
+        fit(mut p, a, face, "${prefix}activity_detector_cover")
+        fit(mut p, a, face + 4, "${prefix}energy_detector_cover")
+        fit(mut p, d, face, "${prefix}fluid_detector_cover")
+        fit(mut p, e, face, "${prefix}item_detector_cover")
+    }
+    provide { marrow.SimHost(sim) } {
+        for t in 1..21u64 { p.clock = t; p.run_covers() }
+        assert p.machines[h].inhibited && p.machines[e].covers[0].signal == 9
+        assert p.machines[a].covers[0].signal == 15 && p.machines[a].covers[2].signal == 8
+        assert p.machines[a].covers[1].signal == 8 && p.machines[a].covers[3].signal == 0
+        assert p.machines[d].covers[0].signal == 8 && p.machines[d].covers[1].signal == 15
+        assert p.machines[e].covers[1].signal == 1 && p.machines[e].covers[2].signal == 0
+        assert p.machines[b].covers[0].signal == 15
+    }
+}
+
+test "covers solar panels require the top and supply one packet per sunny tick" {
+    let p: Plant = hammer_plant(10000)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_dimension_is_day(sim, 0, .Some(true))
+    for t in 0..10u8 {
+        let tier: str = std.text.ascii_lower_str(voltage_name(if t == 0 { 0 } else { t - 1 }))
+        let a: u64 = p.place("uv_forge_hammer", t.to_i32())
+        fit(mut p, a, UP, if t == 0 { "solar_panel" } else { "${tier}_solar_panel" })
+    }
+    provide { marrow.SimHost(sim) } {
+        p.clock = 1
+        p.run_covers()
+        for a in 0..10u64 { assert p.machines[a].energy == p.machines[a].covers[0].rate.to_i64() }
+    }
+}
+
+test "covers open separate inventories and accept settings only for the open side" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.0, y: 64.0, z: 1.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    let a: u64 = m.plant.place("wood_crate", 0)
+    fit(mut m.plant, a, 5, "lv_robot_arm")
+    fit(mut m.plant, a, 4, "storage_cover")
+    m.viewers.push(Viewer { player: 7, place: m.plant.machines[a].spot, face: 5 })
+    provide { marrow.SimHost(sim) } {
+        m.on_ask(7, [ASK_COVER, 2])
+        m.on_ask(7, [ASK_COVER, 11, 55])
+        let v: View = m.plant.view(0, Stack {})
+        m.plant.cover_view(0, 5, mut v)
+        let copy: View = View.decode(v.encode())?
+        assert copy.cover is .Some(c) && c.amount == 7 && c.mode == 1
+        m.viewers[0].face = 4
+        let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 12 }
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(s))
+        m.on_ask(7, click(45, 2, 0))
+        assert m.plant.machines[a].pocket[0] == s && m.plant.machines[a].items[0].is_empty()
+    }
+}
+
+test "covers send only nearby faces and remove the last picture cleanly" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("wood_crate", 0)
+    fit(mut p, n, 4, "lv_robot_arm")
+    let at: marrow.Vec3d = p.machines[n].spot.cell.middle()
+    let faces: Faces = Faces {}
+    faces.read(p.pictures(0, at, Buckets {}))?
+    assert faces.visible.len() == 2 && faces.visible[0].side == 4 && faces.visible[1].layer == 1
+    assert p.pictures(1, at, Buckets {}).is_empty()
+    assert p.unmount(0, 4).is_some()
+    faces.read(p.pictures(0, at, Buckets {}))?
+    assert faces.visible.is_empty()
+}
+
+test "covers distinguish the two filter directions, manual modes, blacklist and both sides" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("steel_drum", 1)
+    for (n, name, item) in [(a, "item_filter", "minecraft:iron_ingot"), (b, "fluid_filter", "minecraft:water")] {
+        fit(mut p, n, 4, name)
+        let yes: Stack = Stack { item: id_of(item), count: 1 }
+        let no: Stack = Stack { item: id_of(if n == a { "minecraft:coal" } else { "minecraft:lava" }), count: 1 }
+        let c: Cover = p.machines[n].covers[0]
+        c.samples[0] = yes
+        for mode in 0..3u8 {
+            c.mode = mode
+            for manual in 0..3u8 {
+                c.manual = manual
+                for invert in [false, true] {
+                    c.blacklist = invert
+                    p.machines[n].covers[0] = c
+                    for input in [true, false] {
+                        let primary: bool = mode == 2 || (mode == 0) == input
+                        for sample in [yes, no] {
+                            let expected: bool = if primary || manual == 1 { sample.same(yes) != invert } else { manual == 2 }
+                            assert p.allows(n.to_u32(), 4, sample, n == b, input) == expected
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "covers take an exact batch across stacks only after the whole amount fits" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("wood_crate", 1)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 64 }
+    fit(mut p, a, 5, "lv_robot_arm")
+    p.machines[a].covers[0].mode = 1
+    p.machines[a].covers[0].amount = 12
+    p.machines[a].items[0] = s.of(9)
+    p.machines[a].items[1] = s.of(5)
+    p.machines[b].items = Vec.filled(27, s)
+    p.machines[b].items[0] = s.of(53)
+    p.pass(25)
+    assert p.machines[a].items[0] == s.of(9) && p.machines[b].items[0] == s.of(53)
+    p.machines[b].items[0] = s.of(52)
+    p.pass(5)
+    assert p.machines[a].items[0].is_empty() && p.machines[a].items[1] == s.of(2)
+    assert p.machines[b].items[0] == s
+}
+
+test "covers remember latch values until the opposite threshold is crossed" {
+    let c: Cover = Cover { item: Stack {}, side: 1, spec: CoverType { kind: .Energy, advanced: true }, latch: true, low: 33, high: 66 }
+    c.signal = indicator(c, 32, 100)
+    assert c.signal == 15 && indicator(c, 50, 100) == 15
+    c.signal = indicator(c, 66, 100)
+    assert c.signal == 0 && indicator(c, 50, 100) == 0
+    c.mode = 1
+    c.inverted = true
+    assert indicator(c, 70, 1000) == 15
+    c.latch = false
+    assert indicator(c, 44, 1000) == 10
+}
+
+test "covers use sampled amounts for exact import from a split vanilla inventory" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    fit(mut p, a, 5, "lv_robot_arm")
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 4 }
+    p.machines[a].covers[0].inward = true
+    p.machines[a].covers[0].mode = 1
+    p.machines[a].covers[0].filter = Stack { item: pattern_id("item_filter"), count: 1 }
+    p.machines[a].covers[0].samples[0] = s.of(6)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_container(sim, 0, 1, 64, 0, 2, 0, "")
+    for k in 0..2u16 { marrow.sim_set_container_slot(sim, 0, 1, 64, 0, k, to_handle(s), "", 64, true, true) }
+    provide { marrow.SimHost(sim) } {
+        for _ in 0..45 { p.tick() }
+        assert p.machines[a].items[0] == s.of(6)
+        assert from_handle(marrow.WorldRead.container_slot_get(0, 1, 64, 0, 1)) == s.of(2)
+    }
+}
+
+test "covers smart filters read the batch size from each recipe family" {
+    let s: Stack = Stack { item: id_of("gtceu:gold_dust"), count: 1 }
+    for k in 0..3u8 {
+        let kind: u64 = pattern_id(["electrolyzer", "centrifuge", "sifter"][k.to_u64()])
+        let book: RecipeBook = RecipeBook.index(MachineTable {
+            recipes: [MachineRecipe { id: 1, kind, category: 0, ticks: 10, eu: 16, start: 0, outputs: 1, conditions: 1, end: 1 }]
+            stuff: [Stuff { kind: ITEM, what: s.item, amount: 7 }]
+        }, RecipeTags {})
+        let c: Cover = Cover { side: 5, spec: CoverType { kind: .Arm }, item: Stack {}, smart: k, filter: Stack { item: pattern_id("item_smart_filter"), count: 1 } }
+        let p: Plant = hammer_plant(10000)
+        p.book = move book
+        assert p.filter_amount(c, s, false) == 7
+    }
+}
+
+test "covers resolve tag expressions, wildcard names, untagged items and reloads" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let iron: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+    let gold: Stack = Stack { item: id_of("minecraft:gold_ingot"), count: 1 }
+    let water: u64 = id_of("minecraft:water")
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_ITEM, "c:ingots/iron", [iron.item])
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_ITEM, "c:ingots/gold", [gold.item])
+    marrow.sim_add_named_tag(sim, marrow.TAG_KIND_FLUID, "c:water", [water])
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("steel_drum", 1)
+    fit(mut p, a, 4, "item_tag_filter")
+    fit(mut p, b, 5, "fluid_tag_filter")
+    p.machines[a].covers[0].set_expression("ingots/* & !(forge:ingots/gold | c:ingots/zinc)")
+    p.machines[b].covers[0].set_expression("water ^ c:steam")
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([]), { _ => 0 })?
+    provide { marrow.SimHost(sim) } {
+        q.refresh_rules()
+        assert q.allows(0, 4, iron, false, true)
+        assert !q.allows(0, 4, gold, false, true)
+        assert q.offer_fluid(q.machines[b].spot, 5, water, 1000) == 1000
+        assert compile_tags(marrow.TAG_KIND_ITEM, "$").matches(id_of("minecraft:diamond"))
+        assert !compile_tags(marrow.TAG_KIND_ITEM, "$").matches(iron.item)
+        assert !compile_tags(marrow.TAG_KIND_ITEM, "!(ingots/*").matches(iron.item)
+        q.remove(0)
+        q.refresh_rules()
+        assert q.covers.rules.len() == 1 && q.allows(1, 5, Stack { item: water }, true, true)
+    }
+}
+
+test "covers retain regulator bucket settings and charge the rate per tick" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let m: Mod = Mod.load()?
+    let n: u64 = m.plant.place("steel_drum", 0)
+    fit(mut m.plant, n, 4, "hv_fluid_regulator")
+    m.viewers.push(Viewer { player: 7, place: m.plant.machines[n].spot, face: 4 })
+    provide { marrow.SimHost(sim) } {
+        m.configure_cover(0, 0, [ASK_COVER, 16])
+        m.configure_cover(0, 0, [ASK_COVER, 17])
+        m.configure_cover(0, 0, [ASK_COVER, 10, 49])
+        m.configure_cover(0, 0, [ASK_COVER, 11, 51])
+    }
+    let p: Plant = hammer_plant(10000)
+    p.load(m.plant.save([]), { _ => 0 })?
+    let c: Cover = p.machines[n].covers[0]
+    assert c.buckets && c.batch_buckets && c.rate == 20000 && c.amount == 3000
+}
+
+test "covers measure visible snapshots separately from idle simulation" {
+    let p: Plant = hammer_plant(10000)
+    let rig: u16 = p.rigs.by_block.lookup(pattern_id("wood_crate")) ?? 0
+    for i in 0..1000i32 {
+        let spot: Place = Place { dim: 0, cell: Cell { x: i % 32, y: 64, z: i / 32 } }
+        let j: u32 = p.add(spot, rig, 2)
+        fit(mut p, j.to_u64(), 4, "shutter_module_cover")
+    }
+    let at: marrow.Vec3d = p.machines[0].spot.cell.middle()
+    let buckets: Buckets = Buckets {}
+    let start: u64 = std.perf.now_ns()
+    for _ in 0..100 {
+        let bytes: Vec<u8> = p.pictures(0, at, buckets)
+        assert bytes.len() == 26000
+        assert std.hash.xxh64(bytes, 1) != 0
+    }
+    let _ = dbg("1000 covers, ns per nearby player snapshot and hash ${(std.perf.now_ns() - start) / 100}")
+}
+
+test "covers stop automatic pouring at the source and pulling at the receiving side" {
+    let p: Plant = hammer_plant(10000)
+    let top: u64 = p.place("steel_drum", 0)
+    let bottom: u32 = p.add(neighbour(p.machines[top].spot, DOWN), p.machines[top].rig, 2)
+    fit(mut p, top, DOWN, "shutter_module_cover")
+    p.machines[top].pours = true
+    let water: u64 = id_of("minecraft:water")
+    assert p.offer_fluid(p.machines[top].spot, UP, water, 1000) == 1000
+    p.pass(5)
+    assert p.machines[top].tanks[0].amount == 1000
+    p.machines[top].covers[0].enabled = false
+    p.pass(5)
+    assert p.machines[bottom.to_u64()].tanks[0].amount == 1000
+
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let a: u64 = p.place("lv_input_bus", 3)
+    fit(mut p, a, 5, "item_filter")
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 4 }
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_container(sim, 0, 4, 64, 0, 1, 0, "")
+    marrow.sim_set_container_slot(sim, 0, 4, 64, 0, 0, to_handle(s), "", 64, true, true)
+    p.machines[a].facing = 5
+    p.machines[a].multi.automatic = true
+    provide { marrow.SimHost(sim) } {
+        assert p.transfer(a.to_u32())
+        assert p.machines[a].items[0].is_empty()
+        p.machines[a].covers[0].samples[0] = s
+        assert p.transfer(a.to_u32())
+        assert p.machines[a].items[0] == s
+    }
+}

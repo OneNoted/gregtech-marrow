@@ -313,11 +313,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             }
             if e.state != 0 && e.state != marrow.BLOCK_UNLOADED {
                 let block: u64 = p.identify(e.state)
-                if p.rigs.by_block.lookup(block) is .Some(r) {
-                    if p.rigs.all[r.to_u64()].pattern is .Some(_) && marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z) == e.state {
-                        let _ = p.settle(s, block)
-                    }
-                }
+                if p.rigs.by_block.contains(block) && marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z) == e.state { let _ = p.settle(s, block) }
             }
         }
         if count < 128 { break }

@@ -1,0 +1,232 @@
+namespace gregtech
+
+priv const TO_FACES: str = "gtceu:faces"
+priv const QUARTER_TURN: f32 = 0.70710677
+priv const ORIENT: [[f32; 4]; 6] = [
+    [QUARTER_TURN, 0.0, 0.0, QUARTER_TURN], [-QUARTER_TURN, 0.0, 0.0, QUARTER_TURN],
+    [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0],
+    [0.0, -QUARTER_TURN, 0.0, QUARTER_TURN], [0.0, QUARTER_TURN, 0.0, QUARTER_TURN],
+]
+
+@derive(Copy)
+pub struct FacePicture {
+    pub cell: Cell
+    pub side: u64
+    pub sprite: u64
+    pub layer: u8 = 0
+    pub count: u32 = 0
+}
+
+pub struct Faces {
+    pub sent: Map<u32, u64> = Map.new()
+    pub visible: Vec<FacePicture> = []
+    meshes: Map<u64, (u32, u32)> = Map.new()
+    epoch: u64 = 0
+    registered: bool = false
+    art: FaceArt = cover_art()
+}
+
+pub struct FaceArt {
+    sprites: Map<(u64, bool), (u64, u64)> = Map.new()
+    paths: Map<u64, str> = Map.new()
+}
+
+priv fn FaceArt.add(mut a: FaceArt, path: str) -> u64 {
+    let sprite: u64 = id_of(path)
+    a.paths.insert(sprite, path.clone())
+    sprite
+}
+
+priv fn cover_art() -> FaceArt {
+    let art: FaceArt = FaceArt {}
+    let types: Map<u64, CoverType> = cover_types()
+    for item in types.keys_view() {
+        let .Some(spec) = types.lookup(item) else { continue }
+        for inward in [false, true] {
+            let name: str = cover_sprite(spec, inward)
+            let sprite: u64 = art.add(if name.is_empty() { "minecraft:textures/block/stone.png" } else { "$NS:textures/block/cover/$name.png" })
+            let glow: bool = spec.kind is .Arm | .Conveyor | .Activity | .Water | .EnderSignal | .EnderItems | .EnderFluid || spec.advanced && spec.kind is .VoidItems | .VoidFluid
+            let overlay: u64 = if glow { art.add("$NS:textures/block/cover/${name}_emissive.png") } else { 0 }
+            art.sprites.insert((item, inward), (sprite, overlay))
+        }
+    }
+    move art
+}
+
+priv fn cover_sprite(spec: CoverType, inward: bool) -> str {
+    let name: str = match spec.kind {
+        .Arm => "arm", .Conveyor => "conveyor", .Pump | .Regulator => if inward { "pump_inverted" } else { "pump" },
+        .ItemFilter => "item_filter", .FluidFilter => "fluid_filter", .Shutter => "shutter", .Storage => "storage",
+        .VoidItems => "item_voiding", .VoidFluid => "fluid_voiding", .Controller => "machine_controller",
+        .Items => "item_detector", .Fluid => "fluid_detector", .Energy => "energy_detector", .Activity => "activity_detector",
+        .Maintenance => "maintenance_detector", .Solar => "solar_panel", .Water => "infinite_water", .Facade => "",
+        .EnderSignal => "ender_redstone_link", .EnderItems => "ender_item_link", .EnderFluid => "ender_fluid_link",
+    }
+    if spec.advanced { name.push("_advanced") }
+    if inward && spec.kind is .Arm | .Conveyor { name.push("_inverted") }
+    move name
+}
+
+priv fn put_picture(mut b: std.bytes.Bytes, f: FacePicture) {
+    for n in [f.cell.x, f.cell.y, f.cell.z] { b.push_u32_le(n.to_u32()) }
+    b.push_byte(f.side.to_u8())
+    b.push_byte(f.layer)
+    b.push_u64_le(f.sprite)
+    b.push_u32_le(f.count)
+}
+
+pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let x: i32 = std.f64.floor(pos.x).to_i32() >> 4
+    let z: i32 = std.f64.floor(pos.z).to_i32() >> 4
+    for dx in -2..=2i32 {
+        for dz in -2..=2i32 {
+            let .Some(here) = p.by_chunk.get_view((dim, x + dx, z + dz)) else { continue }
+            for i in here {
+                let m: view Machine = p.machines[i.to_u64()]
+                if m.away { continue }
+                if b.len() > 30000 { return b.into_vec() }
+                if p.rig(i).store.screen() {
+                    let s: Stack = m.stock_key()
+                    if !s.is_empty() {
+                        let item: u64 = if m.tanks.is_empty() { s.item } else { buckets.of.lookup(s.item) ?? 0 }
+                        put_picture(mut b, FacePicture { cell: m.spot.cell, side: m.facing.to_u64(), sprite: item, count: s.count, layer: 2 })
+                    }
+                }
+                for c in m.covers {
+                    put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.item.item, layer: if c.inward { 1 } else { 0 } })
+                }
+            }
+        }
+    }
+    b.into_vec()
+}
+
+pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
+    if m.plant.clock % 10 != 0 { return }
+    let players: [u32; 256] = [0; 256]
+    for j in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
+        let who: u32 = players[j]
+        let bytes: Vec<u8> = m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who), m.plant.rigs.buckets)
+        if bytes.is_empty() && !m.faces.sent.contains(who) { continue }
+        let sum: u64 = std.hash.xxh64(bytes, 1)
+        if m.faces.sent.lookup(who) == .Some(sum) { continue }
+        if bytes.is_empty() {
+            if marrow.Net.send_player(who, id_of(TO_FACES), [0]) { let _ = m.faces.sent.remove(who) }
+        } else if marrow.Net.send_player(who, id_of(TO_FACES), bytes) { m.faces.sent.insert(who, sum) }
+    }
+}
+
+pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    f.visible.clear()
+    for _ in 0..bytes.len() / 26 {
+        let cell: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
+        let side: u64 = small(mut r)?.to_u64()
+        if side >= 6 { fail BadSave {} }
+        let layer: u8 = small(mut r)?
+        let item: u64 = long(mut r)?
+        let count: u32 = word(mut r)?
+        if layer == 2 {
+            f.visible.push(FacePicture { cell, side, layer, sprite: item, count })
+        } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
+            f.visible.push(FacePicture { cell, side, sprite: pair.0 })
+            if pair.1 != 0 { f.visible.push(FacePicture { cell, side, sprite: pair.1, layer: 1 }) }
+        }
+    }
+}
+
+pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
+    let none: [u8; 0] = []
+    while marrow.Net.peek(id_of(TO_FACES), mut none) is .Some(next) {
+        let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
+        let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
+        f.read(bytes) catch { _ => f.visible.clear() }
+        if !f.registered {
+            for path in f.art.paths.values_view() { let _ = marrow.Ui.sprite_require(path) }
+            f.registered = true
+        }
+    }
+}
+
+priv fn Faces.mesh(mut f: Faces, sprite: u64) -> u32 needs { marrow.Gpu } {
+    if f.meshes.lookup(sprite) is .Some(pair) { return pair.0 }
+    let texture: u32 = marrow.Gpu.texture_from_sprite(sprite, marrow.TEX_FLAG_NEAREST)
+    if texture == 0 { return 0 }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for (x, y) in [(-0.5f32, -0.5f32), (0.5f32, -0.5f32), (0.5f32, 0.5f32), (-0.5f32, 0.5f32)] {
+        b.push_u32_le(std.f32.to_bits(x))
+        b.push_u32_le(std.f32.to_bits(y))
+        for v in [0u32, 0, 32767] { b.push_u32_le(v) }
+        b.push_u16_le(if x < 0.0 { 0 } else { 65535 })
+        b.push_u16_le(if y < 0.0 { 65535 } else { 0 })
+        b.push_u32_le(0)
+        b.push_u32_le(255)
+    }
+    let id: u32 = marrow.Gpu.mesh_upload_v32(sprite, b.view_of(), [0, 1, 2, 0, 2, 3], marrow.MESH_FLAG_CUTOUT.to_u32())
+    if !marrow.Gpu.mesh_set_texture(id, texture) {
+        if id != 0 { let _ = marrow.Gpu.mesh_unregister(id) }
+        let _ = marrow.Gpu.tex_destroy(texture)
+        return 0
+    }
+    f.meshes.insert(sprite, (id, texture))
+    id
+}
+
+pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
+    if f.visible.is_empty() { return }
+    let epoch: u64 = marrow.WorldRead.appearance_epoch()
+    if epoch != f.epoch {
+        for pair in f.meshes.values_view() {
+            let _ = marrow.Gpu.mesh_unregister(pair.0)
+            let _ = marrow.Gpu.tex_destroy(pair.1)
+        }
+        f.meshes.clear()
+        f.epoch = epoch
+    }
+    let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
+    for k in 0..f.visible.len() {
+        let pic: FacePicture = f.visible[k]
+        let c: marrow.Vec3d = pic.cell.middle()
+        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[pic.side]
+        let distance: f64 = 0.504 + pic.layer.to_f64() * 0.002
+        let x: f64 = c.x + distance * dx.to_f64()
+        let y: f64 = c.y + distance * dy.to_f64()
+        let z: f64 = c.z + distance * dz.to_f64()
+        if (x - camera.x) * dx.to_f64() + (y - camera.y) * dy.to_f64() + (z - camera.z) * dz.to_f64() >= 0.0 { continue }
+        if pic.count != 0 { draw_stock(pic, x, y, z); continue }
+        let mesh: u32 = f.mesh(pic.sprite)
+        if mesh == 0 { continue }
+        let instance: marrow.MeshInstance = marrow.MeshInstance {
+            rel_pos_sx: [(x - camera.x).to_f32(), (y - camera.y).to_f32(), (z - camera.z).to_f32(), 1.0]
+            quat: ORIENT[pic.side], scale_yz: [1.0, 1.0], uv_rect: [0, 0, 65535, 65535]
+            rgba_le: 0xffffffff, light_mat: [240, 240, 0, 255], meta: [0; 4]
+        }
+        marrow.Gpu.mesh_draw_instanced(mesh, [instance])
+    }
+}
+
+pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
+    let count: u32 = 0
+    with_mod { m => m.faces.draw(); count = m.faces.visible.len().to_u32() }
+    count
+}
+
+priv fn draw_stock(pic: FacePicture, x: f64, y: f64, z: f64) needs { marrow.Gpu } {
+    let v: f64 = if pic.side <= UP { 0.0 } else { 1.0 }
+    let h: f64 = if pic.side == UP { -1.0 } else if pic.side == DOWN { 1.0 } else { 0.0 }
+    if pic.sprite != 0 {
+        let item: marrow.WorldItemInstance = marrow.WorldItemInstance.at(pic.sprite, x, y + 0.08 * v, z + 0.08 * h)
+        item.quat = ORIENT[pic.side]
+        item.scale = [0.42, 0.42, 0.01]
+        let _ = marrow.Gpu.world_item_draw([item])
+    }
+    let label: std.bytes.Bytes = std.bytes.Bytes.new()
+    label.push_str("${pic.count}")
+    let line: marrow.WorldTextCmd = marrow.WorldTextCmd {
+        pos: [x, y - 0.16 * v, z - 0.16 * h], quat: ORIENT[pic.side], scale: 0.011
+        rgba: WHITE_INK, bg_rgba: 0, text_off: 0, text_len: label.len().to_u16()
+        block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_CENTER | marrow.WORLD_TEXT_FLAG_SHADOW, pad: 0
+    }
+    let _ = marrow.Gpu.world_text_draw([line], label.view_of())
+}

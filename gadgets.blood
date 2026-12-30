@@ -1,0 +1,190 @@
+namespace gregtech
+
+priv const USES: str = "gtceu:uses"
+priv const OPEN: str = "gtceu:open"
+priv const MATCHES_IN_BOX: i64 = 16
+priv const STRIKE: str = "minecraft:item.flintandsteel.use"
+priv const DYNAMITE_POWER: f32 = 1.5
+priv const FOODS: str = """
+purple_drink|4|300|always|minecraft:haste 800 1 90|minecraft:glass_bottle
+dough|1|600||minecraft:hunger 400 0 40,minecraft:poison 100 0 5|
+"""
+
+pub enum Lighter {
+    Matches
+    Box
+    Fluid
+}
+
+pub fn lighter_of(item: u64) -> Option<Lighter> {
+    if item == id_of("gtceu:matches") { return .Some(.Matches) }
+    if item == id_of("gtceu:matchbox") { return .Some(.Box) }
+    if item == id_of("gtceu:invar_lighter") || item == id_of("gtceu:platinum_lighter") { .Some(.Fluid) } else { .None }
+}
+
+pub fn User.held(u: User) -> Stack needs { marrow.WorldRead } {
+    from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+}
+
+pub fn User.hold(u: User, s: Stack) -> bool needs { marrow.WorldWrite } {
+    marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(s))
+}
+
+pub fn User.uses(u: User, all: i64) -> i64 needs { marrow.WorldRead } {
+    noted(u.held().meta, USES) ?? all
+}
+
+pub fn User.use_up(u: User, left: i64, leaves: str) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if u.creative { return true }
+    if left <= 0 { return u.hold(if leaves.is_empty() { Stack {} } else { Stack { item: id_of(leaves), count: 1 } }) }
+    let tool: Stack = u.held()
+    tool.note(USES, left) && u.hold(tool)
+}
+
+priv fn is_open(meta: u32) -> bool needs { marrow.WorldRead } {
+    let on: [u8; 1] = [0]
+    meta != 0 && marrow.WorldRead.component_read(meta, id_of(OPEN), mut on) == 1 && on[0] == 1
+}
+
+pub fn User.flip_lighter(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = u.held()
+    let open: bool = !is_open(tool.meta)
+    let meta: u32 = marrow.WorldWrite.component_intern_snbt(tool.meta, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:custom_model_data\":{\"flags\":[$open]}}")
+    if meta == marrow.META_ID_INVALID { return false }
+    tool.meta = meta
+    tool.mark(OPEN, [if open { 1 } else { 0 }]) && u.hold(tool)
+}
+
+pub fn User.strike(u: User, kind: Lighter) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = u.held()
+    if kind is .Fluid && !is_open(tool.meta) { return false }
+    if u.creative { return true }
+    match kind {
+        .Matches => u.hold(tool.of(tool.count - 1)),
+        .Box => u.use_up(u.uses(MATCHES_IN_BOX) - 1, "minecraft:paper"),
+        .Fluid => {
+            let (fluid, amount): (u64, u32) = fluid_in(tool.meta)
+            amount > 0 && tool.fill(fluid, amount - 1) && u.hold(tool)
+        },
+    }
+}
+
+priv fn catches(dim: i32, c: Cell) -> bool needs { marrow.WorldRead } {
+    if marrow.WorldRead.block_properties(marrow.WorldRead.get_block(dim, c.x, c.y, c.z)) is .Some(m) { m.ignite_odds > 0 } else { false }
+}
+
+priv fn User.fire_at(u: User, c: Cell) -> Option<u32> needs { marrow.WorldRead } {
+    if facts_of(u.at(c)).flags & marrow.BLOCK_AIR == 0 { return .None }
+    let below: Cell = c.step(DOWN, 1)
+    let ground: str = block_name(u.at(below))
+    if ground is "minecraft:soul_sand" | "minecraft:soul_soil" { return marrow.WorldRead.block_state_id("minecraft:soul_fire") }
+    let .Some(fire) = marrow.WorldRead.block_state_id("minecraft:fire") else { return .None }
+    if !marrow.block_check_can_survive(marrow.WorldRead.block_can_survive(u.dim, c.x, c.y, c.z, fire)) { return .None }
+    if facts_of(u.at(below)).flags & marrow.BLOCK_STURDY_UP != 0 { return .Some(fire) }
+    for side in [1u64, 2, 3, 4, 5] {
+        if catches(u.dim, c.step(side, 1)) { fire = marrow.WorldRead.block_state_with(fire, FACES[side], "true") ?? fire }
+    }
+    .Some(fire)
+}
+
+pub fn User.set_alight(u: User, kind: Lighter, c: Cell, face: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let here: u32 = u.at(c)
+    if block_name(here) == "minecraft:tnt" {
+        if !u.strike(kind) { return false }
+        u.put(c, 0)
+        let at: marrow.Vec3d = marrow.Vec3d { y: c.y.to_f64(), ..c.middle() }
+        return !marrow.WorldWrite.spawn_entity_nbt_now(u.dim, at, id_of("minecraft:tnt"), "{fuse:80s}").is_null()
+    }
+    let (spot, next): (Cell, Option<u32>) = if prop_of(here, "lit") == "false" && (block_name(here).ends_with("candle") || block_name(here).ends_with("campfire") || block_name(here).ends_with("candle_cake")) {
+        (c, if prop_of(here, "waterlogged") == "true" { .None } else { marrow.WorldRead.block_state_with(here, "lit", "true") })
+    } else { (c.step(face, 1), u.fire_at(c.step(face, 1))) }
+    let .Some(state) = next else { return false }
+    if !u.may(spot) || !u.strike(kind) { return false }
+    u.put(spot, state)
+    u.sound(STRIKE, spot)
+    true
+}
+
+pub fn register_gadgets(mut b: content.ContentPackBuilder) {
+    b.add_entity(NS, "dynamite", content.EntityDef { width: 0.25, height: 0.25, eye_height: 0.2125, update_interval: 10, ..boat_def() })
+    let _ = b.set_entity_fused_thrown(NS, "dynamite", content.id_hash(NS, "dynamite"), 80, 0.0, 0.03, 0, 0)
+    for c in rows(FOODS) {
+        let ex: content.ItemExtras = content.item_extras_empty()
+        ex.flags = if c[3] == "always" { content.MITX_FLAG_ALWAYS_EDIBLE } else { 0 }
+        b.set_item_extras(NS, c[0], ex)
+    }
+    for n in 0..COLOURS.len() { let _ = b.set_item_bar_def(NS, "${COLOURS[n]}_dye_spray_can", uses_bar(512, PAINTS[n])) }
+    let _ = b.set_item_bar_def(NS, "solvent_spray_can", uses_bar(1024, 0x969696))
+    let _ = b.set_item_bar_def(NS, "matchbox", uses_bar(MATCHES_IN_BOX, 0xf07f1d))
+}
+
+priv fn uses_bar(all: i64, rgb: u32) -> content.ItemBarDef {
+    content.ItemBarDef {
+        value_key: USES, default_max: all.to_u64(), vis_mode: content.BAR_VIS_ALWAYS, color_mode: content.BAR_COLOR_FIXED_RGB
+        fixed_rgb: rgb, flags: content.BAR_FLAG_ROUND_WIDTH | content.BAR_FLAG_MISSING_IS_FULL, ..content.item_bar_empty()
+    }
+}
+
+pub fn food_of(id: str) -> Option<(u16, f32)> {
+    for c in rows(FOODS) { if c[0] == id { return .Some(((std.num.parse_u32(c[1]) ?? 0).to_u16(), (std.num.parse_u32(c[2]) ?? 0).to_f32() / 1000.0)) } }
+    .None
+}
+
+pub fn Mod.digested(mut m: Mod, ev: marrow.EventContext) needs { marrow.WorldWrite } {
+    for c in rows(FOODS) {
+        if content.id_hash(NS, c[0]) != ev.item_hash { continue }
+        for one in c[4].split(",") {
+            let e: Vec<str> = one.split(" ")
+            let (ticks, level, odds): (u32, u32, u64) = (std.num.parse_u32(e[1]) ?? 0, std.num.parse_u32(e[2]) ?? 0, std.num.parse_u64(e[3]) ?? 0)
+            if m.plant.dice.next_u64() % 100 < odds { let _ = marrow.WorldWrite.player_effect(ev.player_id.to_u64(), id_of(e[0]), ticks.to_i32(), level.to_u8(), false, true) }
+        }
+        if !c[5].is_empty() && ev.flags & marrow.EV_FLAG_CREATIVE == 0 { give(ev.player_id, Stack { item: id_of(c[5]), count: 1 }) }
+    }
+}
+
+pub fn Mod.throw_dynamite(mut m: Mod, u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some((feet, yaw, pitch)) = marrow.WorldRead.player_pose(u.player) else { return false }
+    let look: marrow.Vec3d = look_of(yaw, pitch)
+    let high: f64 = (marrow.WorldRead.player_eye_height(u.player) ?? 1.62).to_f64() - 0.1
+    let spec: marrow.ProjectileSpawnSpec = marrow.ProjectileSpawnSpec {
+        dim: u.dim, entity_type_hash: id_of("gtceu:dynamite"), owner_eid: u.player.to_u64(), item_hash: id_of("gtceu:dynamite")
+        pos: marrow.Vec3d { x: feet.x, y: feet.y + high, z: feet.z }, vel: marrow.Vec3d { x: look.x * 0.7, y: look.y * 0.7, z: look.z * 0.7 }
+        inaccuracy: 1.0, fuse_ticks: (80 + m.plant.dice.next_u64() % 60).to_u16(), ..marrow.projectile_spawn_spec_default()
+    }
+    if marrow.WorldWrite.spawn_projectile_ex(spec) == 0 { return false }
+    let held: Stack = u.held()
+    u.creative || u.hold(held.of(held.count - 1))
+}
+
+pub fn on_projectile_event(ev: marrow.ProjectileEvent) needs { marrow.WorldWrite } {
+    if ev.kind != marrow.PROJ_EV_FUSE_EXPIRED || ev.entity_type_hash != id_of("gtceu:dynamite") { return }
+    let _ = marrow.WorldWrite.explode(ev.dim, ev.pos.x, ev.pos.y, ev.pos.z, DYNAMITE_POWER, marrow.EXPLODE_BLOCKS, ev.owner)
+}
+
+pub fn User.fertilize(u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let held: Stack = u.held()
+    if held.item != id_of("gtceu:fertilizer") || !marrow.WorldWrite.apply_bonemeal_ex(u.dim, c.x, c.y, c.z, marrow.BONEMEAL_ALLOW_MARROW) { return false }
+    u.creative || u.hold(held.of(held.count - 1))
+}
+
+pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let u: User = m.user_of(ev)
+    let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
+    let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
+    if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
+        if m.spray(u, c, ev.item_hash, sneaks) { return true }
+        let .Some(kind) = lighter_of(ev.item_hash) else { return false }
+        return !sneaks && u.set_alight(kind, c, ev.face.to_u64())
+    }
+    if ev.face <= 5 { return u.fertilize(c) }
+    if ev.item_hash == id_of("gtceu:dynamite") { return m.throw_dynamite(u) }
+    sneaks && lighter_of(ev.item_hash) is .Some(.Fluid) && u.flip_lighter()
+}
+
+pub fn Mod.poke_gadget(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(kind) = lighter_of(ev.item_hash) else { return false }
+    let who: ai.EntityId = marrow.event_target_entity(ev)
+    let .Some(body) = marrow.WorldRead.entity_get(who) else { return false }
+    if body.type_hash != id_of("minecraft:creeper") || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return false }
+    m.user_of(ev).strike(kind) && marrow.WorldWrite.entity_merge_nbt(who, "{ignited:1b}")
+}

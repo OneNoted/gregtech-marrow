@@ -63,12 +63,12 @@ priv fn Mod.swap_vessel(mut m: Mod, i: u32, held: Stack, v: Vessel, only: Option
     let n: u64 = i.to_u64()
     let (inside, amount): (u64, u32) = fluid_in(held.meta)
     let fits: Option<u64> = if amount == v.size || amount > 0 && v.whole { .None } else {
-        m.tank_to_empty(i, only, { tank => (amount == 0 || tank.fluid == inside) && (!v.whole || tank.amount >= v.size) && (if m.plant.rigs.fluids.lookup(tank.fluid) is .Some(f) { v.bears.holds(f) } else { false }) })
+        m.tank_to_empty(i, only, { tank => (amount == 0 || tank.fluid == inside) && (!v.whole || tank.amount >= v.size) && v.takes(tank.fluid, m.plant.rigs.fluids) })
     }
     if fits is .Some(t) {
         let from: Tank = m.plant.machines[n].tanks[t]
         let moved: u32 = std.num.min(from.amount, v.size - amount)
-        let full: Option<Stack> = m.plant.rigs.vessels.filled(held.item, from.fluid, amount + moved)
+        let full: Option<Stack> = m.plant.rigs.vessels.filled(held, from.fluid, amount + moved)
         if full is .Some(_) {
             let _ = m.plant.machines[n].tanks[t].drain(moved)
             m.plant.wake(i)
@@ -80,7 +80,7 @@ priv fn Mod.swap_vessel(mut m: Mod, i: u32, held: Stack, v: Vessel, only: Option
     if (only ?? t) != t { return .None }
     let to: Tank = m.plant.machines[n].tanks[t]
     let moved: u32 = std.num.min(to.size - to.amount, amount)
-    let left: Option<Stack> = m.plant.rigs.vessels.filled(held.item, inside, amount - moved)
+    let left: Option<Stack> = m.plant.rigs.vessels.filled(held, inside, amount - moved)
     if left is .Some(_) { m.plant.fill_tank(i, t, inside, moved) }
     left
 }

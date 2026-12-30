@@ -174,7 +174,7 @@ inductor||||||gtceu:inductors
 infinite_water_cover||||||
 ingot_casting_mold|Casting Mold (Ingot)|||||
 ingot_extruder_mold|Extruder Mold (Ingot)|||||
-invar_lighter||1||||c:tools/igniter
+invar_lighter||1|||lighter|c:tools/igniter
 iron_minecart_wheels||||||
 item_detector_cover|Item Detector|||||
 item_filter||||||
@@ -317,7 +317,7 @@ plastic_circuit_board||||||
 plastic_printed_circuit_board||||||
 plate_casting_mold|Casting Mold (Plate)|||||
 plate_extruder_mold|Extruder Mold (Plate)|||||
-platinum_lighter||1||uncommon||c:tools/igniter
+platinum_lighter||1||uncommon|lighter|c:tools/igniter
 portable_debug_scanner||1||||
 portable_scanner||1||||
 power_thruster||||uncommon||

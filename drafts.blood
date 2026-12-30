@@ -132,8 +132,7 @@ priv fn Plant.can(mut p: Plant, kind: u64, s: RecipeSlot, fluids: [RecipeSlot]) 
             if f.amount >= BUCKET { if p.rigs.buckets.of.lookup(f.what) is .Some(b) { full = .Some((Stack { item: b, count: 1 }, BUCKET)) } }
         } else if p.rigs.vessels.kinds.lookup(s.what) is .Some(v) {
             let amount: u32 = std.num.min(f.amount, v.size)
-            let bears: bool = if p.rigs.fluids.lookup(f.what) is .Some(fact) { v.bears.holds(fact) } else { false }
-            if bears && (!v.whole || amount == v.size) { if p.rigs.vessels.filled(s.what, f.what, amount) is .Some(made) { full = .Some((made, amount)) } }
+            if v.takes(f.what, p.rigs.fluids) && (!v.whole || amount == v.size) { if p.rigs.vessels.filled(Stack { item: s.what, count: 1, meta: s.meta }, f.what, amount) is .Some(made) { full = .Some((made, amount)) } }
         }
         if full is .Some(one) { return p.book.add(kind, canning(one.1), CANNER_EU, [exact(s), Stuff { kind: FLUID, what: f.what, amount: one.1 }], [exactly(one.0)]) }
     }

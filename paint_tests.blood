@@ -1,0 +1,37 @@
+namespace gregtech
+
+test "a spray can finds the block of its colour and a solvent the plain one" {
+    let red: Option<u64> = .Some(14)
+    for (name, to) in [("minecraft:glass", "minecraft:red_stained_glass"), ("minecraft:light_blue_wool", "minecraft:red_wool"), ("minecraft:white_concrete_powder", "minecraft:red_concrete_powder"), ("minecraft:blue_stained_glass_pane", "minecraft:red_stained_glass_pane")] {
+        assert repainted(name, red) == .Some(to.clone())
+    }
+    assert repainted("minecraft:red_wool", red) is .None && repainted("minecraft:stone", red) is .None && repainted("minecraft:red_sandstone", red) is .None
+    assert repainted("minecraft:light_blue_stained_glass", .None) == .Some("minecraft:glass") && repainted("minecraft:lime_carpet", .None) == .Some("minecraft:white_carpet")
+}
+
+test "paint runs along joined pipes, stops at sixteen and is saved" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 3.0 })
+    provide { marrow.SimHost(sim) } {
+        let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:bronze_normal_fluid_pipe")) ?? 0
+        for x in 0..20i32 {
+            let i: u32 = m.plant.add(Place { dim: 0, cell: Cell { x, y: 64, z: 0 } }, rig, 2)
+            m.plant.machines[i.to_u64()].open = if x == 5 { 0 } else { 48 }
+        }
+        let can: u64 = id_of("gtceu:red_dye_spray_can")
+        let u: User = User { player: 7, dim: 0, slot: 0, creative: false }
+        assert u.hold(Stack { item: can, count: 1 })
+        assert m.spray(u, Cell { x: 0, y: 64, z: 0 }, can, true)
+        assert u.uses(512) == 507 && m.plant.machines[4].paint == 0x1993333 && m.plant.machines[5].paint == 0
+        assert m.spray(u, Cell { x: 8, y: 64, z: 0 }, can, false) && u.uses(512) == 506
+        let near: Vec<u8> = m.plant.coats_near(0, marrow.Vec3d { x: 0.0, y: 64.0, z: 0.0 })
+        assert near.len() == 6 * 16
+        let saved: Vec<u8> = m.plant.save([])
+        m.plant.forget()
+        m.plant.load(saved, { _ => 0 })?
+        assert m.plant.machines[0].paint == 0x1993333
+        assert u.use_up(0, "gtceu:empty_spray_can") && u.held().item == id_of("gtceu:empty_spray_can")
+    }
+}

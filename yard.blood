@@ -20,6 +20,8 @@ pub fn Plant.settle(mut p: Plant, s: Place, block: u64) -> Option<u32> needs { m
 pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     if p.rig(i).mines() { p.pull_up_pipe(i) }
     let m: view Machine = p.machines[i.to_u64()]
+    drop_covers(m)
+    if m.packed == .Some(p.clock) || p.rig(i).store.creative() { p.remove(i); return }
     for s in m.items {
         if !s.is_empty() { let _ = marrow.WorldWrite.drop_item_ex(m.spot.dim, m.spot.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10) }
     }
@@ -35,7 +37,7 @@ pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool)
     p.check_chunk(dim, cx, cz)
     let there: Vec<u32> = p.by_chunk.lookup((dim, cx, cz)) ?? []
     for i in there {
-        p.rewire(i)
+        p.connections_changed(i)
         p.machines[i.to_u64()].away = !here
         if !here { continue }
         if p.at_home(i) { p.wake(i) } else { p.remove(i) }
@@ -63,6 +65,8 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.Wo
     m.plant.tick()
     m.serve_viewers()
     m.serve_ears()
+    m.serve_eyes()
+    m.serve_faces()
 }
 
 pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
@@ -118,6 +122,7 @@ pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     with_mod { m =>
         m.plant.changed(place_of(ev), false)
         let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return }
+        m.plant.unpack(i, marrow.event_item_meta_id(ev))
         if m.plant.rig(i).job is .Cable && ev.face < 6 { m.plant.lay_cable(i, opposite(ev.face.to_u64())) }
         if m.plant.rig(i).job is .Pipe { m.plant.lay_pipe(i, if ev.face < 6 { .Some(opposite(ev.face.to_u64())) } else { .None }) }
     }
@@ -135,13 +140,15 @@ pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { mar
 pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     if !m.plant.rigs.by_block.contains(ev.block_hash) { return false }
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
-    if sneaks && m.swap_bus(ev) { return true }
     let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return false }
+    if m.cover_click(i, ev) { return true }
+    if sneaks && m.swap_bus(ev) { return true }
     if m.electric_tool(i, ev) { return true }
     if m.use_tool(i, ev) { return true }
     if sneaks { return false }
     if m.part_click(i, ev) is .Some(done) { return done }
-    if m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { return true }
+    if m.store_front(i, ev) { return true }
+    if m.plant.rig(i).store != .CreativeTank && m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { m.plant.machines[i.to_u64()].remember(); return true }
     m.open(ev.player_id, place_of(ev))
 }
 
@@ -149,10 +156,12 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.Wo
     with_mod { m => m.hear_players() }
 }
 
-pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
+pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.hear()
         m.ears.hear()
+        m.see_paint()
+        m.faces.hear()
     }
 }
 
@@ -171,6 +180,7 @@ pub fn on_player_leave() needs { marrow.Core, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     with_mod { m =>
         m.close(ev.player_id)
+        let _ = m.faces.sent.remove(ev.player_id)
         if m.listeners.find_index({ l => l.player == ev.player_id }) is .Some(at) { let _ = m.listeners.swap_remove(at) catch { _ => return } }
     }
 }

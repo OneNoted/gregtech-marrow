@@ -520,9 +520,9 @@ test "multiblock matchbox gives paper on the sixteenth use" {
         let u: User = User { player: 1, dim: 0, slot: 0, creative: false }
         let box: Stack = Stack { item: id_of("gtceu:matchbox"), count: 1 }
         assert marrow.WorldWrite.set_player_slot(1, 0, to_handle(box))
-        for _ in 0..15 { assert use_match(u) }
+        for _ in 0..15 { assert u.strike(.Box) }
         assert from_handle(marrow.WorldRead.player_slot_get(1, 0)).item == box.item
-        assert use_match(u)
+        assert u.strike(.Box)
         assert from_handle(marrow.WorldRead.player_slot_get(1, 0)).item == id_of("minecraft:paper")
     }
 }

@@ -18,11 +18,15 @@ pub struct Mod {
     pub fellings: Vec<Felling> = []
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
+    pub sprays: Map<u64, Option<u64>> = spray_cans()
+    pub painted: Vec<Listener> = []
+    pub coats: Vec<Coat> = []
     pub debts: Vec<Debt> = []
     pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub plant: Plant
     pub viewers: Vec<Viewer> = []
+    pub faces: Faces = Faces {}
     pub window: Window = Window {}
     pub listeners: Vec<Listener> = []
     pub ears: Ears = Ears {}
@@ -182,8 +186,8 @@ pub fn on_block_break() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
     with_mod { m => m.on_break(ev) }
 }
 
-pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
-    let .Some(held) = m.tools.lookup(ev.item_hash) else { return false }
+pub fn Mod.on_use(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(ev.item_hash) else { return m.use_gadget(ev) }
     let t: view ToolType = m.kinds[held.kind]
     let u: User = m.user_of(ev)
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
@@ -228,6 +232,8 @@ priv fn User.switch_felling(u: User) -> bool needs { marrow.WorldRead, marrow.Wo
 pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     if ev.flags & marrow.EV_FLAG_ITEM_CRAFTED != 0 { return with_mod { m => m.on_crafted(ev) } }
+    if ev.flags & marrow.EV_FLAG_ITEM_FINISH_USE != 0 { return with_mod { m => m.digested(ev) } }
+    if ev.flags & marrow.EV_FLAG_ENTITY_INTERACT != 0 { return with_mod { m => if m.poke_gadget(ev) { marrow.Core.cancel_event() } } }
     if ev.player_id == 0 || !marrow.event_is_plain_item_use(ev) && ev.flags & marrow.EV_FLAG_USE_FIRST == 0 { return }
     with_mod { m => if m.on_use(ev) { marrow.Core.cancel_event() } }
 }
@@ -236,6 +242,11 @@ pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
     if info.block_hash == id_of("gtceu:brittle_charcoal") {
         with_mod { m => let _ = marrow.loot_replace(info.block_hash, id_of("minecraft:charcoal"), 1 + (m.dice.next_u64() % 3).to_u32()) }
+    }
+    if info.stack_count == 1 && info.flags & marrow.LOOT_FLAG_HAS_BLOCK != 0 {
+        let packed: bool = false
+        with_mod { m => packed = m.plant.pack_drop(info) }
+        if packed { return }
     }
     if info.flags & marrow.LOOT_FLAG_HAS_TOOL == 0 || info.stack_count == 0 { return }
     let .Some(actors) = marrow.WorldWrite.loot_actors() else { return }
@@ -271,6 +282,8 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.opened = false
     m.viewers.clear()
     m.listeners.clear()
+    m.faces.sent.clear()
+    m.faces.visible.clear()
     m.window.open = false
     m.ears = Ears {}
     m.plant.forget()
@@ -286,6 +299,7 @@ pub fn on_server_tick() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     m.plant.book.refresh()
+    m.plant.refresh_rules()
     m.plant.refresh_ores()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }

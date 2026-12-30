@@ -1,0 +1,150 @@
+namespace gregtech
+
+priv const TO_EYES: str = "gtceu:paint"
+pub const PAINTS: [u32; 16] = [0xffffff, 0xd87f33, 0xb24cd8, 0x6699d8, 0xe5e533, 0x7fcc19, 0xf27fa5, 0x4c4c4c, 0x999999, 0x4c7f99, 0x7f3fb2, 0x334cb2, 0x664c33, 0x667f33, 0x993333, 0x191919]
+pub const PAINT_LAYER: u8 = 2
+priv const PAINTED: u32 = 0x1000000
+priv const ONE_COLOUR: u32 = 0x2000000
+priv const MOST_SPRAYED: u64 = 16
+priv const EYE_BEAT: u64 = 20
+priv const EYESIGHT: f64 = 256.0
+priv const MOST_PAINTED: u64 = 2000
+priv const PLAIN: str = "stained_glass=glass stained_glass_pane=glass_pane terracotta=terracotta wool=white_wool carpet=white_carpet concrete=white_concrete concrete_powder=white_concrete_powder shulker_box=shulker_box candle=white_candle"
+
+@derive(Copy, Eq)
+pub struct Coat {
+    pub cell: Cell
+    pub rgb: u32
+}
+
+pub fn spray_cans() -> Map<u64, Option<u64>> {
+    let out: Map<u64, Option<u64>> = Map.new()
+    out.insert(id_of("gtceu:solvent_spray_can"), .None)
+    for n in 0..COLOURS.len() { out.insert(content.id_hash(NS, "${COLOURS[n]}_dye_spray_can"), .Some(n)) }
+    move out
+}
+
+pub fn repainted(name: str, colour: Option<u64>) -> Option<str> {
+    if !name.starts_with("minecraft:") { return .None }
+    let path: str = name.replace("minecraft:", "")
+    let found: Option<str> = .None
+    for pair in PLAIN.split(" ") {
+        let c: Vec<str> = pair.split("=")
+        let dyed: bool = false
+        for one in COLOURS { if path == "${one}_${c[0]}" { dyed = true } }
+        if !dyed && path != c[1] && !(path == "tinted_glass" && c[1] == "glass") { continue }
+        found = .Some("minecraft:${if colour is .Some(n) { "${COLOURS[n]}_${c[0]}" } else { c[1].clone() }}")
+    }
+    if found == .Some(name.clone()) { .None } else { move found }
+}
+
+priv fn User.paint_block(u: User, c: Cell, colour: Option<u64>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let old: u32 = u.at(c)
+    let .Some(name) = repainted(block_name(old), colour) else { return false }
+    let .Some(new) = marrow.WorldRead.block_state_id(name) else { return false }
+    for key in ["waterlogged", "facing", "candles", "lit", "north", "east", "south", "west"] {
+        let value: str = prop_of(old, key)
+        if !value.is_empty() { new = marrow.WorldRead.block_state_with(new, key, value) ?? new }
+    }
+    let kept: [u8; 32768] = [0; 32768]
+    let size: i64 = if name.ends_with("shulker_box") { marrow.WorldRead.block_entity_nbt(u.dim, c.x, c.y, c.z, 0, mut kept) } else { 0 }
+    if size > 32768 { return false }
+    if size > 0 { let _ = marrow.WorldWrite.set_block_flags(u.dim, c.x, c.y, c.z, new, marrow.SET_BLOCK_UPDATE_CLIENTS | marrow.SET_BLOCK_SUPPRESS_DROPS) } else { u.put(c, new) }
+    size <= 0 || marrow.WorldWrite.set_block_entity_nbt(u.dim, c.x, c.y, c.z, 0, kept[..size.to_u64()])
+}
+
+priv fn spread(from: Cell, most: u64, joined: (Cell, Cell, u64) -> bool) -> Vec<Cell> {
+    let found: Vec<Cell> = [from]
+    let next: u64 = 0
+    while next < found.len() && found.len() < most {
+        let c: Cell = found[next]
+        next += 1
+        for side in 0..6u64 {
+            let at: Cell = c.step(side, 1)
+            if found.len() < most && !found.contains(at) && joined(c, at, side) { found.push(at) }
+        }
+    }
+    move found
+}
+
+priv fn Plant.same_coat(p: Plant, dim: i32, a: Cell, b: Cell, side: u64) -> bool {
+    let (.Some(i), .Some(j)) = (p.find(Place { dim, cell: a }), p.find(Place { dim, cell: b })) else { return false }
+    let (m, n): (view Machine, view Machine) = (p.machines[i.to_u64()], p.machines[j.to_u64()])
+    if m.paint != n.paint || p.rig(i).job != p.rig(j).job { return false }
+    if p.rig(i).job is .Pipe | .Cable { return m.opens(side) && n.opens(opposite(side)) }
+    p.rig(i).name == p.rig(j).name
+}
+
+pub fn Mod.spray(mut m: Mod, u: User, c: Cell, item: u64, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(can) = m.sprays.lookup(item) else { return false }
+    let most: u64 = if sneaks { MOST_SPRAYED } else { 1 }
+    let machine: bool = m.plant.find(Place { dim: u.dim, cell: c }) is .Some(_)
+    let first: u32 = u.at(c)
+    let all: Vec<Cell> = if machine { spread(c, most, { a, b, side => m.plant.same_coat(u.dim, a, b, side) }) } else { spread(c, most, { _, b, _ => u.at(b) == first }) }
+    let paint: u32 = if can is .Some(n) { PAINTED | PAINTS[n] } else { 0 }
+    let left: i64 = u.uses(if can is .Some(_) { 512 } else { 1024 })
+    for one in all {
+        if m.plant.find(Place { dim: u.dim, cell: one }) is .Some(i) {
+            if m.plant.machines[i.to_u64()].paint == paint { continue }
+            m.plant.machines[i.to_u64()].paint = paint
+            m.plant.changed(Place { dim: u.dim, cell: one }, false)
+        } else if !u.paint_block(one, can) { break }
+        if u.creative { continue }
+        left -= 1
+        if left <= 0 { break }
+    }
+    u.sound("gtceu:spray_can", c)
+    u.use_up(left, if machine { "" } else { "gtceu:empty_spray_can" })
+}
+
+pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let count: u64 = 0
+    for m in p.machines {
+        if !m.alive || m.paint == 0 || m.spot.dim != dim || count == MOST_PAINTED { continue }
+        let c: marrow.Vec3d = m.spot.cell.middle()
+        if std.f64.abs(c.x - at.x) > EYESIGHT || std.f64.abs(c.z - at.z) > EYESIGHT { continue }
+        for v in [m.spot.cell.x, m.spot.cell.y, m.spot.cell.z] { b.push_u32_le(v.to_u32()) }
+        b.push_u32_le(m.paint | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
+        count += 1
+    }
+    b.into_vec()
+}
+
+pub fn Mod.serve_eyes(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
+    if m.plant.clock % EYE_BEAT != 0 { return }
+    let players: [u32; 256] = [0; 256]
+    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
+        let bytes: Vec<u8> = m.plant.coats_near(marrow.WorldRead.player_dim(players[n]), marrow.WorldRead.player_pos(players[n]))
+        let sum: u64 = std.hash.xxh64(bytes, 1)
+        let at: u64 = m.painted.find_index({ l => l.player == players[n] }) ?? m.painted.len()
+        if at == m.painted.len() {
+            if bytes.is_empty() { continue }
+            m.painted.push(Listener { player: players[n], sent: 0 })
+        }
+        if m.painted[at].sent != sum && marrow.Net.send_player(players[n], id_of(TO_EYES), bytes) { m.painted[at].sent = sum }
+    }
+}
+
+priv fn Coat.put(c: Coat, dim: i32, rgba: u32) needs { marrow.Gpu } {
+    let at: [i32; 3] = [c.cell.x, c.cell.y, c.cell.z]
+    let _ = if c.rgb & ONE_COLOUR != 0 { marrow.Gpu.set_block_tint_batch(dim, rgba, at) } else { marrow.Gpu.set_block_tint_layer_batch(dim, PAINT_LAYER, rgba, at) }
+}
+
+pub fn Mod.see_paint(mut m: Mod) needs { marrow.Gpu, marrow.Net, marrow.WorldRead } {
+    let none: [u8; 0] = []
+    while marrow.Net.peek(id_of(TO_EYES), mut none) is .Some(next) {
+        let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
+        let _ = marrow.Net.recv(id_of(TO_EYES), mut bytes.view_of_mut())
+        let now: Vec<Coat> = []
+        let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+        while r.i32_le() is .Some(x) {
+            let (.Some(y), .Some(z), .Some(paint)) = (r.i32_le(), r.i32_le(), r.u32_le()) else { break }
+            now.push(Coat { cell: Cell { x, y, z }, rgb: paint & 0x2ffffff })
+        }
+        let dim: i32 = marrow.WorldRead.player_dim(m.window.me)
+        for old in m.coats { if !now.contains(old) { old.put(dim, 0) } }
+        for new in now { if !m.coats.contains(new) { new.put(dim, new.rgb << 8 | 0xff) } }
+        m.coats = move now
+    }
+}

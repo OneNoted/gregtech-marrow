@@ -1,7 +1,5 @@
 namespace gregtech
 
-priv const ASK_PANEL: u8 = 4
-
 priv fn multiblock_layout(r: Rig) -> Option<Layout> {
     let l: Layout = Layout { background: "base/background", slot: "base/slot", size: STEAM_WINDOW, bag: STEAM_BAG, bar_at: (0.0, 0.0) }
     if r.name.starts_with("steam_") {

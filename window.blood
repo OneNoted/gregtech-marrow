@@ -1,6 +1,7 @@
 namespace gregtech
 
 pub struct Window {
+    pub fields: Map<u8, str> = Map.new()
     pub choosing: bool = false
     pub view: View = View {}
     pub open: bool = false
@@ -160,19 +161,20 @@ priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs 
 
 pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     let rig: view Rig = rigs.all[w.view.rig.to_u64()]
-    let .Some(l) = rigs.layout(w.view.rig) else { return }
+    let layout: Option<Layout> = if w.view.cover is .Some(c) { .Some(cover_layout(c)) } else { rigs.layout(w.view.rig) }
+    let .Some(l) = layout else { return }
     let metal: str = if rig.steel { "steel" } else { "bronze" }
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { tall_picture(l.background, l.size, (x, y)) }
-    if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
+    if w.view.cover is .Some(c) { w.cover_panel(c, x, y) } else if rig.store != .None { w.store_panel(rig, x, y) } else if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
         w.electric_panel(rig, l, x, y, rigs.cells)
         if rig.mines() { w.drill_lines(rig, x, y) }
     } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() {
         if n >= w.view.tanks.len() { break }
         let at: (f32, f32) = (x + l.tanks[n].0, y + l.tanks[n].1)
-        w.tank_at(n, at, metal, if rig.job is .Electric | .Field { .Input } else { rig.role })
+        w.tank_at(n, at, metal, if rig.store != .None || rig.job is .Electric | .Field { .Input } else { rig.role })
         if w.view.tanks[n].amount == 0 && n < l.tank_icons.len() && !l.tank_icons[n].is_empty() { picture_at(l.tank_icons[n], (18.0, 18.0), at) }
     }
     if l.bar == "progress_bar/progress_bar_hammer" { picture_at("progress_bar/progress_bar_hammer_base", (20.0, 6.0), (x + l.bar_at.0, y + l.bar_at.1 + 16.0)) }
@@ -224,6 +226,7 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data
         if !w.area { w.draw(rigs, w.me) }
     } else if w.seen {
         w.choosing = false
+        w.fields.clear()
         w.open = false
         w.seen = false
         w.asks.push([ASK_CLOSE])

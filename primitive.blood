@@ -126,20 +126,6 @@ pub fn Plant.scan_pile(mut p: Plant, i: u32) needs { marrow.WorldRead } {
     }
 }
 
-priv fn use_match(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    if u.creative { return true }
-    let box: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
-    if box.item != id_of("gtceu:matchbox") { return false }
-    let key: str = "gtceu:matches_left"
-    let left: [u8; 1] = [16]
-    if box.meta != 0 && marrow.WorldRead.component_read(box.meta, id_of(key), mut left) != 1 { left[0] = 16 }
-    if left[0] <= 1 { return marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(Stack { item: id_of("minecraft:paper"), count: 1 })) }
-    let patch: component.ComponentPatch = component.ComponentPatch.new()
-    component.ComponentPatch.set_key(mut patch, key, [left[0] - 1])
-    box.meta = marrow.WorldWrite.component_merge(box.meta, component.encode_patch(patch))
-    box.meta != marrow.META_ID_INVALID && marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(box))
-}
-
 pub fn Plant.light_pile(mut p: Plant, i: u32, u: User, item: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     if !p.machines[n].multi.formed || p.machines[n].work.status != .Idle { return false }
@@ -148,14 +134,9 @@ pub fn Plant.light_pile(mut p: Plant, i: u32, u: User, item: u64) -> bool needs 
     let charge: bool = item == id_of("minecraft:fire_charge")
     if item == id_of("minecraft:flint_and_steel") {
         let _ = u.wear(1)
-    } else if item == id_of("gtceu:matchbox") {
-        if !use_match(u) { return false }
-    } else if item == id_of("gtceu:invar_lighter") || item == id_of("gtceu:platinum_lighter") {
-        if !u.creative { return false }
-    } else if charge || item == id_of("gtceu:matches") {
-        let stack: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
-        if stack.is_empty() || !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(stack.of(stack.count - 1))) { return false }
-    } else { return false }
+    } else if lighter_of(item) is .Some(kind) {
+        if !u.strike(kind) { return false }
+    } else if !charge || !u.creative && !u.hold(u.held().of(u.held().count - 1)) { return false }
     u.sound(if charge { "minecraft:item.firecharge.use" } else { "minecraft:item.flintandsteel.use" }, p.machines[n].spot.cell)
     p.machines[n].work = Work { status: .Working, ticks: std.f64.sqrt(count.to_f64() * 240000.0).to_u32() }
     p.wake(i)

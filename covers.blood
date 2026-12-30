@@ -1,0 +1,212 @@
+namespace gregtech
+
+@derive(Copy, Eq)
+pub enum CoverKind {
+    Conveyor
+    Arm
+    Pump
+    Regulator
+    ItemFilter
+    FluidFilter
+    Shutter
+    Controller
+    VoidItems
+    VoidFluid
+    Activity
+    Energy
+    Items
+    Fluid
+    Maintenance
+    Solar
+    Water
+    Storage
+    EnderItems
+    EnderFluid
+    EnderSignal
+    Facade
+}
+
+@derive(Copy)
+pub struct CoverType {
+    pub kind: CoverKind
+    pub advanced: bool = false
+    pub rate: u32 = 0
+    pub period: u64 = 5
+}
+
+@derive(Copy)
+pub struct Cover {
+    pub spec: CoverType
+    pub item: Stack
+    pub side: u64
+    pub enabled: bool = true
+    pub inward: bool = false
+    pub inverted: bool = false
+    pub latch: bool = false
+    pub mode: u8 = 0
+    pub manual: u8 = 0
+    pub distribution: u8 = 0
+    pub rate: u32 = 0
+    pub left: u32 = 0
+    pub amount: u32 = 1
+    pub waiting: u32 = 0
+    pub buckets: bool = false
+    pub batch_buckets: bool = false
+    pub low: u32 = 64
+    pub high: u32 = 512
+    pub channel: u32 = 0
+    pub signal: u8 = 0
+    pub filter: Stack = Stack {}
+    pub samples: [Stack; 9] = [Stack {}; 9]
+    pub blacklist: bool = false
+    pub smart: u8 = 0
+    pub tag: u64 = 0
+    pub expression: TagText = TagText {}
+}
+
+@derive(Copy)
+pub struct Ender {
+    pub item: Stack = Stack {}
+    pub tank: Tank = Tank { size: 160000 }
+    pub signal: u8 = 0
+}
+
+pub struct Covers {
+    pub changed: bool = false
+    pub revision: u64 = 0
+    pub rules: Map<(u64, bool), TagRule> = Map.new()
+    pub types: Map<u64, CoverType> = cover_types()
+    pub active: Vec<(u32, u64)> = []
+    pub channels: Map<u32, Ender> = Map.new()
+}
+
+priv fn cover_types() -> Map<u64, CoverType> {
+    let all: Map<u64, CoverType> = Map.new()
+    for (name, kind) in [("item_filter", CoverKind.ItemFilter), ("item_tag_filter", CoverKind.ItemFilter), ("item_smart_filter", CoverKind.ItemFilter), ("fluid_filter", CoverKind.FluidFilter), ("fluid_tag_filter", CoverKind.FluidFilter), ("storage_cover", CoverKind.Storage), ("facade_cover", CoverKind.Facade), ("shutter_module_cover", CoverKind.Shutter)] {
+        all.insert(pattern_id(name), CoverType { kind, period: 0 })
+    }
+    for (name, kind) in [("activity_detector", CoverKind.Activity), ("energy_detector", CoverKind.Energy), ("item_detector", CoverKind.Items), ("fluid_detector", CoverKind.Fluid), ("maintenance_detector", CoverKind.Maintenance), ("item_voiding", CoverKind.VoidItems), ("fluid_voiding", CoverKind.VoidFluid)] {
+        for advanced in [false, true] {
+            if advanced && kind == .Maintenance { continue }
+            let period: u64 = if kind is .VoidItems | .VoidFluid { 5 } else { 20 }
+            all.insert(pattern_id("${if advanced { "advanced_" } else { "" }}${name}_cover"), CoverType { kind, advanced, period })
+        }
+    }
+    all.insert(pattern_id("machine_controller_cover"), CoverType { kind: .Controller, period: 1 })
+    all.insert(pattern_id("infinite_water_cover"), CoverType { kind: .Water, period: 20, rate: 16000 })
+    all.insert(pattern_id("ender_item_link_cover"), CoverType { kind: .EnderItems, rate: 160 })
+    all.insert(pattern_id("ender_fluid_link_cover"), CoverType { kind: .EnderFluid, rate: 160000 })
+    all.insert(pattern_id("ender_redstone_link_cover"), CoverType { kind: .EnderSignal })
+    all.insert(pattern_id("solar_panel"), CoverType { kind: .Solar, period: 1, rate: 1 })
+    for t in 0..9u8 {
+        let tier: str = TIER_NAMES[t.to_u64()]
+        all.insert(pattern_id("${tier}_solar_panel"), CoverType { kind: .Solar, period: 1, rate: volts(t).to_u32() })
+        if t == 0 { continue }
+        let items: u32 = 2 << (2 * std.num.min(t, 6).to_u32())
+        let fluids: u32 = items * 160
+        all.insert(pattern_id("${tier}_conveyor_module"), CoverType { kind: .Conveyor, rate: items })
+        all.insert(pattern_id("${tier}_robot_arm"), CoverType { kind: .Arm, rate: items })
+        all.insert(pattern_id("${tier}_electric_pump"), CoverType { kind: .Pump, rate: fluids })
+        all.insert(pattern_id("${tier}_fluid_regulator"), CoverType { kind: .Regulator, rate: fluids })
+    }
+    move all
+}
+
+pub fn Machine.cover_at(m: Machine, side: u64) -> Option<u64> {
+    m.covers.find_index({ c => c.side == side })
+}
+
+pub fn Plant.can_fit(p: Plant, i: u32, side: u64, kind: CoverKind) -> bool {
+    let m: view Machine = p.machines[i.to_u64()]
+    let r: view Rig = p.rig(i)
+    if side >= 6 || m.cover_at(side).is_some() { return false }
+    if r.turn != .Never && side == m.facing.to_u64() && kind != .EnderSignal { return false }
+    let working: bool = r.job is .Steam | .Electric | .Field | .Grid | .Miner || r.pattern.is_some()
+    match kind {
+        .Arm | .Conveyor | .ItemFilter | .Items | .VoidItems | .EnderItems => r.freight.rate > 0 || r.items_in + r.items_out > 0,
+        .Pump | .Regulator | .FluidFilter | .Fluid | .VoidFluid | .Water | .EnderFluid => !m.tanks.is_empty(),
+        .Solar => side == UP && r.power.kind != .None,
+        .Energy => r.power.kind != .None || r.job == .Grid,
+        .Activity => working,
+        .Controller => working || !m.covers.is_empty(),
+        .Maintenance => r.role == .Maintenance || r.pattern.is_some(),
+        .Storage => r.job != .Pipe && r.job != .Cable && m.covers.find_index({ c => c.spec.kind == .Storage }).is_none(),
+        _ => true,
+    }
+}
+
+pub fn Plant.mount(mut p: Plant, i: u32, side: u64, item: Stack) -> bool {
+    let .Some(spec) = p.covers.types.lookup(item.item) else { return false }
+    if !p.can_fit(i, side, spec.kind) { return false }
+    let c: Cover = Cover { spec, side, item: item.of(1), rate: spec.rate, left: spec.rate }
+    if spec.kind is .VoidItems | .VoidFluid { c.enabled = false }
+    if spec.kind is .ItemFilter | .FluidFilter { c.filter = c.item }
+    if spec.kind == .Energy { c.low = 33; c.high = 66; c.latch = true }
+    if spec.kind == .Storage { p.machines[i.to_u64()].pocket = Vec.filled(18, Stack {}) }
+    if spec.period > 0 { p.covers.active.push((i, side)) }
+    p.machines[i.to_u64()].covers.push(c)
+    true
+}
+
+pub fn Plant.unmount(mut p: Plant, i: u32, side: u64) -> Option<Cover> {
+    let n: u64 = i.to_u64()
+    let .Some(k) = p.machines[n].cover_at(side) else { return .None }
+    p.covers.active.retain({ pair => pair != (i, side) })
+    let c: Cover = p.machines[n].covers.swap_remove(k) ?? return .None
+    if c.expression.size > 0 { p.covers.changed = true }
+    if c.spec.kind == .Storage { p.machines[n].pocket.clear() }
+    .Some(c)
+}
+
+pub fn Machine.drawn(m: Machine) -> u8 {
+    let mask: u8 = m.open
+    for c in m.covers { mask |= 1 << c.side.to_u8() }
+    mask
+}
+
+pub fn Plant.filter_amount(p: Plant, c: Cover, s: Stack, fluid: bool) -> u32 {
+    let book: view RecipeBook = p.book
+    if c.filter.is_empty() { return c.amount }
+    let count: u32 = 0
+    if c.filter.item == pattern_id("item_smart_filter") {
+        let name: str = ["electrolyzer", "centrifuge", "sifter"][c.smart.to_u64()]
+        let slot: RecipeSlot = RecipeSlot { what: s.item, amount: std.u32.MAX }
+        if book.find(pattern_id(name), [slot], [], .None) is .Some(i) {
+            let recipe: MachineRecipe = book.table.recipes[i]
+            for k in recipe.start..recipe.outputs {
+                let input: Stuff = book.table.stuff[k]
+                if accepts(input, slot, book.tags.items) { count = input.amount; break }
+            }
+        }
+    } else if c.filter.item == pattern_id("item_tag_filter") || c.filter.item == pattern_id("fluid_tag_filter") {
+        let match_tag: bool = if c.expression.size > 0 {
+            let .Some(rule) = p.covers.rules.get_view((c.tag, fluid)) else { return 0 }
+            rule.matches(s.item)
+        } else if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
+        if match_tag { count = c.amount }
+    } else {
+        for sample in c.samples { if sample.same(s) { count = std.num.max(1, sample.count); break } }
+    }
+    if c.blacklist { return if count == 0 { c.amount } else { 0 } }
+    count
+}
+
+pub fn Plant.matches_filter(p: Plant, c: Cover, s: Stack, fluid: bool) -> bool {
+    p.filter_amount(c, s, fluid) > 0
+}
+
+pub fn Plant.allows(p: Plant, i: u32, side: u64, s: Stack, fluid: bool, input: bool) -> bool {
+    let m: view Machine = p.machines[i.to_u64()]
+    if m.away || m.shuts(side) { return false }
+    if p.rig(i).store != .None && !m.store_side(p.rig(i).store, side, input, fluid) { return false }
+    let .Some(k) = m.cover_at(side) else { return true }
+    let c: Cover = m.covers[k]
+    let kind: CoverKind = c.spec.kind
+    if kind == .Shutter { return !c.enabled }
+    if kind == .Facade { return false }
+    let filter: bool = if fluid { kind == .FluidFilter } else { kind == .ItemFilter }
+    let motor: bool = if fluid { kind is .Pump | .Regulator } else { kind is .Conveyor | .Arm }
+    if !filter && !motor { return true }
+    if filter && (c.mode == 2 || (c.mode == 0) == input) || motor && c.inward == input { return p.matches_filter(c, s, fluid) }
+    c.manual == 2 || c.manual == 1 && p.matches_filter(c, s, fluid)
+}

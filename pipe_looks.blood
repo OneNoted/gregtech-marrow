@@ -12,7 +12,7 @@ priv struct PipeLook {
 }
 
 pub fn Form.connects(f: Form) -> bool {
-    f.kind is .Cable || f.name.ends_with("_fluid_pipe")
+    f.kind is .Cable || f.kind is .Pipe
 }
 
 priv fn half_width(form: str) -> str {
@@ -125,7 +125,7 @@ pub fn shape_pipe(mut b: content.ContentPackBuilder, path: str, form: Form) {
     let props: Vec<u64> = []
     for face in FACES { props.push(content.id_hash(NS, face)) }
     let _ = b.set_block_state_props(NS, path, props)
-    if form.kind is .Cable {
+    if !form.name.ends_with("_fluid_pipe") {
         let _ = b.set_block_shape_msh2(NS, path, content.MSH2_STATE_DEFAULT, pipe_boxes(half, 0))
         return
     }

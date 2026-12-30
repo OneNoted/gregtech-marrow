@@ -1,0 +1,170 @@
+namespace gregtech
+
+priv fn cover_layout(c: Cover) -> Layout {
+    let l: Layout = Layout { background: "base/background", slot: "base/slot", size: (176.0, 221.0), bag: (7.0, 139.0), bar_at: (0.0, 0.0) }
+    if c.spec.kind is .Storage | .ItemFilter | .FluidFilter {
+        l.size = (178.0, 173.0)
+        l.bag = (8.0, 91.0)
+        if c.spec.kind == .Storage {
+            for j in 0..18u64 { l.slots.push((33.0 + (j % 6 * 18).to_f32(), 21.0 + (j / 6 * 18).to_f32(), "")) }
+        }
+    }
+    move l
+}
+
+priv fn cover_text(key: str, fallback: str) -> str needs { marrow.Assets } {
+    let value: str = localized(key)
+    if value == key { fallback.clone() } else { move value }
+}
+
+priv fn cover_title(c: Cover) -> str needs { marrow.Assets } {
+    let kind: str = match c.spec.kind {
+        .Arm => "robotic_arm", .Conveyor => "conveyor", .Pump => "pump", .Regulator => "fluid_regulator",
+        .ItemFilter => "item_filter", .FluidFilter => "fluid_filter", .Shutter => "shutter", .Storage => "storage",
+        .VoidItems => "item_voiding", .VoidFluid => "fluid_voiding", .Controller => "machine_controller",
+        .Items => "item_detector", .Fluid => "fluid_detector", .Energy => "energy_detector", .Activity => "activity_detector",
+        .Maintenance => "maintenance_detector", .Solar => "solar_panel", .Water => "infinite_water", .Facade => "facade",
+        .EnderSignal => "ender_redstone_link", .EnderItems => "ender_item_link", .EnderFluid => "ender_fluid_link",
+    }
+    let key: str = if kind.ends_with("_voiding") { "${kind.replace("_", ".")}${if c.spec.advanced { ".advanced" } else { "" }}" } else { kind.clone() }
+    let suffix: str = match c.spec.kind { .Arm => "robot_arm", .Conveyor => "conveyor_module", .Pump => "electric_pump", _ => kind.clone() }
+    for t in 1..9u64 {
+        if pattern_id("${TIER_NAMES[t]}_$suffix") == c.item.item {
+            return filled(cover_text("cover.$key.title", "${title_of(kind)} (%s)"), [voltage_name(t.to_u8())])
+        }
+    }
+    cover_text("cover.$key.title", title_of(kind))
+}
+
+priv fn Window.cover_button(mut w: Window, x: f32, y: f32, action: u8, icon: str, label: str) needs { marrow.Ui } {
+    let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    picture_at("widget/toggle_button_background", (18.0, 18.0), (x, y))
+    if !icon.is_empty() {
+        let size: f32 = if icon == "manual_io_mode/disabled" { 32.0 } else { 40.0 }
+        let _ = marrow.Ui.sprite(gui("icon/$icon"), marrow.rect(0.0, 0.0, size, size), area, WHITE_INK)
+    }
+    if marrow.Ui.sense("gt.cover.$action", marrow.UiRole.Button, label, area).clicked { w.asks.push([ASK_COVER, action]) }
+    if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.cover.tip", label, []) }
+}
+
+pub fn Window.setting(mut w: Window, x: f32, y: f32, width: f32, action: u8, value: str, label: str) needs { marrow.Ui } {
+    let area: marrow.Rect = marrow.rect(x, y, width, 18.0)
+    frame("base/background_inverse", (x, y), (width, 18.0))
+    let previous: str = w.fields.lookup(action) ?? value.clone()
+    let edit: marrow.InputResult = marrow.Ui.text_edit("gt.setting.$action", previous, label, 128, area, 0)
+    if edit.changed { w.fields.insert(action, edit.value.clone()) }
+    if edit.submitted || !edit.focused && w.fields.contains(action) {
+        let _ = w.fields.remove(action)
+        let b: std.bytes.Bytes = std.bytes.Bytes.new()
+        b.push_byte(ASK_COVER)
+        b.push_byte(action)
+        b.push_str(edit.value)
+        w.asks.push(b.into_vec())
+    }
+    if edit.hovered { kit_vanilla.mc_tooltip_sdk("gt.setting.tip", label, []) }
+}
+
+priv fn Window.filter_grid(mut w: Window, c: Cover, x: f32, y: f32) needs { marrow.Ui, marrow.Assets, marrow.Data } {
+    if c.filter.is_empty() { return }
+    if c.filter.item == pattern_id("item_smart_filter") {
+        let machine: str = ["electrolyzer", "centrifuge", "sifter"][c.smart.to_u64()]
+        w.cover_button(x, y, 8, "", localized("block.gtceu.lv_$machine"))
+        marrow.Ui.item("gt.smart", item_view(Stack { item: pattern_id("lv_$machine"), count: 1 }), marrow.rect(x, y, 18.0, 18.0))
+        return
+    }
+    let tag: bool = c.filter.item == pattern_id("fluid_tag_filter") || c.filter.item == pattern_id("item_tag_filter")
+    if tag {
+        w.setting(x, y, 96.0, 15, c.expression.text(), cover_text("cover.conveyor.tag.title.0", "Tag Name"))
+    } else {
+        for j in 0..9u64 {
+            let at: marrow.Rect = marrow.rect(x + (j % 3 * 18).to_f32(), y + (j / 3 * 18).to_f32(), 18.0, 18.0)
+            picture_at("base/slot", (18.0, 18.0), (at.x, at.y))
+            let s: Stack = c.samples[j]
+            if !s.is_empty() && c.fluid() { liquid(Tank { fluid: s.item, amount: 1, size: 1 }, at) }
+            if !c.fluid() { marrow.Ui.item("gt.sample.$j", item_view(s), at) }
+            if marrow.Ui.sense("gt.filter.$j", marrow.UiRole.Button, "", at).clicked { w.asks.push([ASK_COVER, 20 + j.to_u8()]) }
+        }
+    }
+    let label: str = if c.blacklist { cover_text("cover.filter.blacklist.enabled", "Blacklist") } else { cover_text("cover.filter.blacklist.disabled", "Whitelist") }
+    w.cover_button(x + 56.0, y + 20.0, 7, "", label)
+    write_text("gt.list", if c.blacklist { "−" } else { "+" }, x + 62.0, y + 25.0, 1.0, INK)
+}
+
+priv fn Window.bucket_mode(mut w: Window, x: f32, y: f32, action: u8, buckets: bool) needs { marrow.Assets, marrow.Ui } {
+    let name: str = if buckets { "bucket" } else { "milli_bucket" }
+    w.cover_button(x, y, action, "", localized("cover.bucket.mode.$name"))
+    let area: marrow.Rect = marrow.rect(x + 1.0, y + 1.0, 16.0, 16.0)
+    if buckets {
+        marrow.Ui.item("gt.bucket.$action", item_view(Stack { item: id_of("minecraft:water_bucket"), count: 1 }), area)
+    } else { picture_at("icon/bucket_mode/water_drop", (16.0, 16.0), (area.x, area.y)) }
+}
+
+pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marrow.Assets, marrow.Ui, marrow.Data } {
+    let kind: CoverKind = c.spec.kind
+    write_text("gt.title", cover_title(c), x + 10.0, y + 5.0, 0.85, INK)
+    if kind == .Storage { return }
+    let filter: bool = kind is .ItemFilter | .FluidFilter
+    let motor: bool = kind is .Conveyor | .Arm | .Pump | .Regulator
+    let ender: bool = kind is .EnderItems | .EnderFluid | .EnderSignal
+    let blank: bool = kind is .VoidFluid | .VoidItems
+    let detector: bool = kind is .Activity | .Energy | .Items | .Fluid | .Maintenance
+    if filter || motor {
+        let manual: str = ["disabled", "filtered", "unfiltered"][c.manual.to_u64()]
+        w.cover_button(x + (if filter { 35.0 } else { 146.0 }), y + (if filter { 45.0 } else { 107.0 }), 3, "manual_io_mode/$manual", cover_text("cover.universal.manual_import_export.mode.$manual", title_of(manual)))
+    }
+    if filter {
+        let mode: str = ["filter_insert", "filter_extract", "filter_both"][c.mode.to_u64()]
+        w.cover_button(x + 35.0, y + 25.0, 2, "filter_mode/$mode", cover_text("cover.filter.mode.$mode", title_of(mode)))
+        w.filter_grid(c, x + 62.0, y + 25.0)
+        return
+    }
+    let power: marrow.Rect = marrow.rect(x - 21.0, y + 4.0, 18.0, 18.0)
+    let _ = marrow.Ui.sprite(gui("widget/button_power"), marrow.rect(0.0, if c.enabled { 18.0 } else { 0.0 }, 18.0, 18.0), power, WHITE_INK)
+    if marrow.Ui.sense("gt.cover.0", marrow.UiRole.Button, localized(if c.enabled { "behaviour.soft_hammer.enabled" } else { "behaviour.soft_hammer.disabled" }), power).clicked { w.asks.push([ASK_COVER, 0]) }
+    if motor || ender {
+        let flow: str = if c.inward { "import" } else { "export" }
+        w.cover_button(x + 10.0, y + 45.0, 1, "io_mode/$flow", cover_text("cover.conveyor.mode.$flow", title_of(flow)))
+        if motor && c.fluid() {
+            let rate: u32 = c.rate / (if c.buckets { 20000 } else { 20 })
+            w.setting(x + 10.0, y + 20.0, 134.0, 10, "$rate", if c.buckets { "B/t" } else { "mB/t" })
+            w.bucket_mode(x + 146.0, y + 20.0, 16, c.buckets)
+        } else if motor {
+            w.setting(x + 10.0, y + 20.0, 156.0, 10, "${c.rate}", cover_text("cover.conveyor.transfer_rate", "items/s"))
+        }
+        if ender { w.setting(x + 10.0, y + 20.0, 156.0, 14, "${c.channel}", cover_text("cover.ender_link.channel", "Channel")) }
+    }
+    if kind is .Conveyor | .Arm {
+        let mode: str = ["insert_first", "round_robin_global", "round_robin_prio"][c.distribution.to_u64()]
+        w.cover_button(x + 146.0, y + 67.0, 4, "distribution_mode/$mode", cover_text("cover.conveyor.distribution.$mode.0", title_of(mode)))
+    }
+    if kind is .Arm | .Regulator || blank && c.spec.advanced {
+        let mode: str = if blank { if c.mode == 0 { "void_any" } else { "void_overflow" } } else { ["transfer_any", "transfer_exact", "keep_exact"][c.mode.to_u64()] }
+        w.cover_button(x + 146.0, y + 45.0, 2, "${if blank { "voiding_mode" } else { "transfer_mode" }}/$mode", cover_text("cover.robotic_arm.transfer_mode.$mode", title_of(mode)))
+        if c.mode != 0 && kind == .Regulator {
+            let amount: u32 = if c.batch_buckets { c.amount / BUCKET } else { c.amount }
+            w.setting(x + 35.0, y + 45.0, 84.0, 11, "$amount", title_of(mode))
+            w.bucket_mode(x + 121.0, y + 45.0, 17, c.batch_buckets)
+        } else if c.mode != 0 { w.setting(x + 64.0, y + 45.0, 80.0, 11, "${c.amount}", title_of(mode)) }
+    }
+    if detector || kind == .Controller {
+        let invert: str = if c.inverted { "inverted" } else { "normal" }
+        w.cover_button(x + 10.0, y + 45.0, 5, "io_mode/${if c.inverted { "import" } else { "export" }}", cover_text("cover.machine_controller.$invert", title_of(invert)))
+        if kind == .Controller {
+            let target: str = if c.mode == 0 { "machine" } else { "cover_${FACES[c.mode.to_u64() - 1]}" }
+            w.setting(x + 10.0, y + 20.0, 86.0, 11, "${c.amount}", filled(cover_text("cover.machine_controller.redstone", "Redstone %d"), ["${c.amount}"]))
+            w.cover_button(x + 36.0, y + 45.0, 2, "io_mode/both", cover_text("cover.machine_controller.mode.$target", title_of(target)))
+        } else if c.spec.advanced && kind != .Activity {
+            w.setting(x + 10.0, y + 20.0, 74.0, 12, "${c.low}", "Min")
+            w.setting(x + 92.0, y + 20.0, 74.0, 13, "${c.high}", "Max")
+            w.cover_button(x + 36.0, y + 45.0, 6, "io_mode/${if c.latch { "both" } else { "none" }}", cover_text("cover.advanced_detector.latch.${if c.latch { "enabled" } else { "disabled" }}.0", if c.latch { "Latch" } else { "Continuous" }))
+            if kind == .Energy { w.cover_button(x + 62.0, y + 45.0, 2, "io_mode/both", if c.mode == 0 { "%" } else { "EU" }) }
+        }
+    }
+    if motor || blank || kind is .EnderItems | .EnderFluid || c.spec.advanced && kind is .Items | .Fluid {
+        let slot: marrow.Rect = marrow.rect(x + 125.0, y + 108.0, 18.0, 18.0)
+        picture_at("base/slot", (18.0, 18.0), (slot.x, slot.y))
+        marrow.Ui.item("gt.filter", item_view(c.filter), slot)
+        if marrow.Ui.sense("gt.cover.9", marrow.UiRole.Button, "", slot).clicked { w.asks.push([ASK_COVER, 9]) }
+        w.filter_grid(c, x + 10.0, y + 72.0)
+    }
+}

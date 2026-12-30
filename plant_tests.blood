@@ -220,3 +220,19 @@ test "a chunk that comes and goes touches only its own machines" {
         assert !p.machines[here].alive && p.by_chunk.len() == 1
     }
 }
+
+test "a machine that nobody placed by hand starts to work on its own" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_register_block_state(sim, 900, "gtceu:steel_drum", true, marrow.BLOCK_KNOWN, 3.5, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 3, 64, 3, 900)
+        p.inspect_changes()
+        assert p.find(Place { dim: 0, cell: Cell { x: 3, y: 64, z: 3 } }) is .Some(_)
+        marrow.WorldWrite.set_block(0, 3, 64, 3, 0)
+        p.inspect_changes()
+        assert p.find(Place { dim: 0, cell: Cell { x: 3, y: 64, z: 3 } }) is .None
+    }
+}

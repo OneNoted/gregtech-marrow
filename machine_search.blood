@@ -36,6 +36,7 @@ pub struct RecipeBook {
     pub table: MachineTable = MachineTable {}
     pub tags: RecipeTags = RecipeTags {}
     revision: u64 = std.u64.MAX
+    roots: Map<u64, u64> = Map.new()
     paths: Map<(u64, u8, u64, u64), u64> = Map.new()
     branches: Vec<Branch> = []
 }
@@ -50,7 +51,11 @@ pub fn RecipeBook.index(move table: MachineTable, move tags: RecipeTags) -> Reci
     for r in book.table.recipes {
         for i in r.start..r.outputs {
             let key: (u64, u8, u64, u64) = recipe_path(r.kind, book.table.stuff[i])
-            frequency.insert(key, (frequency.lookup(key) ?? 0) + 1)
+            let repeated: bool = false
+            for j in r.start..i {
+                if recipe_path(r.kind, book.table.stuff[j]) == key { repeated = true; break }
+            }
+            if !repeated { frequency.insert(key, (frequency.lookup(key) ?? 0) + 1) }
         }
     }
     let order: Vec<(u32, u64)> = []
@@ -61,10 +66,14 @@ pub fn RecipeBook.index(move table: MachineTable, move tags: RecipeTags) -> Reci
             order.push((frequency.lookup(recipe_path(r.kind, book.table.stuff[i])) ?? 0, i))
         }
         order.sort()
-        let parent: u64 = r.kind
+        let parent: u64 = book.roots.lookup(r.kind) ?? book.branches.len()
+        if parent == book.branches.len() {
+            book.roots.insert(r.kind, parent)
+            book.branches.push(Branch {})
+        }
         for pair in order {
             let key: (u64, u8, u64, u64) = recipe_path(parent, book.table.stuff[pair.1])
-            if parent != r.kind { book.branches[parent].children = true }
+            book.branches[parent].children = true
             if book.paths.lookup(key) is .Some(child) {
                 parent = child
             } else {
@@ -120,11 +129,11 @@ priv fn RecipeBook.descend(book: RecipeBook, key: (u64, u8, u64, u64), items: [R
         let r: view MachineRecipe = book.table.recipes[n]
         if book.matches(r, items, fluids, circuit) && allowed(r) { return .Some(n) }
     }
-    if branch.children { return book.search(child, items, fluids, circuit, allowed) }
+    if branch.children { return book.walk(child, items, fluids, circuit, allowed) }
     .None
 }
 
-pub fn RecipeBook.search(book: RecipeBook, parent: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>, allowed: MachineRecipe -> bool) -> Option<u64> {
+priv fn RecipeBook.walk(book: RecipeBook, parent: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>, allowed: MachineRecipe -> bool) -> Option<u64> {
     if circuit is .Some(c) {
         if book.descend((parent, CIRCUIT, c.to_u64(), 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
     }
@@ -139,11 +148,16 @@ pub fn RecipeBook.search(book: RecipeBook, parent: u64, items: [RecipeSlot], flu
                 if slots[j].amount > 0 && slots[j].what == slot.what && slots[j].data == slot.data { seen = true }
             }
             if seen { continue }
-            if book.descend((parent, kind, slot.what, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+            if kind == ITEM {
+                if book.descend((parent, ITEM, slot.what, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
+            }
             if tags.by_item.get_view(slot.what) is .Some(list) {
                 for tag in list {
                     if book.descend((parent, kind + 1, tag, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
                 }
+            }
+            if kind == FLUID {
+                if book.descend((parent, FLUID, slot.what, 0), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
             }
             if slot.data != 0 {
                 if book.descend((parent, kind, slot.what, slot.data), items, fluids, circuit, allowed) is .Some(n) { return .Some(n) }
@@ -151,6 +165,11 @@ pub fn RecipeBook.search(book: RecipeBook, parent: u64, items: [RecipeSlot], flu
         }
     }
     .None
+}
+
+pub fn RecipeBook.search(book: RecipeBook, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>, allowed: MachineRecipe -> bool) -> Option<u64> {
+    let .Some(root) = book.roots.lookup(kind) else { return .None }
+    book.walk(root, items, fluids, circuit, allowed)
 }
 
 pub fn RecipeBook.find(book: RecipeBook, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>) -> Option<u64> {

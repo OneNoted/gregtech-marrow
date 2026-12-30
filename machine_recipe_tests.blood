@@ -135,7 +135,7 @@ test "all machine recipes can be found with real members of each ingredient tag"
 }
 
 test "a world uses its pack and refreshes resolved tags after a data reload" {
-    let sim = marrow.sim_new()
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     let name: str = "c:dusts/iron"
     let iron: RecipeSlot = RecipeSlot { what: id_of("gtceu:iron_dust"), amount: 1 }
@@ -157,4 +157,28 @@ test "a world uses its pack and refreshes resolved tags after a data reload" {
         on_server_tick()
         with_mod { m => assert m.machines.find(kind, [iron], [], .None) is .None }
     }
+}
+
+test "items try their id before tags and data, fluids try tags first" {
+    let source: Book = Book.load()?
+    let t: MachineTable = MachineTable {}
+    emit_machine(mut t, source, 0, "macerator/tool", 10, 2, "gtceu:drill[new_tool]", "gtceu:steel_dust", "")?
+    emit_machine(mut t, source, 0, "macerator/tag", 10, 2, "#c:tools", "gtceu:iron_dust", "")?
+    emit_machine(mut t, source, 0, "macerator/plain", 10, 2, "gtceu:drill", "gtceu:tin_dust", "")?
+    emit_machine(mut t, source, 0, "mixer/plain", 10, 2, "~minecraft:water", "gtceu:tin_dust", "")?
+    emit_machine(mut t, source, 0, "mixer/tag", 10, 2, "~#c:water", "gtceu:iron_dust", "")?
+    let tags: RecipeTags = RecipeTags {}
+    let drill: RecipeSlot = RecipeSlot { what: id_of("gtceu:drill"), data: id_of("new_tool"), amount: 1 }
+    let water: RecipeSlot = RecipeSlot { what: id_of("minecraft:water"), amount: 1 }
+    tags.items.add(id_of("c:tools"), drill.what)
+    tags.fluids.add(id_of("c:water"), water.what)
+    let book: RecipeBook = RecipeBook.index(move t, move tags)
+    let kind: u64 = id_of("gtceu:macerator")
+    assert book.find(kind, [drill], [], .None) == .Some(2)
+    assert book.search(kind, [drill], [], .None, { r => r.id != id_of("gtceu:macerator/plain") }) == .Some(1)
+    assert book.search(kind, [drill], [], .None, { r => r.id == id_of("gtceu:macerator/tool") }) == .Some(0)
+    drill.data = 0
+    assert book.search(kind, [drill], [], .None, { r => r.id == id_of("gtceu:macerator/tool") }) is .None
+    assert book.find(id_of("gtceu:mixer"), [], [water], .None) == .Some(4)
+    assert book.find(0, [drill], [], .None) is .None
 }

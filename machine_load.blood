@@ -25,9 +25,15 @@ pub fn RecipeBook.load() -> RecipeBook needs { marrow.Assets, marrow.Data, marro
     let file: u64 = id_of(MACHINE_FILE)
     let empty: Vec<u8> = []
     let size: i64 = marrow.Assets.read_asset(file, mut empty)
-    if size < 24 || size > 16777204 { return RecipeBook {} }
+    if size < 24 || size > 16777204 {
+        marrow.Core.log(marrow.LogLevel.Error, "Missing or invalid GregTech machine recipe asset")
+        return RecipeBook {}
+    }
     let bytes: Vec<u8> = Vec.filled(size.to_u64(), 0)
-    if marrow.Assets.read_asset(file, mut bytes) != size { return RecipeBook {} }
+    if marrow.Assets.read_asset(file, mut bytes) != size {
+        marrow.Core.log(marrow.LogLevel.Error, "Could not read the GregTech machine recipe asset")
+        return RecipeBook {}
+    }
     let table: MachineTable = MachineTable.decode(bytes) catch { _ => {
         marrow.Core.log(marrow.LogLevel.Error, "Invalid GregTech machine recipe file")
         return RecipeBook {}
@@ -42,6 +48,7 @@ pub fn RecipeBook.refresh(mut book: RecipeBook) needs { marrow.Data } {
     let revision: u64 = marrow.Data.data_revision()
     if book.revision == revision { return }
     let tags: RecipeTags = world_tags(book.table) catch { _ => return }
+    if marrow.Data.data_revision() != revision { return }
     book.tags = move tags
     book.revision = revision
 }

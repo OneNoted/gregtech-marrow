@@ -1,21 +1,19 @@
 namespace gregtech
 
 priv const HARMS: str = """
-heat|bypasses_armor is_fire|%s was boiled alive|%s was boiled alive by %s
-chemical|bypasses_armor|%s had a chemical accident|
-electric|is_lightning|%s was electrocuted|
-explosion|is_explosion|%s exploded|%s exploded with help of %s
-radiation|bypasses_armor|%s glows with joy now|
-turbine|bypasses_armor|%s put their head into a turbine|
+heat|bypasses_armor is_fire
+chemical|bypasses_armor
+electric|is_lightning
+explosion|is_explosion
+radiation|bypasses_armor
+turbine|bypasses_armor
 """
 
-pub fn Writer.write_harms(mut w: Writer, mut clot: pack.ClotBuilder) {
+pub fn write_harms(mut clot: pack.ClotBuilder) {
     let tags: Map<str, Vec<str>> = Map.new()
     for c in rows(HARMS) {
         clot.add_asset("data/$NS/damage_type/${c[0]}.json", "{\"exhaustion\":0.0,\"message_id\":\"$NS.${c[0]}\",\"scaling\":\"when_caused_by_living_non_player\"}")
         for tag in c[1].split(" ") { put_tag(mut tags, "minecraft:$tag", "$NS:${c[0]}") }
-        w.lang.push("\"death.attack.$NS.${c[0]}\":\"${c[2]}\"")
-        if !c[3].is_empty() { w.lang.push("\"death.attack.$NS.${c[0]}.player\":\"${c[3]}\"") }
     }
     write_tags(mut clot, "damage_type", tags)
 }

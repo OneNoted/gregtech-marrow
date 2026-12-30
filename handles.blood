@@ -3,13 +3,6 @@ namespace gregtech
 priv const TOLD_ON: str = "behaviour.soft_hammer.enabled"
 priv const TOLD_OFF: str = "behaviour.soft_hammer.disabled_cycle"
 
-pub const HANDLE_TEXTS: str = """
-behaviour.soft_hammer.enabled|Working Enabled
-behaviour.soft_hammer.disabled_cycle|Working Disabled after current cycle
-gtceu.machine.drum.enable_output|Will drain Fluid to downward adjacent Tanks
-gtceu.machine.drum.disable_output|Will not drain Fluid
-"""
-
 priv fn say(player: u32, key: str) needs { marrow.WorldWrite } {
     let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_TRANSLATABLE, key)
 }

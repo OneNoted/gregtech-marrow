@@ -1,46 +1,6 @@
 namespace gregtech
 
-pub const SOUNDS: str = """
-arc|Arcs buzzing
-assembler|Assembler constructing
-bath|Bath fizzing
-boiler|Boiler heating
-centrifuge|Centrifuge spinning
-chainsaw|Chainsaw revving
-chemical|Chemical bubbling
-combustion|Combusting
-compressor|Compressor squeezing
-computation|Computer beeps
-cooling|Freezer humming
-cut|Cutter whirring
-drill|Drilling
-electrolyzer|Electrolyzer sparking
-file|File rasping
-fire|Fire crackling
-forge_hammer|Forge Hammer thumping
-furnace|Furnace heating
-jet_engine|Jet roaring
-macerator|Macerator crushing
-metal_pipe|Destruction_Metal_Pole_L_Wave_2_0_0.wav
-miner|Miner excavating
-mixer|Mixer sloshing
-mortar|Mortar crushing
-motor|Motor humming
-plunger|Plunger popping
-portable_scanner|Scanning
-portal_closing|Portal closes
-portal_opening|Portal opens
-replicator|Replicator copying
-saw|Sawing
-science|s c i e n c e
-screwdriver|Screwing
-soft_hammer|Soft tap
-spray_can|Spraying
-sus|Sus...
-turbine|Turbine whizzing
-wirecutter|Wire snipped
-wrench|Wrench rattling
-"""
+pub const SOUNDS: str = "arc assembler bath boiler centrifuge chainsaw chemical combustion compressor computation cooling cut drill electrolyzer file fire forge_hammer furnace jet_engine macerator metal_pipe miner mixer mortar motor plunger portable_scanner portal_closing portal_opening replicator saw science screwdriver soft_hammer spray_can sus turbine wirecutter wrench"
 priv const TO_EARS: str = "gtceu:hum"
 priv const EARSHOT: f64 = 17.0
 priv const MOST_HEARD: u64 = 24
@@ -63,12 +23,9 @@ pub struct Ears {
     frames: u32 = 0
 }
 
-pub fn Writer.write_sounds(mut w: Writer, mut clot: pack.ClotBuilder) {
+pub fn write_sounds(mut clot: pack.ClotBuilder) {
     let out: Vec<str> = []
-    for c in rows(SOUNDS) {
-        out.push("\"${c[0]}\":{\"sounds\":[\"$NS:${c[0]}\"],\"subtitle\":\"$NS.subtitle.${c[0]}\"}")
-        w.lang.push("\"$NS.subtitle.${c[0]}\":\"${c[1]}\"")
-    }
+    for name in SOUNDS.split(" ") { out.push("\"$name\":{\"sounds\":[\"$NS:$name\"],\"subtitle\":\"$NS.subtitle.$name\"}") }
     clot.add_asset("assets/$NS/sounds.json", "{${std.text.join(out, ",")}}")
 }
 

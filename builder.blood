@@ -214,17 +214,6 @@ pub fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<st
     }
 }
 
-pub const TEXTS: str = """
-cover.voiding.label.disabled|Disabled
-cover.voiding.label.enabled|Enabled
-item.gtceu.tool.behavior.tree_felling|§4Lumberjack: §fTree Felling
-item.gtceu.tool.behavior.prospecting.air|Found an air pocket
-item.gtceu.tool.behavior.prospecting.changing|Detected material change
-item.gtceu.tool.behavior.prospecting.lava|Found lava
-item.gtceu.tool.behavior.prospecting.ore|Found ore: %s
-item.gtceu.tool.behavior.prospecting.water|Found water
-"""
-
 priv fn Writer.write_forms(mut w: Writer, mut clot: pack.ClotBuilder, book: Book) fails { BadMaterial } {
     for at in 0..book.ids.len() {
         let id: str = book.ids[at].clone()
@@ -280,15 +269,14 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     w.write_fluids(mut clot, book.materials)
     w.write_parts(mut clot)?
     w.write_machines(mut clot)
-    w.write_harms(mut clot)
+    write_harms(mut clot)
     write_trees(mut clot)
     write_blobs(mut clot)
     w.write_forms(mut clot, book)?
     w.tag_extras(book)
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
-    w.write_sounds(mut clot)
-    for c in rows("$TEXTS$HANDLE_TEXTS") { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
+    write_sounds(mut clot)
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)
     write_tags(mut clot, "fluid", w.fluid_tags)

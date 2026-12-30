@@ -16,3 +16,145 @@ test "the binary rejects cuts, changed bytes and trailing junk" {
     bytes.push(0)
     assert (try MachineTable.decode(bytes)).is_err()
 }
+
+priv const VANILLA_MEMBERS: str = """
+bamboo_blocks|bamboo_block
+beds|red_bed
+candles|candle
+coals|coal
+fishes|cod
+logs|oak_log
+logs_that_burn|oak_log
+planks|oak_planks
+saplings|oak_sapling
+smelts_to_glass|sand
+soul_fire_base_blocks|soul_sand
+stone_crafting_materials|cobblestone
+terracotta|terracotta
+wooden_slabs|oak_slab
+wool|red_wool
+wool_carpets|red_carpet
+"""
+
+priv fn test_members(book: Book) -> Map<str, Vec<str>> fails { BadMaterial } {
+    let tags: Map<str, Vec<str>> = Map.new()
+    for at in 0..book.ids.len() {
+        if book.ids[at].is_empty() { continue }
+        let (f, m): (view Form, view Material) = book.pair(at)
+        for tag in f.tags { put_tag(mut tags, tag.clone().replace("%", m.name), book.ids[at]) }
+    }
+    for c in rows(EXTRA_TAGS) {
+        let .Some(m) = book.materials.by_name.lookup(c[1]) else { continue }
+        let .Some(at) = book.at(c[0], m.to_u64()) else { continue }
+        for tag in words(c[2]) { put_tag(mut tags, tag, book.ids[at]) }
+    }
+    for p in read_parts()? {
+        for tag in p.tags { put_tag(mut tags, tag, "gtceu:${p.id}") }
+    }
+    for p in woods() {
+        for tag in p.tags { put_tag(mut tags, tag, "gtceu:${p.id}") }
+    }
+    machine_tags(mut tags)
+    for c in rows(VANILLA_MEMBERS) { put_tag(mut tags, "minecraft:${c[0]}", "minecraft:${c[1]}") }
+    for wood in words("acacia birch cherry dark_oak jungle mangrove oak spruce") {
+        put_tag(mut tags, "minecraft:${wood}_logs", "minecraft:${wood}_log")
+    }
+    for wood in ["crimson", "warped"] { put_tag(mut tags, "minecraft:${wood}_stems", "minecraft:${wood}_stem") }
+    for colour in COLOURS { put_tag(mut tags, "c:dyes/$colour", "minecraft:${colour}_dye") }
+    move tags
+}
+
+@budget(max_heap_allocs: 0)
+priv fn check_search(book: RecipeBook, r: MachineRecipe, items: [RecipeSlot], fluids: [RecipeSlot], circuit: Option<u8>) {
+    let .Some(n) = book.find(r.kind, items, fluids, circuit) else { assert false; return }
+    let found: MachineRecipe = book.table.recipes[n]
+    assert found.kind == r.kind && book.matches(found, items, fluids, circuit)
+    assert book.search(r.kind, items, fluids, circuit, { x => x.id == r.id }) is .Some(_)
+}
+
+priv fn check_all_recipes(book: RecipeBook, samples: Map<(u8, u64), u64>) fails { NotFound } {
+    let items: Vec<RecipeSlot> = []
+    let fluids: Vec<RecipeSlot> = []
+    let seen: Set<u64> = Set.new()
+    let kinds: Set<u64> = Set.new()
+    for r in book.table.recipes {
+        assert seen.insert(r.id)
+        let _ = kinds.insert(r.kind)
+        items.clear()
+        fluids.clear()
+        let circuit: Option<u8> = .None
+        for i in r.start..r.outputs {
+            let s: Stuff = book.table.stuff[i]
+            if s.kind == CIRCUIT {
+                circuit = .Some(s.what.to_u8())
+                continue
+            }
+            let id: u64 = if s.kind == ITEM_TAG || s.kind == FLUID_TAG { samples.get((s.kind, s.what))? } else { s.what }
+            let slot: RecipeSlot = RecipeSlot { what: id, amount: s.amount, data: s.data }
+            if s.kind >= FLUID { fluids.push(slot) } else { items.push(slot) }
+        }
+        check_search(book, r, items, fluids, circuit)
+    }
+    assert kinds.len() == 56 && seen.len() == 27741
+}
+
+test "all machine recipes can be found with real members of each ingredient tag" {
+    let source: Book = Book.load()?
+    let tags: RecipeTags = RecipeTags {}
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let entries: Map<str, Vec<str>> = test_members(source)?
+    entries.for_each { tag, ids =>
+        for id in ids { tags.items.add(id_of(tag), id_of(id)) }
+        samples.insert((ITEM_TAG, id_of(tag)), id_of(ids[0]))
+    }
+    for m in source.materials.all {
+        for f in m.fluids {
+            let tag: u64 = content.id_hash("c", f.id.split(":")[1])
+            tags.fluids.add(tag, id_of(f.id))
+            samples.insert((FLUID_TAG, tag), id_of(f.id))
+        }
+    }
+    let bytes: Vec<u8> = source.machine_file()?
+    let book: RecipeBook = RecipeBook.index(MachineTable.decode(bytes)?, move tags)
+    check_all_recipes(book, samples)?
+    let copper: RecipeSlot = RecipeSlot { what: id_of("minecraft:copper_ingot"), amount: 1 }
+    let .Some(bend) = book.find(id_of("gtceu:bender"), [copper], [], .Some(1)) else { assert false; return }
+    let r: MachineRecipe = book.table.recipes[bend]
+    assert r.ticks == 63 && r.eu == 24 && book.table.stuff[r.outputs].what == id_of("gtceu:copper_plate")
+    assert book.find(r.kind, [copper], [], .None) is .None
+    assert book.find(r.kind, [copper], [], .Some(2)) is .None
+    assert book.find(r.kind, [copper, copper], [], .Some(2)) is .Some(_)
+    let crushed: RecipeSlot = RecipeSlot { what: id_of("gtceu:crushed_aluminium_ore"), amount: 1 }
+    let water: RecipeSlot = RecipeSlot { what: id_of("minecraft:water"), amount: 1000 }
+    let .Some(wash) = book.find(id_of("gtceu:ore_washer"), [crushed], [water], .Some(1)) else { assert false; return }
+    let washed: MachineRecipe = book.table.recipes[wash]
+    let bonus: Stuff = book.table.stuff[washed.outputs + 1]
+    assert bonus.chance == 3333 && bonus.max_chance == 9999 && bonus.what == id_of("gtceu:bauxite_dust")
+    assert book.table.stuff[washed.start + 1].chance == 0
+    assert book.find(washed.kind, [crushed], [], .Some(1)) is .None
+}
+
+test "a world uses its pack and refreshes resolved tags after a data reload" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let name: str = "c:dusts/iron"
+    let iron: RecipeSlot = RecipeSlot { what: id_of("gtceu:iron_dust"), amount: 1 }
+    let kind: u64 = id_of("gtceu:packer")
+    let table: MachineTable = MachineTable {
+        recipes: [MachineRecipe { id: 1, kind, category: kind, ticks: 10, eu: 12, start: 0, outputs: 1, conditions: 1, end: 1 }]
+        stuff: [Stuff { kind: ITEM_TAG, what: id_of(name) }]
+    }
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        st.assets.insert(id_of(MACHINE_FILE), table.encode(1))
+    })
+    marrow.sim_set_resolved_tag(sim, marrow.TAG_KIND_ITEM, name, [iron.what])
+    marrow.sim_set_resolved_tags_available(sim, true)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        with_mod { m => assert m.machines.find(kind, [iron], [], .None) == .Some(0) }
+        marrow.sim_set_resolved_tag(sim, marrow.TAG_KIND_ITEM, name, [])
+        marrow.sim_set_data_revision(sim, 2)
+        on_server_tick()
+        with_mod { m => assert m.machines.find(kind, [iron], [], .None) is .None }
+    }
+}

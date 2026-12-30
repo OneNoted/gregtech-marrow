@@ -64,6 +64,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub ores: OreList = OreList {}
     pub rigs: Rigs
     pub book: RecipeBook
     pub machines: Vec<Machine> = []

@@ -260,6 +260,7 @@ pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.Net, marrow.Wor
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     m.plant.book.refresh()
+    m.plant.refresh_ores()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }
     if !m.fellings.is_empty() { m.fell_on() }

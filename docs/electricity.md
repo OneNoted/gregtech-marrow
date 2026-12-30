@@ -19,3 +19,5 @@ The fisher checks the five by five pond before starting a catch. It uses the fis
 The pump has a virtual head. It lowers through air every two cycles. It follows connected source blocks up and out before draining the source under the head. This leaves out the original miner pipe block, paths through flowing liquid, and the queue for irregular pools. Each successful cycle costs two packets, even when an EV pump takes two buckets.
 
 Scanner output carries the 64-bit recipe research identifier in the gtceu:research component. The hash is local to this port. Assembly line research checks are still separate work.
+
+The electric miner reads one row per scan in the square below it, starting in the northwest corner. An unloaded row waits for the chunk. A tagged ore costs 160 / tier powered ticks and rolls loot with a diamond pickaxe and Fortune equal to the tier. It leaves cobblestone and waits if the drops do not fit. The cursor survives a save. It does not place physical pipes or drill the center column.

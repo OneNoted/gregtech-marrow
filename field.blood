@@ -4,6 +4,7 @@ namespace gregtech
 pub enum Task {
     None
     Fish
+    Mine
     Collect
     Break
     Pump
@@ -12,6 +13,7 @@ pub enum Task {
 priv fn configure_field(mut r: Rig, m: MachineKind) {
     let tier: u64 = m.tier.to_u64()
     r.task = match m.kind {
+        "Miner" => .Mine,
         "Fisher" => .Fish,
         "ItemCollector" => .Collect,
         "BlockBreaker" => .Break,
@@ -192,6 +194,7 @@ pub fn Plant.operate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
     if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1; return true }
     p.machines[n].work.eu = cost
     match r.task {
+        .Mine => p.mine_ores(i),
         .Fish => fish(mut p.machines[n], r),
         .Collect => {
             p.machines[n].energy -= cost

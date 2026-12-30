@@ -24,6 +24,7 @@ pub enum Role {
     Substation
     ActiveTransformer
     Cleanroom
+    Quarry
     LaserPipe
     Duct
     LaserSource
@@ -75,6 +76,7 @@ pub struct Structures {
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
+        "LargeMiner" => .Quarry,
         "Cleanroom" => .Cleanroom,
         "PowerSubstation" => .Substation, "ActiveTransformer" => .ActiveTransformer,
         "LargeTurbine" => .Turbine, "LargeCombustionEngine" => .Engine, "RotorHolderPart" => .Rotor,
@@ -283,6 +285,7 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
     if p.rig(i).role == .Cleanroom { return p.check_room(i) }
     if p.rig(i).role == .Pile { return p.scan_pile(i) }
     let (front, roll): (u64, u64) = (p.machines[n].facing.to_u64(), p.machines[n].roll.to_u64())
+    if p.rig(i).role == .Quarry && roll % 2 != 0 { p.unlink(i, true); return }
     let pattern: view Pattern = p.rigs.patterns[k]
     let mirror: bool = pattern.axes.ends_with("+")
     let b: Bounds = pattern.bounds(s.cell, front, roll, false)

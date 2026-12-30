@@ -21,3 +21,12 @@ Keep your tools handy. They wear as you craft. To make several plates at once, s
 5. For the boiler put a wrench between the side plates, three plates above, and a furnace between two blocks of ordinary bricks below. The compressor takes two pistons either side of the casing, with three small pipes above and three below.
 6. Clear the grass first. Leave a one-block gap between boiler and compressor. Sneak and place the normal pipe against the side of the boiler. Use a wrench on the edge of the pipe nearest the compressor to connect that end. Keep the compressor exhaust clear.
 7. Fill the boiler with water before adding coal. If it runs dry, let it cool before refilling. A hot dry boiler can explode when water goes in.
+
+## First steel
+
+1. Smelt four clay balls, craft the four bricks into a block and grind it in the mortar. Grind four more clay balls and combine the four small piles of clay dust. Mix the two dusts to get two fireclay dust.
+2. Repeat until you have 132 fireclay dust. Compress it in the steam compressor, smelt the compressed pieces and craft the firebricks in squares of four. You need 33 blocks. If the compressor stops after one piece, use a wrench to turn the exhaust towards open air.
+3. File seven iron ingots into rods. Saw two rods into bolts, then file two bolts into screws. Make a screwdriver with two rods, a stick, a hammer and a file.
+4. Put one firebrick block in the middle, iron plates to either side, rods above and below, and the screws on the right. Put the hammer at top left and the screwdriver at bottom left.
+5. Build a solid 3 by 3 floor. Add three more layers with the middle block missing from each. Put the primitive blast furnace in the centre of the front face one block above the floor. Leave the chimney open.
+6. Feed it iron ingots and coke. One of each gives one steel ingot in 75 seconds. Take the ash out too.

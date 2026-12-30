@@ -63,7 +63,7 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
     let .Some(box) = marrow.WorldRead.container_info(src.dim, c.x, c.y, c.z, 0, mut text) else { return false }
     for j in 0..box.slot_count {
         let s: Stack = from_handle(marrow.WorldRead.container_slot_get(src.dim, c.x, c.y, c.z, j.to_u16()))
-        if s.is_empty() { continue }
+        if s.is_empty() || !p.allows(i, opposite(face.to_u64()), s, false, true) { continue }
         let max: u32 = most_of(s.item, s.meta)
         for k in 0..p.rig(i).items_in {
             let here: Stack = p.machines[i.to_u64()].items[k]

@@ -322,6 +322,7 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
     if !p.machines[n].pours || t.amount == 0 { return false }
     if (p.clock + p.machines[n].offset.to_u64()) % 5 != 0 { return true }
     let s: Place = p.machines[n].spot
+    if !p.allows(i, DOWN, Stack { item: t.fluid, count: 1 }, true, false) { return true }
     let moved: u32 = p.offer_fluid(Place { dim: s.dim, cell: s.cell.step(DOWN, 1) }, UP, t.fluid, t.amount)
     let _ = p.machines[n].tanks[0].drain(moved)
     true

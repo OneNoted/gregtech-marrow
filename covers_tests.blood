@@ -434,3 +434,36 @@ test "covers measure visible snapshots separately from idle simulation" {
     }
     let _ = dbg("1000 covers, ns per nearby player snapshot and hash ${(std.perf.now_ns() - start) / 100}")
 }
+
+test "covers stop automatic pouring at the source and pulling at the receiving side" {
+    let p: Plant = hammer_plant(10000)
+    let top: u64 = p.place("steel_drum", 0)
+    let bottom: u32 = p.add(neighbour(p.machines[top].spot, DOWN), p.machines[top].rig, 2)
+    fit(mut p, top, DOWN, "shutter_module_cover")
+    p.machines[top].pours = true
+    let water: u64 = id_of("minecraft:water")
+    assert p.offer_fluid(p.machines[top].spot, UP, water, 1000) == 1000
+    p.pass(5)
+    assert p.machines[top].tanks[0].amount == 1000
+    p.machines[top].covers[0].enabled = false
+    p.pass(5)
+    assert p.machines[bottom.to_u64()].tanks[0].amount == 1000
+
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let a: u64 = p.place("lv_input_bus", 3)
+    fit(mut p, a, 5, "item_filter")
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 4 }
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_container(sim, 0, 4, 64, 0, 1, 0, "")
+    marrow.sim_set_container_slot(sim, 0, 4, 64, 0, 0, to_handle(s), "", 64, true, true)
+    p.machines[a].facing = 5
+    p.machines[a].multi.automatic = true
+    provide { marrow.SimHost(sim) } {
+        assert p.transfer(a.to_u32())
+        assert p.machines[a].items[0].is_empty()
+        p.machines[a].covers[0].samples[0] = s
+        assert p.transfer(a.to_u32())
+        assert p.machines[a].items[0] == s
+    }
+}

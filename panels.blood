@@ -26,6 +26,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
             l.size = (176.0, 216.0)
             l.bag = (7.0, 134.0)
         },
+        .ParallelHatch => {},
         .Reservoir => l.tanks = [(111.0, 39.0)],
         .Maintenance => if manual(r) { l.slots = [(144.0, 20.0, "overlay/duct_tape_overlay")] },
         .Input | .Output | .Muffler | .SteamHatch => {
@@ -56,6 +57,29 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
 pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
+    if role == .ParallelHatch {
+        let old: u32 = parallel_limit(p.rig(i), p.machines[n])
+        let step: i32 = match action { 1 => -1, 2 => 1, 46 => -16, 47 => 16, _ => return }
+        p.machines[n].multi.limit = std.num.max(1, old.to_i32() + step).to_u32()
+        let limit: u32 = parallel_limit(p.rig(i), p.machines[n])
+        p.machines[n].multi.limit = limit
+        for j in 0..p.machines[n].multi.owners.len() {
+            let owner: u64 = p.machines[n].multi.owners[j].to_u64()
+            p.machines[owner].current.grid.parallel = limit
+        }
+        p.wake(i)
+        return
+    }
+    if role == .Input && (action >= 10 && action <= 43 || action == 45) {
+        if action == 45 {
+            if p.rig(i).items_in == 0 { return }
+            p.machines[n].multi.distinct = !p.machines[n].multi.distinct
+        } else {
+            p.machines[n].current.circuit = if action == 10 { .None } else { .Some(action - 11) }
+        }
+        p.wake(i)
+        return
+    }
     if p.rig(i).power.kind == .Buffer {
         if action == 4 { let _ = p.machines[n].work.switch(); p.wake(i) }
         return
@@ -66,6 +90,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
                 p.machines[n].work.stop_after = false
                 p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
             },
+            3 if p.rig(i).job == .Grid => p.machines[n].multi.voiding = (p.machines[n].multi.voiding + 1) % 4,
             6 | 7 => p.machines[n].current.automatic ^= 1u8 << (action - 6),
             8 if p.rig(i).job == .Grid => p.machines[n].current.batch = !p.machines[n].current.batch,
             9 if p.rig(i).recipes.len() > 1 && p.machines[n].work.ticks == 0 => {
@@ -168,6 +193,23 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
     }
     if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
         kit_vanilla.mc_tooltip_sdk("gt.issue", localized("gtceu.multiblock.invalid_structure"), [w.view.issue.clone()])
+    }
+    if r.role == .ParallelHatch {
+        frame("base/background_inverse", (x + 38.0, y + 34.0), (100.0, 20.0))
+        w.control(x + 39.0, y + 35.0, 46, "<<")
+        w.control(x + 58.0, y + 35.0, 1, "-")
+        write_text("gt.limit", "${w.view.parallel}", x + 78.0, y + 40.0, 1.0, WHITE_INK)
+        w.control(x + 101.0, y + 35.0, 2, "+")
+        w.control(x + 120.0, y + 35.0, 47, ">>")
+        if marrow.Ui.hit_test(marrow.rect(x + 38.0, y + 34.0, 100.0, 20.0)) {
+            kit_vanilla.mc_tooltip_sdk("gt.parallel", localized("gtceu.machine.parallel_hatch.display"), [])
+        }
+    }
+    if r.role == .Input && r.name != "steam_input_bus" {
+        if r.items_in > 0 {
+            w.toggle(x - 23.0, y + l.size.1 - 51.0, 45, w.view.distinct, "gtceu.multiblock.universal.distinct")
+        }
+        w.circuits(x - 23.0, y + l.size.1 - 25.0)
     }
     if r.role == .Maintenance {
         picture_at("base/display", (162.0, 55.0), (x + 7.0, y + 16.0))

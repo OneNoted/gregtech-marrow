@@ -11,12 +11,17 @@ pub struct Grid {
     pub parallel: u32 = 1
 }
 
+priv fn parallel_limit(r: Rig, m: Machine) -> u32 {
+    let maximum: u32 = 1 << (2 * (r.tier.to_u32() - 4))
+    if m.multi.limit == 0 { maximum } else { std.num.min(maximum, m.multi.limit) }
+}
+
 pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], plan: Plan) -> bool {
     let grid: Grid = Grid {}
     let (total, amps, peak, count): (i64, i64, i64, u32) = (0, 0, 0, 0)
     for j in parts {
         let r: view Rig = p.rig(j)
-        if r.name.ends_with("_parallel_hatch") { grid.parallel = 1 << (2 * (r.tier.to_u32() - 4)) }
+        if r.role == .ParallelHatch { grid.parallel = parallel_limit(r, p.machines[j.to_u64()]) }
         if r.power.kind != .Inlet { continue }
         grid.hatches.push(j)
         let v: i64 = r.power.voltage

@@ -1,0 +1,230 @@
+namespace gregtech
+
+@derive(Copy)
+pub struct Cable {
+    pub voltage: i64 = 0
+    pub amps: i64 = 0
+    pub loss: i64 = 0
+    pub bare: Option<u16> = .None
+}
+
+@derive(Copy)
+priv struct Link {
+    at: u32
+    back: u64
+    entry: u64 = 6
+    loss: i64
+    limit: i64
+    amps: i64
+    exposed: bool
+}
+
+@derive(Copy)
+priv struct Route {
+    end: u64
+    target: u32
+    side: u64
+}
+
+pub struct Wiring {
+    pub root: Option<u32> = .None
+    pub visited: Option<u32> = .None
+    pub links: Vec<Link> = []
+    pub routes: Vec<Route> = []
+    pub sources: u32 = 0
+    pub kelvin: u32 = 293
+    pub heat: u32 = 0
+    pub history: Vec<(u64, i64)> = []
+}
+
+pub fn Rigs.add_cables(mut rigs: Rigs, materials: Materials) {
+    for m in materials.all {
+        let .Some(w) = m.wire else { continue }
+        for k in 0..SIZES.len() {
+            let bare: u16 = rigs.all.len().to_u16()
+            for insulated in [false, true] {
+                if insulated && w.superconductor { continue }
+                let factor: i64 = if insulated { 1 } else if k < 2 { 2 } else { 3 }
+                let loss: i64 = if !w.superconductor && w.loss == 0 { 3 * factor / 4 } else { w.loss.to_i64() * factor }
+                let name: str = "${m.name}_${SIZES[k]}_${if insulated { "cable" } else { "wire" }}"
+                let cable: Cable = Cable { voltage: w.volts.to_i64(), amps: w.amps.to_i64() << k.to_i64(), loss, bare: if insulated { .Some(bare) } else { .None } }
+                rigs.push(Rig {
+                    id: content.id_hash(NS, name), title: name.clone(), name: move name, job: .Cable, tier: voltage_tier(cable.voltage)
+                    steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING, cable
+                })
+            }
+        }
+    }
+}
+
+priv fn Plant.disconnect(mut p: Plant, i: u32) {
+    let .Some(root) = p.machines[i.to_u64()].wiring.root else { return }
+    let links: Vec<Link> = std.mem.replace(mut p.machines[root.to_u64()].wiring.links, [])
+    for link in links {
+        let n: u64 = link.at.to_u64()
+        p.machines[n].wiring.root = .None
+        p.machines[n].wiring.links.clear()
+        p.machines[n].wiring.routes.clear()
+    }
+    p.machines[root.to_u64()].wiring.links = move links
+    p.machines[root.to_u64()].wiring.links.clear()
+}
+
+pub fn Plant.rewire(mut p: Plant, i: u32) {
+    if p.rig(i).job != .Cable && p.rig(i).power.kind == .None { return }
+    p.disconnect(i)
+    for side in 0..6u64 {
+        if p.find(neighbour(p.machines[i.to_u64()].spot, side)) is .Some(j) { p.disconnect(j) }
+    }
+}
+
+pub fn Plant.cut(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    p.rewire(i)
+    let n: u64 = i.to_u64()
+    let bit: u8 = 1 << side.to_u8()
+    p.machines[n].open = if open { p.machines[n].open | bit } else { p.machines[n].open & (63 ^ bit) }
+    p.redraw(i)
+    let .Some(j) = p.find(neighbour(p.machines[n].spot, side)) else { return }
+    if p.rig(j).job == .Cable && p.machines[j.to_u64()].opens(opposite(side)) != open { p.cut(j, opposite(side), open) }
+}
+
+pub fn Plant.lay_cable(mut p: Plant, i: u32, clicked: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for side in 0..6u64 {
+        let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        let cable: bool = p.rig(j).job == .Cable
+        if cable && p.machines[j.to_u64()].opens(opposite(side)) || side == clicked && (cable || p.rig(j).power.kind != .None) { p.cut(i, side, true) }
+    }
+}
+
+priv fn Plant.trace(mut p: Plant, start: u32) {
+    let n: u64 = start.to_u64()
+    let root: u32 = p.machines[n].wiring.root ?? start
+    let links: Vec<Link> = std.mem.replace(mut p.machines[n].wiring.links, [])
+    let routes: Vec<Route> = std.mem.replace(mut p.machines[n].wiring.routes, [])
+    let sources: u32 = 0
+    let head: u64 = 0
+    links.push(Link { at: start, back: 0, loss: 0, limit: std.i64.MAX, amps: std.i64.MAX, exposed: false })
+    p.machines[n].wiring.visited = .Some(start)
+    while head < links.len() {
+        let here: u32 = links[head].at
+        let a: u64 = here.to_u64()
+        let c: Cable = p.rig(here).cable
+        p.machines[a].wiring.root = .Some(root)
+        links[head].loss += c.loss
+        links[head].limit = std.num.min(links[head].limit, c.voltage)
+        links[head].amps = std.num.min(links[head].amps, c.amps)
+        if c.bare is .None && c.loss > 0 { links[head].exposed = true }
+        for side in 0..6u64 {
+            if side == links[head].entry || !p.machines[a].opens(side) { continue }
+            let .Some(j) = p.find(neighbour(p.machines[a].spot, side)) else { continue }
+            let b: u64 = j.to_u64()
+            if p.machines[b].away { continue }
+            if p.rig(j).job == .Cable {
+                if p.machines[b].wiring.visited == .Some(start) || !p.machines[b].opens(opposite(side)) { continue }
+                p.machines[b].wiring.visited = .Some(start)
+                let next: Link = links[head]
+                next.at = j
+                next.back = head
+                next.entry = opposite(side)
+                links.push(next)
+            } else if p.rig(j).power.kind != .None {
+                if p.rig(j).power.kind is .Generator | .Outlet | .Diode | .Transformer | .Hull | .Buffer { sources += 1 }
+                routes.push(Route { end: head, target: j, side: opposite(side) })
+            }
+        }
+        head += 1
+    }
+    for l in links { p.machines[l.at.to_u64()].wiring.visited = .None }
+    p.machines[n].wiring.sources = sources
+    p.machines[n].wiring.links = move links
+    p.machines[n].wiring.routes = move routes
+}
+
+priv fn Plant.hot(mut p: Plant, i: u32, heat: u32) {
+    let a: u64 = i.to_u64()
+    p.machines[a].wiring.heat = std.num.min(3000, p.machines[a].wiring.heat + heat)
+    p.queue(i)
+}
+
+pub fn Plant.cool(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let heat: u32 = std.mem.replace(mut p.machines[n].wiring.heat, 0)
+    let t: u32 = p.machines[n].wiring.kelvin + heat
+    if t >= 3000 {
+        let s: Place = p.machines[n].spot
+        p.remove(i)
+        marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, marrow.WorldRead.block_state_id("minecraft:fire") ?? 0)
+        return false
+    }
+    if t <= 293 { return false }
+    if t >= 1500 {
+        if p.rig(i).cable.bare is .Some(bare) {
+            if p.dice.next_u64() % 10 == 0 {
+                p.rewire(i)
+                p.machines[n].rig = bare
+                p.redraw(i)
+            }
+        }
+    }
+    p.machines[n].wiring.kelvin = if heat == 0 { t - std.f64.pow((t - 293).to_f64(), 0.35).to_u32() } else { t }
+    p.machines[n].wiring.kelvin > 293
+}
+
+priv fn Plant.load_wire(mut p: Plant, i: u32, voltage: i64, amps: i64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let c: Cable = p.rig(i).cable
+    if p.machines[n].current.tick != p.clock {
+        p.machines[n].current.tick = p.clock
+        p.machines[n].current.received = 0
+    }
+    p.machines[n].current.received += amps
+    let total: i64 = p.machines[n].current.received
+    if total > c.amps { p.hot(i, std.num.min(3000, 40 * (total - c.amps)).to_u32()) }
+    if c.loss == 0 || c.bare is .Some(_) { return }
+    if p.machines[n].wiring.history.is_empty() { p.machines[n].wiring.history = Vec.filled(20, (0, 0)) }
+    p.machines[n].wiring.history[p.clock % 20] = (p.clock, total)
+    let sum: i64 = 0
+    for (tick, count) in p.machines[n].wiring.history { if tick + 20 > p.clock { sum += count } }
+    hurt_near(p.machines[n].spot, 0.0, "gtceu:electric", (voltage_tier(voltage) + 1).to_f32() * sum.to_f32() / 5.0)
+}
+
+pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = start.to_u64()
+    if p.machines[n].away || !p.machines[n].opens(side) { return 0 }
+    if p.machines[n].wiring.links.is_empty() { p.trace(start) }
+    let used: i64 = 0
+    for k in 0..p.machines[n].wiring.routes.len() {
+        let r: Route = p.machines[n].wiring.routes[k]
+        if r.end == 0 && r.side == opposite(side) { continue }
+        let dest: view Machine = p.machines[r.target.to_u64()]
+        let e: Power = p.rig(r.target).power
+        if (dest.energy >= e.capacity && e.kind != .Buffer && e.kind != .Charger) || e.input(dest, r.side).0 == 0 { continue }
+        let last: Link = p.machines[n].wiring.links[r.end]
+        if last.loss >= voltage { continue }
+        if voltage > last.limit {
+            let at: u64 = r.end
+            loop {
+                let l: Link = p.machines[n].wiring.links[at]
+                let v: i64 = p.rig(l.at).cable.voltage
+                if voltage > v { p.hot(l.at, (std.f64.ln((voltage_tier(voltage) - voltage_tier(v)).to_f64()) * 45.0 + 36.5).to_u32()) }
+                if at == 0 { break }
+                at = l.back
+            }
+        }
+        let packet: i64 = std.num.min(voltage - last.loss, last.limit)
+        let sent: i64 = p.receive(r.target, r.side, packet, amps - used)
+        used += sent
+        if p.machines[n].wiring.links.is_empty() { break }
+        if sent > 0 && (last.exposed || amps > last.amps || p.machines[n].wiring.sources > 1) {
+            let at: u64 = r.end
+            loop {
+                let l: Link = p.machines[n].wiring.links[at]
+                p.load_wire(l.at, voltage - l.loss, sent)
+                if at == 0 { break }
+                at = l.back
+            }
+        }
+        if used == amps { break }
+    }
+    used
+}

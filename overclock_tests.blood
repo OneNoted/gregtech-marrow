@@ -1,0 +1,46 @@
+namespace gregtech
+
+priv fn check_speed(speed: Speed, eu: i64, ticks: u32, expected: (i64, u32, u32)) {
+    let o: Order = Order { eu, ticks, outputs: (0, 0) }
+    let copies: u32 = speed.apply(mut o)
+    assert (o.eu, o.ticks, copies) == expected
+}
+
+test "electric EU all four overclock columns from LV to UV" {
+    let normal: [u32; 8] = [200, 100, 50, 25, 12, 6, 3, 1]
+    let perfect: [u32; 8] = [200, 50, 12, 3, 3, 3, 3, 3]
+    let copies: [u32; 8] = [1, 1, 1, 1, 4, 16, 64, 256]
+    for k in 0..8u64 {
+        let v: i64 = volts(k.to_u8() + 1)
+        check_speed(Speed { voltage: v }, 32, 200, (v, normal[k], 1))
+        check_speed(Speed { voltage: v, parallel: 256 }, 32, 200, (v, normal[k], 1))
+        check_speed(Speed { voltage: v, perfect: 14 }, 32, 200, (std.num.min(v, 2048), perfect[k], 1))
+        check_speed(Speed { voltage: v, perfect: 14, parallel: 256 }, 32, 200, (v, perfect[k], copies[k]))
+    }
+    check_speed(Speed { voltage: 32 }, 8, 200, (8, 200, 1))
+    check_speed(Speed { voltage: 128 }, 8, 200, (32, 100, 1))
+    check_speed(Speed { voltage: 512, perfect: 3 }, 32, 3, (32, 3, 1))
+    check_speed(Speed { voltage: 512, parallel: 2 }, 32, 1, (128, 1, 2))
+}
+
+test "electric EU fusion voltage steps and blast furnace temperature discounts before overclock" {
+    for k in 1..4u8 {
+        check_speed(Speed { voltage: volts(5 + k), factor: 2 }, 4096, 16, (4096 << k.to_i64(), 16 >> k.to_u32(), 1))
+    }
+    check_speed(blast_speed(512, 2800, 2500, 16), 120, 400, (480, 200, 1))
+    check_speed(blast_speed(512, 3700, 2500, 16), 120, 400, (456, 200, 1))
+    check_speed(blast_speed(2048, 2900, 2500, 16), 120, 400, (1920, 100, 1))
+    check_speed(blast_speed(2048, 2800, 1000, 16), 120, 400, (1728, 50, 1))
+    check_speed(blast_speed(512, 2800, 1000, 16), 120, 400, (432, 100, 1))
+}
+
+test "electric EU multi smelter, parallel hatch and batch duration worked examples" {
+    let o: Order = Order { ticks: 200, eu: 4, outputs: (0, 0) }
+    smelter_order(mut o, 0, 32, 512)
+    assert o.eu == 256 && o.ticks == 64
+    smelter_order(mut o, 7, 512, 32)
+    assert o.eu == 32 && o.ticks == 256
+    check_speed(Speed { voltage: 512, parallel: 16 }, 30 * 4, 100, (480, 50, 1))
+    assert batch_count(50, 2) == 2 && batch_count(50, 1) == 1
+    assert batch_count(40, 4) == 2 && batch_count(33, 5) == 3 && batch_count(1, 200) == 100
+}

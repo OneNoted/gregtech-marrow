@@ -1,0 +1,225 @@
+namespace gregtech
+
+@derive(Copy, Eq)
+pub enum Task {
+    None
+    Fish
+    Mine
+    Collect
+    Break
+    Pump
+}
+
+priv fn configure_field(mut r: Rig, m: MachineKind) {
+    let tier: u64 = m.tier.to_u64()
+    r.task = match m.kind {
+        "Miner" => .Mine,
+        "Fisher" => .Fish,
+        "ItemCollector" => .Collect,
+        "BlockBreaker" => .Break,
+        "Pump" => .Pump,
+        _ => return,
+    }
+    r.job = .Field
+    if r.task == .Pump {
+        r.tanks = [16000 * m.tier.to_u32()]
+        return
+    }
+    r.batteries = 1
+    if r.task == .Fish { r.items_in = 1 }
+    let side: u64 = if r.task == .Collect { std.num.min(5, tier + 2) } else { tier + 1 }
+    r.items_out = side * side
+}
+
+priv fn catch_stack(mut m: Machine, r: Rig, s: Stack) -> Stack needs { marrow.WorldRead } {
+    let slots: [Stack] = m.items.view_of_mut()
+    put_stack(mut slots[r.items_in..r.items_in + r.items_out], s, most_of(s.item, s.meta))
+}
+
+priv fn pond(s: Place) -> bool needs { marrow.WorldRead } {
+    let .Some(water) = marrow.WorldRead.fluid_to_block(id_of("minecraft:water")) else { return false }
+    for k in 0..25i32 {
+        if marrow.WorldRead.get_block(s.dim, s.cell.x + k % 5 - 2, s.cell.y - 1, s.cell.z + k / 5 - 2) != water { return false }
+    }
+    true
+}
+
+priv fn fish(mut m: Machine, r: Rig) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let bait: Stack = m.items[0]
+    if bait.item != id_of("minecraft:string") || bait.is_empty() { m.work.rest(); return false }
+    if m.work.progress == 0 {
+        if !pond(m.spot) { m.work.rest(); m.work.delay = 19; return true }
+        let tier: u32 = r.tier.to_u32()
+        m.work.ticks = 800 + (std.num.max(4, tier) - 4) * 250 / 3 - 170 * (tier - 1)
+    }
+    m.work.status = .Working
+    m.energy -= m.work.eu
+    if m.work.progress < m.work.ticks { m.work.progress += 1; return true }
+    let loot: [marrow.LootStack; 16] = [marrow.loot_stack_empty(); 16]
+    let table: str = if m.current.mode == 0 { "minecraft:gameplay/fishing" } else { "minecraft:gameplay/fishing/fish" }
+    let count: u32 = marrow.WorldWrite.roll_loot_table(m.spot.dim, id_of(table), marrow.LOOT_SET_FISHING, m.spot.cell.middle(), ai.EntityId.null(), id_of("minecraft:fishing_rod"), 0, 0.0, 0, mut loot)
+    let caught: bool = false
+    for drop in loot[..count.to_u64()] {
+        let s: Stack = Stack { item: drop.item_hash, count: drop.count, meta: drop.meta_id }
+        if catch_stack(mut m, r, s).count < s.count { caught = true }
+    }
+    if caught { m.items[0] = bait.of(bait.count - std.num.min(bait.count, if m.current.mode == 0 { 1 } else { 2 })) }
+    m.work.rest()
+    true
+}
+
+priv fn gather(mut m: Machine, r: Rig) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let center: marrow.Vec3d = m.spot.cell.middle()
+    let reach: f64 = (4u32 << r.tier.to_u32()).to_f64() + 0.5
+    let low: marrow.Vec3d = marrow.Vec3d { x: center.x - reach, y: center.y - 0.5, z: center.z - reach }
+    let high: marrow.Vec3d = marrow.Vec3d { x: center.x + reach, y: center.y + 2.5, z: center.z + reach }
+    let ids: [ai.EntityId; 64] = [ai.EntityId.null(); 64]
+    let infos: [marrow.EntityInfo; 64] = [marrow.entity_info_empty(); 64]
+    let count: u32 = marrow.WorldRead.entity_query_infos(m.spot.dim, low, high, id_of("minecraft:item"), mut ids, mut infos)
+    for k in 0..count.to_u64() {
+        let (x, z): (f64, f64) = (center.x - infos[k].pos.x, center.z - infos[k].pos.z)
+        let d: f64 = std.f64.sqrt(x * x + z * z)
+        if d >= 0.7 {
+            let v: f64 = 0.04 * r.tier.to_f64() / d
+            let _ = marrow.WorldWrite.entity_set_velocity(ids[k], (x * v).to_f32(), infos[k].vel.y.to_f32(), (z * v).to_f32())
+            continue
+        }
+        let s: Stack = from_handle(marrow.WorldRead.entity_item(ids[k], 0))
+        if s.is_empty() { continue }
+        let max: u32 = most_of(s.item, s.meta)
+        let room: u32 = 0
+        for slot in m.items.view_of()[..r.items_out] {
+            if (slot.is_empty() || slot.same(s)) && slot.count < max { room += max - slot.count }
+        }
+        if room == 0 { continue }
+        let taken: Stack = from_handle(marrow.WorldWrite.entity_item_take(ids[k], std.num.min(room, s.count)))
+        if !taken.is_empty() { let _ = catch_stack(mut m, r, taken) }
+    }
+}
+
+priv fn break_front(mut m: Machine, r: Rig) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let target: Place = neighbour(m.spot, m.facing.to_u64())
+    let c: Cell = target.cell
+    let state: u32 = marrow.WorldRead.get_block(target.dim, c.x, c.y, c.z)
+    if state == 0 || state == marrow.BLOCK_UNLOADED { m.work.rest(); m.work.delay = 9; return true }
+    let .Some(props) = marrow.WorldRead.block_properties(state) else { m.work.rest(); return false }
+    if props.destroy_time < 0.0 { m.work.rest(); m.work.delay = 9; return true }
+    let ticks: u32 = std.f32.ceil(5.0 * props.destroy_time).to_u32()
+    let time: u32 = std.num.max(1, (ticks * (6 - r.tier.to_u32()) + 4) / 5)
+    if m.work.ticks != time {
+        m.work.ticks = time
+        m.work.progress = 0
+        m.work.status = .Working
+        return true
+    }
+    m.energy -= m.work.eu
+    m.work.progress += 1
+    if m.work.progress < time { return true }
+    let loot: [marrow.LootStack; 64] = [marrow.loot_stack_empty(); 64]
+    let count: u32 = marrow.WorldWrite.roll_block_loot(target.dim, c.x, c.y, c.z, state, 0, 0, 0, 0, mut loot)
+    marrow.WorldWrite.set_block(target.dim, c.x, c.y, c.z, 0)
+    for drop in loot[..count.to_u64()] {
+        let s: Stack = catch_stack(mut m, r, Stack { item: drop.item_hash, count: drop.count, meta: drop.meta_id })
+        if !s.is_empty() {
+            let at: Cell = m.spot.cell.step(m.side.to_u64(), 1)
+            let _ = marrow.WorldWrite.drop_item_ex(target.dim, at.middle(), marrow.Vec3d { x: 0.0, y: 0.1, z: 0.0 }, to_handle(s), 10)
+        }
+    }
+    m.work.rest()
+    true
+}
+
+priv fn pump_source(s: Place, state: u32, radius: i32) -> Cell needs { marrow.WorldRead } {
+    let c: Cell = s.cell
+    let dist: i32 = 0
+    for _ in 0..radius {
+        let next: Cell = c
+        for side in [1u64, 2, 3, 4, 5] {
+            let at: Cell = c.step(side, 1)
+            let (x, y, z): (i32, i32, i32) = (at.x - s.cell.x, at.y - s.cell.y, at.z - s.cell.z)
+            let d: i32 = x * x + y * y + z * z
+            if d <= dist || d > radius * radius { continue }
+            if marrow.WorldRead.get_block(s.dim, at.x, at.y, at.z) == state {
+                next = at
+                dist = d
+            }
+        }
+        if next == c { break }
+        c = next
+    }
+    c
+}
+
+priv fn pump_cycle(mut m: Machine, r: Rig, tick: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let interval: u64 = 80 >> (r.tier.to_u64() - 1)
+    let cycle: u64 = std.num.max(20, interval)
+    if tick % cycle != 0 { return }
+    let at: Cell = m.spot.cell.step(DOWN, m.work.progress.to_i32() + 1)
+    let dim: i32 = m.spot.dim
+    let state: u32 = marrow.WorldRead.get_block(dim, at.x, at.y, at.z)
+    if state == marrow.BLOCK_UNLOADED { return }
+    if state == 0 {
+        if tick % (cycle * 2) == 0 && m.work.progress < 1024 { m.work.progress += 1 }
+        return
+    }
+    if marrow.WorldWrite.fluid_pickup_block(dim, at.x, at.y, at.z, true) is .None { return }
+    let moved: bool = false
+    for _ in 0..cycle / interval {
+        let c: Cell = pump_source(Place { dim, cell: at }, state, 16 + 4 * r.tier.to_i32())
+        let .Some(sample) = marrow.WorldWrite.fluid_pickup_block(dim, c.x, c.y, c.z, true) else { break }
+        let t: Tank = m.tanks[0]
+        if sample.fluid_hash == 0 || t.amount > 0 && t.fluid != sample.fluid_hash || sample.amount_mb > t.size - t.amount { break }
+        let .Some(taken) = marrow.WorldWrite.fluid_pickup_block(dim, c.x, c.y, c.z, false) else { break }
+        m.tanks[0].fluid = taken.fluid_hash
+        m.tanks[0].amount += taken.amount_mb
+        moved = true
+        if at == c { break }
+    }
+    if moved { m.energy -= m.work.eu }
+}
+
+pub fn Plant.operate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let r: view Rig = p.rigs.all[p.machines[n].rig.to_u64()]
+    if p.machines[n].work.status == .Paused { return false }
+    let cost: i64 = match r.task {
+        .Collect => 6 << (r.tier.to_i64() - 1),
+        .Pump => 2 * r.power.voltage,
+        _ => r.power.voltage / 4,
+    }
+    if p.machines[n].energy < cost {
+        if r.task != .Pump { p.machines[n].work.rest() }
+        return false
+    }
+    if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1; return true }
+    p.machines[n].work.eu = cost
+    match r.task {
+        .Mine => p.mine_ores(i),
+        .Fish => fish(mut p.machines[n], r),
+        .Collect => {
+            p.machines[n].energy -= cost
+            gather(mut p.machines[n], r)
+            true
+        },
+        .Break => break_front(mut p.machines[n], r),
+        .Pump => {
+            let tick: u64 = p.clock + p.machines[n].offset.to_u64()
+            pump_cycle(mut p.machines[n], r, tick)
+            true
+        },
+        .None => false,
+    }
+}
+
+priv fn field_layout(r: Rig) -> Layout {
+    let side: u64 = std.f64.sqrt(r.items_out.to_f64()).to_u64()
+    let top: f32 = std.num.max(86.0, 10.0 + (side * 18).to_f32())
+    let l: Layout = Layout { background: "base/background", slot: "base/slot", size: (172.0, top + 86.0), bag: (5.0, top + 5.0), bar_at: (0.0, 0.0) }
+    if r.task == .Pump { l.tanks.push((90.0, 35.0)); return move l }
+    if r.task == .Fish { l.slots.push((8.0, 8.0, "")) }
+    let x: f32 = 98.0 - (side * 9).to_f32()
+    let y: f32 = top / 2.0 - (side * 9).to_f32()
+    for j in 0..r.items_out { l.slots.push((x + (j % side * 18).to_f32(), y + (j / side * 18).to_f32(), "")) }
+    l.slots.push((8.0, top - 24.0, "overlay/charger_slot_overlay"))
+    move l
+}

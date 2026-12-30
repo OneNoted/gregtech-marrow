@@ -1,0 +1,126 @@
+namespace gregtech
+
+priv fn feed_recipe(mut p: Plant, n: u64, r: MachineRecipe, samples: Map<(u8, u64), u64>) -> bool {
+    let (a, b): (u64, u64) = (0, 0)
+    for k in r.start..r.outputs {
+        let s: Stuff = p.book.table.stuff[k]
+        let id: u64 = samples.lookup((s.kind, s.what)) ?? s.what
+        if s.kind == CIRCUIT {
+            p.machines[n].current.circuit = .Some(s.what.to_u8())
+        } else if s.kind >= FLUID {
+            if b >= p.rig(n.to_u32()).fluids_in || s.amount > p.machines[n].tanks[b].size { return false }
+            p.machines[n].tanks[b].fluid = id
+            p.machines[n].tanks[b].amount = s.amount
+            b += 1
+        } else {
+            if a >= p.rig(n.to_u32()).items_in || s.amount > 64 || s.data != 0 { return false }
+            p.machines[n].items[a] = Stack { item: id, count: s.amount }
+            a += 1
+        }
+    }
+    true
+}
+
+priv fn finish_sample(mut p: Plant, rig: u16, samples: Map<(u8, u64), u64>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let r: view Rig = p.rigs.all[rig.to_u64()]
+    let kind: u64 = r.recipes[0]
+    let e: Power = r.power
+    for j in 0..p.book.table.recipes.len() {
+        let recipe: MachineRecipe = p.book.table.recipes[j]
+        if recipe.kind != kind || recipe.eu > e.voltage || recipe.outputs == recipe.conditions && recipe.eu >= 0 { continue }
+        if recipe.conditions < recipe.end && !(kind == id_of("gtceu:gas_collector") || kind == id_of("gtceu:rock_breaker")) { continue }
+        p.forget()
+        let i: u32 = p.add(Place { dim: 0, cell: BASE }, rig, 2)
+        if !feed_recipe(mut p, 0, recipe, samples) { continue }
+        if e.kind == .Consumer { p.machines[0].energy = e.capacity }
+        if !p.run_batch(i) || p.machines[0].work.status != .Working { continue }
+        let ticks: u32 = p.machines[0].work.ticks
+        p.machines[0].work.stop_after = true
+        for _ in 0..ticks {
+            p.machines[0].energy = if e.kind == .Consumer { e.capacity } else { 0 }
+            let _ = p.run_batch(i)
+        }
+        assert p.machines[0].work.status == .Paused
+        if e.kind == .Generator { return p.machines[0].energy > 0 }
+        for a in p.rig(i).items_in..p.machines[0].items.len() { if !p.machines[0].items[a].is_empty() { return true } }
+        for b in p.rig(i).fluids_in..p.machines[0].tanks.len() { if p.machines[0].tanks[b].amount > 0 { return true } }
+    }
+    false
+}
+
+test "electric EU real recipes finish in each electric family at both ends of its range" {
+    let source: Book = Book.load()?
+    let tags: RecipeTags = RecipeTags {}
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let entries: Map<str, Vec<str>> = test_members(source)?
+    entries.for_each { tag, ids =>
+        for id in ids { tags.items.add(id_of(tag), id_of(id)) }
+        samples.insert((ITEM_TAG, id_of(tag)), id_of(ids[0]))
+    }
+    for m in source.materials.all {
+        for f in m.fluids {
+            let tag: u64 = content.id_hash("c", f.id.split(":")[1])
+            tags.fluids.add(tag, id_of(f.id))
+            samples.insert((FLUID_TAG, tag), id_of(f.id))
+        }
+    }
+    let p: Plant = Plant.new(Rigs.load(source.materials), RecipeBook.index(MachineTable.decode(source.machine_file()?)?, move tags))
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_set_dimension_name(sim, 0, "minecraft:overworld")
+    marrow.sim_set_fluid_block(sim, id_of("minecraft:water"), 901, 0)
+    marrow.sim_set_fluid_block(sim, id_of("minecraft:lava"), 902, 0)
+    let sand: u64 = id_of("minecraft:sand")
+    marrow.sim_add_cooking_recipe(sim, marrow.COOKING_SMELTING, sand, marrow.CookingMatch {
+        result: to_handle(Stack { item: id_of("minecraft:glass"), count: 1 }), experience: 0.1, cooking_time: 200
+    })
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, BASE.x - 1, BASE.y, BASE.z, 901)
+        marrow.WorldWrite.set_block(0, BASE.x + 1, BASE.y, BASE.z, 902)
+        let _ = p.book.cook(0, sand)
+        let completed: u32 = 0
+        for k in 0..p.rigs.all.len() {
+            if p.rigs.all[k].job != .Electric { continue }
+            let kind: u64 = p.rigs.all[k].recipes[0]
+            if kind == id_of("gtceu:air_scrubber") { continue }
+            let low: u8 = if kind == id_of("gtceu:scanner") { 3 } else { 1 }
+            let high: u8 = if p.rigs.all[k].power.kind == .Generator { 3 } else { 8 }
+            if p.rigs.all[k].tier != low && p.rigs.all[k].tier != high { continue }
+            if finish_sample(mut p, k.to_u16(), samples) { completed += 1 } else { let _ = dbg(p.rigs.all[k].name.clone()) }
+        }
+        assert completed == 80
+    }
+}
+
+test "electric EU the scanner rejects low voltage and records research on a data stick" {
+    let p: Plant = production_plant()?
+    let stick: u64 = id_of("gtceu:data_stick")
+    let orb: u64 = id_of("gtceu:lapotronic_energy_orb")
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for tier in ["lv", "mv", "hv"] {
+            p.forget()
+            let n: u64 = p.place("${tier}_scanner", 0)
+            p.machines[n].items[0] = Stack { item: stick, count: 1 }
+            p.machines[n].items[1] = Stack { item: orb, count: 1 }
+            p.machines[n].energy = p.rig(0).power.capacity
+            let _ = p.run_batch(0)
+            if tier != "hv" {
+                assert p.machines[n].work.status == .Idle && p.machines[n].items[1].item == orb
+                continue
+            }
+            assert p.machines[n].work.ticks == 1200
+            for _ in 0..1200 {
+                p.machines[n].energy = 512
+                let _ = p.run_batch(0)
+            }
+            let out: Stack = p.machines[n].items[p.rig(0).items_in]
+            assert out.item == stick && out.meta != 0
+            let bytes: [u8; 8] = [0; 8]
+            assert marrow.WorldRead.component_read(out.meta, id_of("gtceu:research"), mut bytes) == 8
+            let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+            assert (r.u64_le() ?? 0) == id_of("1x_gtceu_lapotronic_energy_orb")
+        }
+    }
+}

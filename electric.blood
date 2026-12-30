@@ -1,0 +1,209 @@
+namespace gregtech
+
+@derive(Copy, Eq)
+pub enum Supply {
+    None
+    Consumer
+    Generator
+    Transformer
+    Diode
+    Hull
+    Inlet
+    Outlet
+    Buffer
+    Charger
+}
+
+@derive(Copy)
+pub struct Power {
+    pub kind: Supply = .None
+    pub capacity: i64 = 0
+    pub voltage: i64 = 0
+    pub amps: i64 = 1
+    pub recipe: bool = false
+}
+
+pub struct Current {
+    pub cursor: u32 = 0
+    pub grid: Grid = Grid {}
+    pub batch: bool = false
+    pub recipe_type: u8 = 0
+    pub tick: u64 = 0
+    pub received: i64 = 0
+    pub mode: u8 = 0
+    pub automatic: u8 = 0
+    pub allow: u8 = 0
+    pub circuit: Option<u8> = .None
+    pub signal: u8 = 0
+}
+
+priv fn voltage_tier(v: i64) -> u8 {
+    let t: u8 = 0
+    while t < 14 && volts(t) < v { t += 1 }
+    t
+}
+
+priv fn power_of(m: MachineKind) -> Power {
+    let v: i64 = volts(m.tier)
+    let kind: Supply = match m.kind {
+        "SimpleTiered" | "RockCrusher" | "Miner" | "Pump" | "Fisher" | "BlockBreaker" | "ItemCollector" | "AirScrubber" => .Consumer,
+        "SimpleGenerator" => .Generator,
+        "WorldAccelerator" => return Power { kind: .Consumer, capacity: v * 256, voltage: v, amps: 8 },
+        "BatteryBuffer" | "Charger" => {
+            let count: i64 = if m.id.ends_with("_16x") { 16 } else if m.id.ends_with("_8x") { 8 } else { 4 }
+            return Power { kind: if m.kind == "Charger" { .Charger } else { .Buffer }, capacity: 32 * count * v, voltage: v, amps: count }
+        },
+        "Transformer" => .Transformer,
+        "DiodePart" => .Diode,
+        "Hull" => .Hull,
+        "EnergyHatchPart" => if m.id.contains("input") { .Inlet } else { .Outlet },
+        _ => return Power {},
+    }
+    let amps: i64 = if m.id.ends_with("_64a") { 64 } else if m.id.ends_with("_16a") { 16 } else if m.id.ends_with("_4a") { 4 } else if m.id.ends_with("_2a") || kind == .Inlet || kind == .Outlet { 2 } else { 1 }
+    let packets: i64 = match kind {
+        .Inlet | .Hull => 16,
+        .Transformer | .Diode => 32,
+        _ => 64,
+    }
+    Power { kind, voltage: v, amps, capacity: v * packets * amps, recipe: m.kind is "SimpleTiered" | "RockCrusher" | "AirScrubber" | "Miner" }
+}
+
+pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
+    let front: bool = side == m.facing.to_u64()
+    let v: i64 = e.voltage
+    match e.kind {
+        .Consumer => {
+            let active: bool = m.work.status is .Working | .Waiting
+            (v, if e.recipe && active && e.amps == 1 && m.energy < e.capacity / 2 { 2 } else { e.amps })
+        },
+        .Inlet if front && m.work.status != .Paused => (v, e.amps),
+        .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },
+        .Diode if !front => (v, 1 << m.current.mode.to_i64()),
+        .Buffer if !front && m.work.status != .Paused => (v, e.amps * 2),
+        .Charger => (v, e.amps * 4),
+        .Hull if !front => (v, 1),
+        _ => (0, 0),
+    }
+}
+
+priv fn Power.output(e: Power, m: Machine) -> (i64, i64, u8) {
+    let front: u8 = 1 << m.facing
+    let v: i64 = e.voltage
+    if m.work.status == .Paused && e.kind != .Generator { return (0, 0, 0) }
+    match e.kind {
+        .Outlet | .Generator | .Hull => (v, e.amps, front),
+        .Diode => (v, 1 << m.current.mode.to_i64(), front),
+        .Transformer => if m.current.mode == 0 { (v, e.amps * 4, front ^ 63) } else { (v * 4, e.amps, front) },
+        _ => (0, 0, 0),
+    }
+}
+
+pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if !p.machines[n].alive || p.machines[n].away || voltage <= 0 || offered <= 0 { return 0 }
+    let e: Power = p.rig(i).power
+    let (limit, amps): (i64, i64) = e.input(p.machines[n], side)
+    let used: i64 = if p.machines[n].current.tick == p.clock { p.machines[n].current.received } else { 0 }
+    if amps == 0 { return 0 }
+    let cells: bool = e.kind is .Buffer | .Charger
+    let count: i64 = if cells { p.cell_limit(i, true) } else { 0 }
+    let left: i64 = (if cells { count * (if e.kind == .Buffer { 2 } else { 4 }) } else { amps }) - used
+    let take: i64 = std.num.min(offered, left)
+    if take <= 0 { return 0 }
+    let room: i64 = e.capacity - p.machines[n].energy
+    if voltage > limit {
+        let s: Place = p.machines[n].spot
+        let c: marrow.Vec3d = s.cell.middle()
+        p.remove(i)
+        marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, 0)
+        let _ = marrow.WorldWrite.explode(s.dim, c.x, c.y, c.z, (voltage_tier(voltage) + 1).to_f32(), 0, ai.EntityId.null())
+        return take
+    }
+    let accepted: i64 = if cells {
+        let reserve: i64 = std.num.clamp(p.machines[n].energy / voltage, 0, left)
+        let incoming: i64 = std.num.min(take, left - reserve)
+        p.share_charge(i, count, incoming, voltage, true)
+        incoming
+    } else {
+        let incoming: i64 = std.num.min(take, room / voltage)
+        if incoming <= 0 { return 0 }
+        p.machines[n].energy += incoming * voltage
+        incoming
+    }
+    p.machines[n].current.tick = p.clock
+    p.machines[n].current.received = used + accepted
+    if !p.machines[n].awake || e.kind == .Inlet { p.wake(i) }
+    accepted
+}
+
+pub fn Plant.emit(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.rig(i).power.kind == .Buffer { return p.buffer_output(i) }
+    let (voltage, amps, sides): (i64, i64, u8) = p.rig(i).power.output(p.machines[n])
+    if voltage <= 0 || p.machines[n].energy < voltage { return false }
+    let left: i64 = std.num.min(amps, p.machines[n].energy / voltage)
+    let s: Place = p.machines[n].spot
+    for side in 0..6u64 {
+        if sides & 1u8 << side.to_u8() == 0 { continue }
+        let .Some(j) = p.find(neighbour(s, side)) else { continue }
+        let sent: i64 = if p.rig(j).job == .Cable { p.conduct(j, opposite(side), voltage, left) } else { p.receive(j, opposite(side), voltage, left) }
+        p.machines[n].energy -= sent * voltage
+        left -= sent
+        if left == 0 { break }
+    }
+    p.machines[n].energy >= voltage
+}
+
+pub fn Machine.indicate(mut m: Machine, energy: i64, capacity: i64) needs { marrow.WorldWrite } {
+    let level: u8 = if energy <= 0 || capacity <= 0 { 0 } else { (energy.to_f32() / capacity.to_f32() * 14.0).to_u8() + 1 }
+    if m.current.signal == level { return }
+    let s: Place = m.spot
+    marrow.WorldWrite.comparator_set(s.dim, s.cell.x, s.cell.y, s.cell.z, level)
+    m.current.signal = level
+}
+
+pub fn Plant.indicate(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let e: Power = p.rig(i).power
+    if e.kind is .Inlet | .Outlet | .Diode | .Hull { return }
+    let n: u64 = i.to_u64()
+    let (energy, capacity): (i64, i64) = if e.kind is .Buffer | .Charger {
+        battery_totals(p.machines[n].items, p.rigs.cells)
+    } else { (p.machines[n].energy, e.capacity) }
+    p.machines[n].indicate(energy, capacity)
+}
+
+pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(ev.item_hash) else { return false }
+    let tool: view ToolType = m.kinds[held.kind]
+    let n: u64 = i.to_u64()
+    let mode: u8 = m.plant.machines[n].current.mode
+    if (m.plant.rig(i).job is .Electric | .Field) && ev.face < 6 && tool.name is "wrench" | "screwdriver" {
+        let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
+        let side: u8 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z).to_u8()
+        let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
+        if tool.name == "wrench" {
+            if sneaks || side == m.plant.machines[n].facing { return false }
+            m.plant.machines[n].side = side
+        } else if side == m.plant.machines[n].side {
+            if sneaks { m.plant.machines[n].current.allow ^= 3 } else { m.plant.machines[n].current.automatic ^= 3 }
+        } else { return false }
+    } else { match m.plant.rig(i).power.kind {
+        .Consumer if m.plant.rig(i).job == .Accelerator && tool.name == "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
+        .Consumer if (m.plant.rig(i).job is .Accelerator | .Field) && tool.name == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
+        .Transformer if tool.name is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
+        .Diode if tool.name == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
+        .Inlet | .Outlet | .Consumer | .Generator | .Buffer if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },
+        .None if tool.name == "wire_cutter" && m.plant.rig(i).job == .Cable && ev.face < 6 => {
+            let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
+            let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)
+            m.plant.cut(i, side, !m.plant.machines[n].opens(side))
+        },
+        _ => return false,
+    }
+    }
+    m.plant.wake(i)
+    let u: User = user_of(ev)
+    u.sound(tool.sound, m.plant.machines[n].spot.cell)
+    let _ = u.wear(1)
+    true
+}

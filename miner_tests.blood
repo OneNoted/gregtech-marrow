@@ -17,7 +17,7 @@ priv fn small_world(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
 priv fn ready_miner(name: str) -> Plant {
     let p: Plant = hammer_plant(10000)
     let _ = p.place(name, 0)
-    p.ores.insert(id_of(LEAD))
+    p.ores.blocks.insert(id_of(LEAD))
     p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
     move p
 }

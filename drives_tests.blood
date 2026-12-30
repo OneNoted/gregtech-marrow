@@ -1,0 +1,113 @@
+namespace gregtech
+
+test "electric EU hammer waits after a power cut and finishes once across a save" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("mv_forge_hammer", 0)
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[n].energy = 192
+    p.pass(5)
+    assert p.machines[n].work.ticks == 5 && p.machines[n].work.eu == 64
+    assert p.machines[n].work.progress == 1 && p.machines[n].work.delay == 60
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([]), { _ => 0 })?
+    q.machines[n].energy = 256
+    q.pass(64)
+    assert q.machines[n].work.status == .Idle && q.machines[n].energy == 0
+    assert q.machines[n].items[1] == Stack { item: HAMMERED, count: 2 }
+    assert q.awake.is_empty()
+}
+
+test "electric EU a steam turbine feeds a hammer through tin and exports distilled water" {
+    let p: Plant = small_plant(
+        [MachineRecipe { id: 1, kind: id_of("gtceu:steam_turbine"), category: 0, ticks: 10, eu: -32, start: 0, outputs: 1, conditions: 2, end: 2 },
+         MachineRecipe { id: 2, kind: id_of("gtceu:forge_hammer"), category: 0, ticks: 10, eu: 16, start: 2, outputs: 3, conditions: 4, end: 4 }],
+        [Stuff { kind: FLUID_TAG, what: id_of("c:steam"), amount: 640 }, Stuff { kind: FLUID, what: id_of("gtceu:distilled_water"), amount: 4 },
+         Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED, amount: 2 }],
+    )
+    let a: u64 = p.place("lv_steam_turbine", 0)
+    let wire: u64 = p.place("tin_single_cable", 1)
+    let b: u64 = p.place("lv_forge_hammer", 2)
+    let drum: u64 = p.place("steel_drum", -1)
+    p.machines[a].facing = 5
+    p.machines[a].side = 4
+    p.machines[a].current.automatic = 2
+    p.machines[wire].open = 48
+    p.machines[b].items[0] = Stack { item: RAW, count: 1 }
+    assert p.offer_fluid(p.machines[a].spot, 1, id_of(STEAM_FLUID), 640) == 640
+    p.pass(24)
+    assert p.machines[a].energy == 0 && p.machines[a].tanks[0].amount == 0
+    assert p.machines[b].items[1].count == 2 && p.machines[b].energy == 150
+    assert p.machines[drum].tanks[0].amount == 4 && p.awake.is_empty()
+}
+
+test "electric EU an active hammer tick allocates nothing and idle machines leave the queue" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_forge_hammer", 0)
+    p.book.table.recipes[0].ticks = 100002
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[n].energy = 2048
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.tick()
+        let before: u64 = std.perf.heap_allocs()
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..100000 {
+            p.machines[n].energy = 2048
+            assert p.run_batch(0)
+        }
+        let cost: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == before && p.machines[n].work.progress == 100000
+        p.tick()
+        p.tick()
+        assert p.awake.is_empty()
+        let _ = dbg("ns per working electric batch tick ${cost / 100000}")
+    }
+}
+
+test "electric EU working hammer including scheduling and comparator" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_forge_hammer", 0)
+    p.book.table.recipes[0].ticks = 100002
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[n].energy = 2048
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.tick()
+        p.tick()
+        let before: u64 = std.perf.heap_allocs()
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..100000 {
+            p.machines[n].energy = 2048
+            p.tick()
+        }
+        let cost: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == before && p.machines[n].work.progress == 100001
+        let _ = dbg("ns per working hammer including plant tick ${cost / 100000}")
+    }
+}
+
+test "electric EU scheduled cost per machine in a factory" {
+    let p: Plant = hammer_plant(10000)
+    p.book.table.recipes[0].ticks = 2000
+    p.book.table.recipes[0].eu = 1
+    for j in 0..512i32 {
+        let n: u64 = p.place("lv_forge_hammer", j)
+        p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+        p.machines[n].energy = 2048
+    }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.tick()
+        p.tick()
+        let before: u64 = std.perf.heap_allocs()
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..1000 { p.tick() }
+        let cost: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == before
+        let _ = dbg("ns per scheduled hammer ${cost / 512000}")
+        assert p.machines[511].work.progress == 1001
+    }
+}

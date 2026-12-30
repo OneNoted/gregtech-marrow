@@ -1,0 +1,103 @@
+namespace gregtech
+
+priv fn voltage_name(tier: u8) -> str {
+    ["ULV", "LV", "MV", "HV", "EV", "IV", "LuV", "ZPM", "UV", "UHV", "UEV", "UIV", "UXV", "OpV", "MAX"][std.num.min(14, tier.to_u64())].clone()
+}
+
+priv fn solid(area: marrow.Rect, color: u32) needs { marrow.Ui } {
+    marrow.Ui.surface(area, marrow.SurfaceStyle { mode: marrow.SURF_SOLID_RECT, rgba0: color, rgba1: color, radius_px: 0, border_half_px: 0, uv: (0, 0, 0, 0), aux: (0, 0, 0, 0), flags: 0 })
+}
+
+priv fn Window.toggle(mut w: Window, x: f32, y: f32, action: u8, on: bool, key: str) needs { marrow.Assets, marrow.Ui } {
+    let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    let icon: str = match action { 4 => "button_power", 8 => "button_batch", _ => "toggle_button_background" }
+    let _ = marrow.Ui.sprite(gui("widget/$icon"), marrow.rect(0.0, if on { 18.0 } else { 0.0 }, 18.0, 18.0), area, WHITE_INK)
+    if action == 44 { marrow.Ui.item("gt.junk", item_view(Stack { item: id_of("minecraft:name_tag"), count: 1 }), area) }
+    if action == 6 || action == 7 {
+        let kind: str = if action == 6 { "item" } else { "fluid" }
+        let _ = marrow.Ui.sprite(gui("icon/io_config/output_config_${kind}_modes"), marrow.rect(0.0, if on { 72.0 } else { 36.0 }, 36.0, 36.0), area, WHITE_INK)
+    }
+    let title: str = localized(key)
+    if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.toggle", title, []) }
+    if marrow.Ui.sense("gt.switch.$action", marrow.UiRole.Button, title, area).clicked { w.asks.push([ASK_PANEL, action]) }
+}
+
+priv fn Window.circuits(mut w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let title: str = localized("gtceu.gui.circuit.title")
+    let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    picture_at("base/slot", (18.0, 18.0), (x, y))
+    marrow.Ui.item("gt.program", item_view(Stack { item: id_of("gtceu:programmed_circuit"), count: 1 }), area)
+    if w.view.circuit <= 32 { marrow.Ui.glyph_run("gt.number", "${w.view.circuit}", x + 7.0, y + 10.0, 0, 0.85, WHITE_INK, 1) }
+    if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.circuit", title, []) }
+    if marrow.Ui.sense("gt.circuit", marrow.UiRole.Button, title, area).clicked { w.choosing = !w.choosing }
+    if !w.choosing { return }
+    let left: f32 = x - 116.0
+    let top: f32 = y - 110.0
+    frame("base/background", (left, top), (116.0, 128.0))
+    write_text("gt.circuit.title", title, left + 5.0, top + 5.0, 0.9, INK)
+    for k in 0..34u8 {
+        let a: f32 = left + 4.0 + (k % 6).to_f32() * 18.0
+        let b: f32 = top + 16.0 + (k / 6).to_f32() * 18.0
+        let number: str = if k == 0 { "×" } else { "${k - 1}" }
+        picture_at("base/slot", (18.0, 18.0), (a, b))
+        marrow.Ui.glyph_run("gt.value.$k", number, a + 4.0, b + 5.0, 0, 0.9, WHITE_INK, 1)
+        if marrow.Ui.sense("gt.select.$k", marrow.UiRole.Button, number, marrow.rect(a, b, 18.0, 18.0)).clicked {
+            w.asks.push([ASK_PANEL, 10 + k])
+            w.choosing = false
+        }
+    }
+}
+
+pub fn Window.electric_panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32, cells: Map<u64, Battery>) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    frame("base/title_bar_background", (x + 8.0, y - 16.0), (156.0, 16.0))
+    write_text("gt.title", localized("block.gtceu.${r.name}"), x + 12.0, y - 12.0, 0.9, INK)
+    let tier: str = voltage_name(w.view.tier)
+    let (energy, capacity): (i64, i64) = if r.power.kind is .Charger | .Buffer {
+        battery_totals(w.view.items, cells)
+    } else { (w.view.energy, w.view.capacity) }
+    let area: marrow.Rect = marrow.rect(x + 175.0, y + 3.0, 28.0, 60.0)
+    let part: f32 = if capacity == 0 { 0.0 } else { std.num.clamp(energy.to_f32() / capacity.to_f32(), 0.0, 1.0) }
+    picture_at("widget/energy_bar_background", (28.0, 60.0), (area.x, area.y))
+    let fill: f32 = std.f32.ceil(part * 50.0)
+    if fill > 0.0 {
+        let _ = marrow.Ui.sprite(gui("widget/energy_bar_base"), marrow.rect(0.0, 55.0 - fill, 28.0, fill), marrow.rect(area.x, area.y + 55.0 - fill, 28.0, fill), WHITE_INK)
+    }
+    picture_at("widget/energy_bar_overlay", (28.0, 60.0), (area.x, area.y))
+    marrow.Ui.glyph_run("gt.tier", tier, area.x + 6.0, area.y + 63.0, 0, 0.9, WHITE_INK, 1)
+    if marrow.Ui.hit_test(area) {
+        let stored: str = filled(localized("gtceu.jade.energy_stored"), ["$energy", "$capacity"])
+        kit_vanilla.mc_tooltip_sdk("gt.energy", stored, ["${w.view.eu} EU/t ($tier)"])
+    }
+    if r.job != .Electric && r.job != .Grid && r.job != .Field && r.power.kind != .Buffer { return }
+    let left: f32 = x - 23.0
+    let row: f32 = y + l.size.1 - 25.0
+    if r.job != .Field && r.power.kind != .Generator && r.power.kind != .Buffer { w.circuits(left, row); row -= 26.0 }
+    if r.items_out > 0 {
+        let on: bool = w.view.outputs & 1 != 0
+        w.toggle(left, row, 6, on, if on { "gtceu.gui.item_auto_output.enabled" } else { "gtceu.gui.item_auto_output.disabled" })
+        row -= 26.0
+    }
+    if r.tanks.len() > r.fluids_in && r.task != .Pump {
+        let on: bool = w.view.outputs & 2 != 0
+        w.toggle(left, row, 7, on, if on { "gtceu.gui.fluid_auto_output.enabled" } else { "gtceu.gui.fluid_auto_output.disabled" })
+        row -= 26.0
+    }
+    let enabled: bool = w.view.status != Status.Paused.number()
+    w.toggle(left, row, 4, enabled, if w.view.stop_after { "behaviour.soft_hammer.disabled_cycle" } else if enabled { "behaviour.soft_hammer.enabled" } else { "behaviour.soft_hammer.disabled" })
+    if r.task == .Fish { w.toggle(left, row - 26.0, 44, w.view.mode == 0, "gtceu.gui.fisher_mode.tooltip.0") }
+    if r.job != .Grid { return }
+    w.toggle(left, row - 26.0, 8, w.view.batch, if w.view.batch { "gtceu.machine.batch_enabled" } else { "gtceu.machine.batch_disabled" })
+    if r.recipes.len() > 1 { w.control(left, row - 52.0, 9, "[${w.view.recipe_type + 1}]") }
+    frame("base/background_inverse", (x + 4.0, y + 4.0), (164.0, 78.0))
+    let state: str = if !w.view.formed { "gtceu.multiblock.invalid_structure" } else { match w.view.status {
+        1 => "gtceu.multiblock.running", 2 => "gtceu.multiblock.not_enough_energy", 3 => "gtceu.multiblock.work_paused", _ => "gtceu.multiblock.idling",
+    } }
+    write_text("gt.status", localized(state), x + 9.0, y + 11.0, 0.8, WHITE_INK)
+    if w.view.ticks == 0 { return }
+    let lines: [str; 3] = [
+        filled(localized("gtceu.multiblock.energy_consumption"), ["${w.view.eu}", tier]),
+        filled(localized("gtceu.multiblock.parallel"), ["${w.view.parallel}"]),
+        filled(localized("gtceu.multiblock.progress"), [seconds(w.view.progress), seconds(w.view.ticks), "${w.view.progress * 100 / w.view.ticks}"]),
+    ]
+    for j in 0..3u64 { write_text("gt.line.$j", lines[j], x + 9.0, y + 25.0 + 14.0 * j.to_f32(), 0.8, WHITE_INK) }
+}

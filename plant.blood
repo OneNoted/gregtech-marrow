@@ -59,6 +59,8 @@ pub struct Machine {
     pub multi: Assembly = Assembly {}
     pub drill: Drill = Drill {}
     pub energy: i64 = 0
+    pub wiring: Wiring = Wiring {}
+    pub current: Current = Current {}
     pub open: u8 = 0
     pub shut: u8 = 0
     pub came: u8 = 0
@@ -67,6 +69,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub ores: OreList = OreList {}
     pub rigs: Rigs
     pub book: RecipeBook
     pub machines: Vec<Machine> = []
@@ -78,7 +81,6 @@ pub struct Plant {
     pub clock: u64 = 0
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub states: Map<(u16, u32), u32> = Map.new()
-    pub ores: Set<u64> = Set.new()
 }
 
 pub fn Plant.new(move rigs: Rigs, move book: RecipeBook) -> Plant {
@@ -100,10 +102,11 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         rig
         facing
         side: if r.turn is .Never || r.job is .Miner { UP.to_u8() } else { opposite(facing.to_u64()).to_u8() }
-        items: Vec.filled(r.items_in + r.items_out, Stack {})
+        items: Vec.filled(r.items_in + r.items_out + r.batteries, Stack {})
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
     }
+    if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
     let i: u32 = p.machines.len().to_u32()
     if (try p.free.pop()) is .Ok(old) {
@@ -118,6 +121,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
     let here: Vec<u32> = p.by_chunk.remove(chunk) ?? []
     here.push(i)
     p.by_chunk.insert(chunk, move here)
+    p.rewire(i)
     if manual(p.rig(i)) { p.machines[i.to_u64()].multi.fixed = 0 }
     p.watch(i)
     p.wake(i)
@@ -125,6 +129,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 }
 
 pub fn Plant.remove(mut p: Plant, i: u32) {
+    p.rewire(i)
     p.detach(i)
     let s: Place = p.machines[i.to_u64()].spot
     p.at.remove(s)
@@ -166,7 +171,7 @@ pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     while at < p.awake.len() {
         let i: u32 = p.awake[at]
         at += 1
-        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && p.run(i) {
+        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && (p.advance(i) || p.run(i)) {
             p.awake[kept] = i
             kept += 1
         } else {
@@ -181,10 +186,18 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Steam => p.work(i),
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
         .Pipe => p.flow(i),
+        .Cable => p.cool(i),
+        .Electric | .Field => p.drive(i),
+        .Grid => p.machines[i.to_u64()].multi.formed && p.run_batch(i),
+        .Accelerator => p.accelerate(i),
         .Drum => p.pour_out(i),
         .Miner => p.mine(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
+    }
+    if p.rig(i).power.kind != .None {
+        busy = p.emit(i) || busy
+        p.indicate(i)
     }
     if p.machines[i.to_u64()].alive { p.show(i) }
     busy
@@ -220,7 +233,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
     if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
-    if rig.job is .Pipe { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
+    if rig.job is .Pipe | .Cable { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
     if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
 }
 
@@ -230,9 +243,10 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if holds.amount > 0 { return holds.fluid == fluid }
     let wanted: str = match p.rig(i).job {
         .Steam | .Miner => "c:steam",
+        .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field | .Crate => return false,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }
@@ -249,6 +263,7 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
+    if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
     let .Some(i) = p.proxy(part) else { return 0 }
     for t in 0..p.machines[i.to_u64()].tanks.len() {
@@ -261,6 +276,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
+    if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
     let .Some(i) = p.proxy(part) else { return 0 }
     let n: u64 = i.to_u64()
@@ -288,5 +304,5 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
-    match p.rig(i).job { .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
+    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
 }

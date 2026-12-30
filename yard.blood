@@ -35,6 +35,7 @@ pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool)
     p.check_chunk(dim, cx, cz)
     let there: Vec<u32> = p.by_chunk.lookup((dim, cx, cz)) ?? []
     for i in there {
+        p.rewire(i)
         p.machines[i.to_u64()].away = !here
         if !here { continue }
         if p.at_home(i) { p.wake(i) } else { p.remove(i) }
@@ -117,6 +118,7 @@ pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     with_mod { m =>
         m.plant.changed(place_of(ev), false)
         let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return }
+        if m.plant.rig(i).job is .Cable && ev.face < 6 { m.plant.lay_cable(i, opposite(ev.face.to_u64())) }
         if m.plant.rig(i).job is .Pipe { m.plant.lay_pipe(i, if ev.face < 6 { .Some(opposite(ev.face.to_u64())) } else { .None }) }
     }
 }
@@ -131,6 +133,7 @@ pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs {
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     if sneaks && m.swap_bus(ev) { return true }
     let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return false }
+    if m.electric_tool(i, ev) { return true }
     if m.use_tool(i, ev) { return true }
     if sneaks { return false }
     if m.part_click(i, ev) is .Some(done) { return done }

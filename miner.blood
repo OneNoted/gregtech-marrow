@@ -47,17 +47,6 @@ pub fn left_behind(ore: str) -> str {
     "minecraft:cobblestone"
 }
 
-pub fn Plant.read_ores(mut p: Plant) needs { marrow.Data } {
-    let ids: Vec<u64> = Vec.filled(1024, 0)
-    let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, id_of("c:ores"), mut ids)
-    if count > 1024 {
-        ids = Vec.filled(count.to_u64(), 0)
-        count = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, id_of("c:ores"), mut ids)
-    }
-    p.ores.clear()
-    for n in 0..std.num.clamp(count, 0, ids.len().to_i64()).to_u64() { p.ores.insert(ids[n]) }
-}
-
 priv fn Plant.scan_layer(mut p: Plant, i: u32, radius: i32) -> bool needs { marrow.WorldRead } {
     let n: u64 = i.to_u64()
     let s: Place = p.machines[n].spot
@@ -67,7 +56,7 @@ priv fn Plant.scan_layer(mut p: Plant, i: u32, radius: i32) -> bool needs { marr
     for at in 0..(wide * wide).to_u64() { if states[at] == marrow.BLOCK_UNLOADED { return false } }
     for at in 0..(wide * wide).to_i32() {
         let state: u32 = states[at.to_u64()]
-        if state == 0 || !p.ores.contains(p.identify(state)) || facts_of(state).hardness < 0.0 { continue }
+        if !p.is_ore(state) || facts_of(state).hardness < 0.0 { continue }
         p.machines[n].drill.ores.push(Cell { x: s.cell.x - radius + at % (radius * 2 + 1), y: p.machines[n].drill.level, z: s.cell.z - radius + at / (radius * 2 + 1) })
     }
     p.machines[n].drill.ores.reverse()
@@ -105,7 +94,7 @@ priv fn Plant.mine_one(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wo
         let left: u64 = p.machines[n].drill.ores.len() - 1
         let c: Cell = p.machines[n].drill.ores[left]
         let state: u32 = marrow.WorldRead.get_block(dim, c.x, c.y, c.z)
-        if !p.ores.contains(p.identify(state)) {
+        if !p.is_ore(state) {
             p.machines[n].drill.ores.truncate(left)
             continue
         }

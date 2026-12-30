@@ -1,0 +1,83 @@
+namespace gregtech
+
+pub struct OreList {
+    pub revision: u64 = std.u64.MAX
+    pub blocks: Set<u64> = Set.new()
+}
+
+pub fn Plant.refresh_ores(mut p: Plant) needs { marrow.Data } {
+    if p.ores.revision == p.book.revision { return }
+    let entries: Vec<u64> = []
+    let tag: u64 = id_of("c:ores")
+    let count: i64 = marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, tag, mut entries)
+    if count < 0 { return }
+    entries = Vec.filled(count.to_u64(), 0)
+    if marrow.Data.resolved_tag_entries(marrow.TAG_KIND_BLOCK, tag, mut entries) != count { return }
+    p.ores.blocks.clear()
+    for block in entries { let _ = p.ores.blocks.insert(block) }
+    p.ores.revision = p.book.revision
+}
+
+pub fn Plant.is_ore(mut p: Plant, state: u32) -> bool needs { marrow.WorldRead } {
+    p.ores.blocks.contains(p.identify(state))
+}
+
+priv fn Plant.dig(mut p: Plant, i: u32, at: Cell, state: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let tier: u8 = p.rig(i).tier
+    let dim: i32 = p.machines[n].spot.dim
+    let slots: u64 = p.rig(i).items_out
+    let .Some(stone) = marrow.WorldRead.item_to_block(id_of("minecraft:cobblestone")) else { return false }
+    let enchant: str = "{\"minecraft:enchantments\":{\"minecraft:fortune\":$tier}}"
+    let meta: u32 = marrow.WorldWrite.component_intern_snbt(0, marrow.SNBT_ITEM_COMPONENTS, enchant)
+    let loot: [marrow.LootStack; 64] = [marrow.loot_stack_empty(); 64]
+    let count: u32 = marrow.WorldWrite.roll_block_loot(dim, at.x, at.y, at.z, state, 0, id_of("minecraft:diamond_pickaxe"), if meta == marrow.META_ID_INVALID { 0 } else { meta }, 0, mut loot)
+    if count == 0 { return false }
+    let out: [Stack; 16] = [Stack {}; 16]
+    for j in 0..slots { out[j] = p.machines[n].items[j] }
+    for drop in loot[..count.to_u64()] {
+        let s: Stack = Stack { item: drop.item_hash, count: drop.count, meta: drop.meta_id }
+        if !put_stack(mut out[..slots], s, most_of(s.item, s.meta)).is_empty() { return false }
+    }
+    marrow.WorldWrite.set_block(dim, at.x, at.y, at.z, stone)
+    for j in 0..slots { p.machines[n].items[j] = out[j] }
+    true
+}
+
+pub fn Plant.mine_ores(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let place: Place = p.machines[n].spot
+    let tier: u32 = p.rig(i).tier.to_u32()
+    let radius: u32 = 8 * tier
+    let width: u32 = 2 * radius + 1
+    let start: u32 = p.machines[n].current.cursor
+    let x: i32 = place.cell.x - radius.to_i32()
+    let y: i32 = place.cell.y - 1 - (start / (width * width)).to_i32()
+    let z: i32 = place.cell.z - radius.to_i32() + (start / width % width).to_i32()
+    if y < (if marrow.WorldRead.world_info(place.dim) is .Some(info) { info.min_y } else { -64 }) {
+        p.machines[n].work.rest()
+        return false
+    }
+    let row: [u32; 49] = [0; 49]
+    let count: u32 = marrow.WorldRead.get_blocks(place.dim, x, y, z, width, 1, 1, mut row)
+    if count != width { return true }
+    for j in start % width..width {
+        let state: u32 = row[j.to_u64()]
+        if state == marrow.BLOCK_UNLOADED { p.machines[n].work.delay = 19; return true }
+        if !p.is_ore(state) { p.machines[n].current.cursor += 1; continue }
+        p.machines[n].work.status = .Working
+        p.machines[n].work.ticks = 160 / tier
+        if p.machines[n].work.progress < p.machines[n].work.ticks {
+            p.machines[n].energy -= p.machines[n].work.eu
+            p.machines[n].work.progress += 1
+        }
+        if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
+        if p.dig(i, Cell { x: x + j.to_i32(), y, z }, state) {
+            p.machines[n].current.cursor += 1
+            p.machines[n].work.rest()
+        } else { p.machines[n].work.delay = 19 }
+        return true
+    }
+    p.machines[n].work.rest()
+    true
+}

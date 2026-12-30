@@ -27,6 +27,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
         parts.push(part)
     }
     if p.rig(i).role == .Parallel && steam is .None { return false }
+    if p.rig(i).job == .Grid && !p.connect_grid(i, parts, blocks, plan) { return false }
     if parts != p.machines[n].multi.parts {
         p.unlink(i, false)
         for part in parts {
@@ -46,13 +47,13 @@ pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> boo
     let to: Option<u32> = p.find(dest)
     let c: Cell = dest.cell
     let busy: bool = false
-    for j in from..p.machines[a].items.len() {
+    for j in from..from + p.rig(source).items_out {
         let s: Stack = p.machines[a].items[j]
         if s.is_empty() { continue }
         let left: Stack = s
         if to is .Some(target) {
             let .Some(b) = p.proxy(target) else { continue }
-            if b == source { continue }
+            if b == source || p.machines[b.to_u64()].away || blocked_side(p.machines[b.to_u64()], p.rig(b), face.to_u64(), 1) { continue }
             let count: u64 = p.rig(b).items_in
             if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { continue }
             let slots: [Stack] = p.machines[b.to_u64()].items.view_of_mut()
@@ -88,7 +89,7 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
     true
 }
 
-priv fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
+pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
     for j in 0..p.machines[source.to_u64()].tanks.len() {
         let t: Tank = p.machines[source.to_u64()].tanks[j]
         if t.amount == 0 || !p.gives_away(source, j) && p.rig(source).role != .Reservoir { continue }

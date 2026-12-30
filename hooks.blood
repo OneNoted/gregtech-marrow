@@ -244,7 +244,6 @@ priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Da
     m.opened = true
     m.plant.book = RecipeBook.load()
     m.plant.read_biomes()
-    m.plant.read_ores()
     m.open_plant()
 }
 
@@ -272,6 +271,7 @@ pub fn on_server_tick() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     m.plant.book.refresh()
+    m.plant.refresh_ores()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }
     if !m.fellings.is_empty() { m.fell_on() }

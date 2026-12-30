@@ -26,8 +26,9 @@ priv fn Plant.batch_inputs(p: Plant, i: u32, mut items: [RecipeSlot], mut fluids
             items[a] = RecipeSlot { what: s.item, amount: s.count, data: s.meta.to_u64() }
             a += 1
         }
-        if r.role != .Input { continue }
-        for t in h.tanks {
+        if r.role != .Input && r.job != .Electric { continue }
+        let tanks: u64 = if r.job == .Electric { r.fluids_in } else { h.tanks.len() }
+        for t in h.tanks.view_of()[..tanks] {
             if t.amount == 0 { continue }
             if b == fluids.len() { return (0, 0) }
             fluids[b] = RecipeSlot { what: t.fluid, amount: t.amount }
@@ -37,7 +38,7 @@ priv fn Plant.batch_inputs(p: Plant, i: u32, mut items: [RecipeSlot], mut fluids
     (a, b)
 }
 
-priv fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
+pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
     let m: view Machine = p.machines[i.to_u64()]
     let items: [Stack; 40] = [Stack {}; 40]
     let liquids: [Tank; 36] = [Tank {}; 36]
@@ -47,12 +48,12 @@ priv fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
         let r: view Rig = p.rig(part)
         if part != i && r.role != .Output { continue }
         let h: view Machine = p.machines[part.to_u64()]
-        for k in r.items_in..h.items.len() {
+        for k in r.items_in..r.items_in + r.items_out {
             if a == items.len() { break }
             items[a] = h.items[k]
             a += 1
         }
-        for t in h.tanks {
+        for t in h.tanks.view_of()[r.fluids_in..] {
             if b == liquids.len() { break }
             liquids[b] = t
             b += 1
@@ -60,16 +61,19 @@ priv fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
     }
     for n in order.outputs.0..order.outputs.1 {
         let s: Stuff = p.book.table.stuff[n]
+        if runs > 0 && s.amount > std.u32.MAX / runs { return false }
         if s.kind == FLUID {
             if m.multi.voiding & 2 == 0 && pour(mut liquids[..b], s.what, s.amount * runs) != 0 { return false }
-        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { item: s.what, count: s.amount * runs }, FULL_STACK).is_empty() { return false }
+        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { item: s.what, count: s.amount * runs, meta: if s.data > 0 { marrow.META_ID_INVALID } else { 0 } }, FULL_STACK).is_empty() { return false }
     }
     true
 }
 
-priv fn Plant.batch_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot]) -> Option<(Order, u32)> {
+priv fn Plant.batch_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<(Order, u32)> {
     let role: Role = p.rig(i).role
     let m: view Machine = p.machines[i.to_u64()]
+    if p.rig(i).job == .Grid { return p.grid_order(i, r, items, fluids) }
+    if p.rig(i).job == .Electric { return p.electric_order(i, r) }
     let o: Order = Order { ticks: r.ticks, eu: 0, outputs: (r.outputs, r.conditions) }
     let runs: u32 = 1
     if role == .Parallel {
@@ -97,16 +101,17 @@ priv fn Plant.batch(p: Plant, i: u32) -> Option<Batch> {
     let items: [RecipeSlot; 256] = [RecipeSlot { what: 0, amount: 0 }; 256]
     let fluids: [RecipeSlot; 64] = [RecipeSlot { what: 0, amount: 0 }; 64]
     let (a, b): (u64, u64) = p.batch_inputs(i, mut items, mut fluids)
-    let kind: u64 = p.rig(i).recipes[0]
+    let kind: u64 = p.rig(i).recipes[p.machines[i.to_u64()].current.recipe_type.to_u64()]
+    let circuit: Option<u8> = p.machines[i.to_u64()].current.circuit
     let w: view Work = p.machines[i.to_u64()].work
     if w.recipe is .Some(recipe) {
         let r: MachineRecipe = p.book.table.recipes[recipe]
-        if !w.dirty && r.kind == kind && p.book.matches(r, items[..a], fluids[..b], .None) {
-            if p.batch_order(i, r, items[..a]) is .Some((order, runs)) { return .Some(Batch { recipe, runs, order }) }
+        if !w.dirty && r.kind == kind && p.book.matches(r, items[..a], fluids[..b], circuit) {
+            if p.batch_order(i, r, items[..a], fluids[..b]) is .Some((order, runs)) { return .Some(Batch { recipe, runs, order }) }
         }
     }
-    let .Some(recipe) = p.book.search(kind, items[..a], fluids[..b], .None, { r => p.batch_order(i, r, items[..a]) is .Some(_) }) else { return .None }
-    let .Some((order, runs)) = p.batch_order(i, p.book.table.recipes[recipe], items[..a]) else { return .None }
+    let .Some(recipe) = p.book.search(kind, items[..a], fluids[..b], circuit, { r => p.batch_order(i, r, items[..a], fluids[..b]) is .Some(_) }) else { return .None }
+    let .Some((order, runs)) = p.batch_order(i, p.book.table.recipes[recipe], items[..a], fluids[..b]) else { return .None }
     .Some(Batch { recipe, runs, order })
 }
 
@@ -130,9 +135,19 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
     let r: MachineRecipe = p.book.table.recipes[batch.recipe]
     for k in r.start..r.outputs {
         let s: Stuff = p.book.table.stuff[k]
-        if s.chance == 0 { continue }
+        if s.chance == 0 || s.kind == CIRCUIT { continue }
         let left: u32 = s.amount * batch.runs
-        if s.kind >= FLUID { let _ = p.draw_fluid(i, s, left); continue }
+        if s.kind >= FLUID {
+            if p.rig(i).job == .Electric {
+                for a in 0..p.rig(i).fluids_in {
+                    let t: Tank = p.machines[i.to_u64()].tanks[a]
+                    if t.amount > 0 && accepts(s, RecipeSlot { what: t.fluid, amount: t.amount }, p.book.tags.fluids) {
+                        left -= p.machines[i.to_u64()].tanks[a].drain(left)
+                    }
+                }
+            } else { let _ = p.draw_fluid(i, s, left) }
+            continue
+        }
         for j in 0..=p.machines[i.to_u64()].multi.parts.len() {
             let part: u32 = handler(p.machines[i.to_u64()], i, j)
             if part != i && p.rig(part).role != .Input { continue }
@@ -153,7 +168,18 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
     p.machines[i.to_u64()].work.parallel = batch.runs
 }
 
-pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) {
+priv fn product_meta(data: u64) -> u32 needs { marrow.WorldWrite } {
+    if data == 0 || data == id_of("undamaged") || data == id_of("new_tool") { return 0 }
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(data)
+    let patch: component.ComponentPatch = component.ComponentPatch.new()
+    component.ComponentPatch.set_key(mut patch, "gtceu:research", bytes.into_vec())
+    let meta: u32 = marrow.WorldWrite.component_merge(0, component.encode_patch(patch))
+    if meta == marrow.META_ID_INVALID { 0 } else { meta }
+}
+
+pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marrow.WorldWrite } {
+    let meta: u32 = product_meta(s.data)
     let n: u64 = i.to_u64()
     let left: u32 = count
     for occupied in [true, false] {
@@ -165,10 +191,13 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) {
             let filled: bool = if s.kind == FLUID { h.tanks.find_index({ t => t.amount != 0 }) is .Some(_) } else { h.items.find_index({ t => !t.is_empty() }) is .Some(_) }
             if filled != occupied { continue }
             if s.kind == FLUID {
-                left = pour(mut p.machines[part.to_u64()].tanks, s.what, left)
+                let first: u64 = p.rig(part).fluids_in
+                let tanks: [Tank] = p.machines[part.to_u64()].tanks.view_of_mut()
+                left = pour(mut tanks[first..], s.what, left)
             } else {
+                let end: u64 = from + p.rig(part).items_out
                 let slots: [Stack] = p.machines[part.to_u64()].items.view_of_mut()
-                left = put_stack(mut slots[from..], Stack { item: s.what, count: left, meta: s.data.to_u32() }, FULL_STACK).count
+                left = put_stack(mut slots[from..end], Stack { item: s.what, count: left, meta }, FULL_STACK).count
             }
             p.wake(part)
             if left == 0 { return }
@@ -184,6 +213,26 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     if p.machines[n].work.status == .Idle && !p.machines[n].multi.search { return false }
     if p.machines[n].work.status != .Idle {
         if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1; return true }
+        if p.rig(i).job == .Electric {
+            let .Some(recipe) = p.machines[n].work.recipe else { p.machines[n].work.rest(); return true }
+            let r: MachineRecipe = p.book.table.recipes[recipe]
+            if r.conditions < r.end && !p.right_place(i, r) { p.machines[n].work.wait(true); return true }
+            let cost: i64 = p.machines[n].work.eu
+            if p.machines[n].energy < cost { p.machines[n].work.wait(false); return true }
+            if p.machines[n].energy - cost > p.rig(i).power.capacity {
+                p.machines[n].work.status = .Waiting
+                return true
+            }
+            p.machines[n].energy -= cost
+        }
+        if p.rig(i).job == .Grid && !p.draw_grid(i, p.machines[n].work.eu) {
+            p.machines[n].work.wait(false)
+            if p.machines[n].work.attempts < MOST_ATTEMPTS { return true }
+            p.machines[n].work.attempts = 0
+            p.machines[n].work.delay = 0
+            p.machines[n].work.status = .Paused
+            return false
+        }
         if p.machines[n].multi.steam is .Some(part) {
             let steam: u32 = steam_for(p.machines[n].work.eu, true)
             if p.machines[part.to_u64()].tanks[0].amount < steam {
@@ -201,11 +250,11 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         }
         p.machines[n].work.status = .Working
         p.machines[n].work.progress += 1
-        if role == .Large { p.service_boiler(i) }
+        if role == .Large || p.rig(i).job == .Grid { p.service_boiler(i) }
         if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
         if p.machines[n].work.recipe is .Some(recipe) {
             let r: MachineRecipe = p.book.table.recipes[recipe]
-            let range: (u64, u64) = if role == .Parallel { p.first_output(r) } else { (r.outputs, r.conditions) }
+            let range: (u64, u64) = if role == .Parallel { p.first_output(r) } else { electric_range(p.rig(i), r) }
             for k in range.0..range.1 {
                 let s: Stuff = p.book.table.stuff[k]
                 let made: u32 = 0
@@ -219,14 +268,18 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
     }
     p.machines[n].multi.search = false
-    if role == .Large && !p.ready_boiler(i) { return false }
-    if p.rig(i).recipes[0] == id_of(COOKS) {
+    if (role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }
+    if p.rig(i).recipes[p.machines[i.to_u64()].current.recipe_type.to_u64()] == id_of(COOKS) {
         let items: [RecipeSlot; 256] = [RecipeSlot { what: 0, amount: 0 }; 256]
         let none: [RecipeSlot; 64] = [RecipeSlot { what: 0, amount: 0 }; 64]
         let (count, _): (u64, u64) = p.batch_inputs(i, mut items, mut none)
         for s in items[..count] { let _ = p.book.cook(p.machines[n].spot.dim, s.what) }
     }
     let .Some(batch) = p.batch(i) else { return false }
+    if (p.rig(i).job is .Electric | .Grid) && !p.right_place(i, p.book.table.recipes[batch.recipe]) {
+        p.machines[n].multi.search = true
+        return true
+    }
     p.consume_batch(i, batch)
     true
 }

@@ -1,0 +1,33 @@
+namespace gregtech
+
+test "electric EU windows expose every item and tank and keep controls on the server" {
+    let p: Plant = hammer_plant(10000)
+    for k in 0..p.rigs.all.len() {
+        let r: view Rig = p.rigs.all[k]
+        if r.job != .Electric && r.job != .Grid && r.job != .Field && !(r.power.kind is .Charger | .Buffer) { continue }
+        let .Some(l) = p.rigs.layout(k.to_u16()) else { assert false; continue }
+        assert l.slots.len() == r.items_in + r.items_out + r.batteries
+        assert l.tanks.len() == r.tanks.len()
+        for point in l.slots { assert point.0 >= 0.0 && point.0 + 18.0 <= l.size.0 && point.1 + 18.0 <= l.bag.1 }
+        for point in l.tanks { assert point.0 >= 0.0 && point.0 + 18.0 <= l.size.0 && point.1 + 18.0 <= l.bag.1 }
+    }
+    let n: u64 = p.place("lv_forge_hammer", 0)
+    p.machines[n].energy = 1700
+    p.control(0, 43)
+    p.control(0, 6)
+    p.control(0, 4)
+    let v: View = View.decode(p.view(0, Stack {}).encode())?
+    assert v.energy == 1700 && v.capacity == 2048 && v.tier == 1
+    assert v.circuit == 32 && v.outputs == 1 && v.status == Status.Paused.number()
+    p.control(0, 10)
+    p.control(0, 4)
+    assert p.machines[n].current.circuit is .None && p.machines[n].work.status == .Idle
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.pass(3)
+    p.control(0, 4)
+    p.pass(10)
+    assert p.machines[n].work.progress == 2 && p.machines[n].work.status == .Paused
+    p.control(0, 4)
+    p.pass(8)
+    assert p.machines[n].items[1].item == HAMMERED
+}

@@ -57,7 +57,7 @@ pub fn filled(pattern: str, args: Vec<str>) -> str {
         if rest.starts_with("%%") {
             out.push("%")
             at += 2
-        } else if rest.starts_with("%s") || rest.starts_with("%d") {
+        } else if rest.starts_with("%s") || rest.starts_with("%d") || rest.starts_with("%f") {
             if next < args.len() { out.push(args[next]) }
             next += 1
             at += 2

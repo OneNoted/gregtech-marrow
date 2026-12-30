@@ -9,7 +9,7 @@ dough|gtceu:dough
 glass|minecraft:glass minecraft:tinted_glass
 gravel|minecraft:gravel
 sand|minecraft:sand minecraft:red_sand
-storage_blocks/concrete|gtceu:light_concrete gtceu:dark_concrete
+storage_blocks/concrete|gtceu:light_concrete
 """
 
 pub fn machine_tags(mut tags: Map<str, Vec<str>>) {

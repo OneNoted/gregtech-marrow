@@ -215,9 +215,28 @@ priv fn feed(player: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } 
     false
 }
 
+pub fn dread(tool: str, mob: u64) -> f32 {
+    match tool {
+        "hammer" if mob == id_of("minecraft:iron_golem") => 2.0,
+        "wrench" if mob == id_of("minecraft:iron_golem") => 3.0,
+        "screwdriver" if mob == id_of("minecraft:spider") || mob == id_of("minecraft:cave_spider") => 3.0,
+        _ => 0.0,
+    }
+}
+
+priv fn Mod.hurt_more(m: Mod, hit: marrow.CombatEventInfo) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(hit.weapon_hash) else { return }
+    let .Some(body) = marrow.WorldRead.entity_get(ai.EntityId { bits: hit.target_id }) else { return }
+    let least: f32 = dread(m.kinds[held.kind].like, body.type_hash)
+    if least > hit.damage_in { marrow.WorldWrite.set_damage_out(least) }
+}
+
 pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let hit: marrow.CombatEventInfo = marrow.Core.combat_info()
-    let .Some(player) = marrow.entity_player_id(ai.EntityId { bits: hit.target_id }) else { return }
+    let .Some(player) = marrow.entity_player_id(ai.EntityId { bits: hit.target_id }) else {
+        with_mod { m => m.hurt_more(hit) }
+        return
+    }
     with_mod { m => if m.soften(player, hit.flags, hit.damage_in) { marrow.Core.cancel_event() } }
 }
 

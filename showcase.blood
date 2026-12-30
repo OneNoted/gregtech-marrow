@@ -64,7 +64,8 @@ pub fn Plant.pools(p: Plant, m: Machine, mut out: Vec<FacePicture>) {
     }
 }
 
-pub fn fluid_look(fluid: u64) -> (u64, u32) needs { marrow.Data } {
+pub fn fluid_look(fluid: u64, brews: Map<u64, u32>) -> (u64, u32) needs { marrow.Data } {
+    if brews.lookup(fluid) is .Some(rgb) { return (id_of(POTION_SPRITE), rgb << 8 | 0xff) }
     let name: [u8; 256] = [0; 256]
     let size: i64 = marrow.Data.fluid_texture(fluid, false, mut name)
     if size <= 0 || size > 256 { return (0, 0) }
@@ -79,7 +80,7 @@ priv fn flipped(rgba: u32) -> u32 {
 priv fn Faces.sheet(mut f: Faces, fluid: u64, at: marrow.Vec3d, side: u64, wide: f64, high: f64) needs { marrow.Data, marrow.Gpu } {
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
     if away_from(camera, at, side) { return }
-    let (sprite, tint): (u64, u32) = fluid_look(fluid)
+    let (sprite, tint): (u64, u32) = fluid_look(fluid, f.brews)
     let mesh: u32 = f.mesh(sprite, marrow.MESH_FLAG_TRANSLUCENT)
     if mesh == 0 { return }
     marrow.Gpu.mesh_draw_instanced(mesh, [marrow.MeshInstance {

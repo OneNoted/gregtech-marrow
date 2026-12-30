@@ -122,6 +122,7 @@ priv fn Plant.can(mut p: Plant, kind: u64, s: RecipeSlot, fluids: [RecipeSlot]) 
     if p.rigs.buckets.full.lookup(s.what) is .Some(fluid) {
         return p.book.add(kind, canning(BUCKET), CANNER_EU, [exact(s)], [some(id_of(EMPTY_BUCKET), 1), Stuff { kind: FLUID, what: fluid, amount: BUCKET }])
     }
+    if p.can_bottle(kind, s, fluids) is .Some(found) { return .Some(found) }
     let (inside, held): (u64, u32) = fluid_in(s.meta)
     if held > 0 {
         return p.book.add(kind, canning(held), CANNER_EU, [exact(s)], [some(s.what, 1), Stuff { kind: FLUID, what: inside, amount: held }])
@@ -164,6 +165,7 @@ pub fn Plant.invent(mut p: Plant, kind: u64, items: [RecipeSlot], fluids: [Recip
         return named
     }
     let cans: bool = kind == id_of("gtceu:canner")
+    if kind == id_of("gtceu:brewery") { return p.brew(kind, items, fluids) }
     if !arc && !cans && kind != id_of("gtceu:macerator") { return .None }
     for s in items {
         let found: Option<u64> = if cans { p.can(kind, s, fluids) } else { p.scrap(kind, s, arc) }

@@ -120,6 +120,7 @@ test "stores keep their contents in one dropped item, including component patche
                 p.machines[n].tanks[0].amount = 999
             }
             p.machines[n].store.period = 12
+            p.machines[n].work.status = .Paused
             let info: marrow.LootContextInfo = marrow.LootContextInfo {
                 block_hash: block, stack_count: 1, flags: marrow.LOOT_FLAG_HAS_ORIGIN | marrow.LOOT_FLAG_HAS_BLOCK
                 origin_x: -0.5, origin_y: 64.5, origin_z: 0.5, ..marrow.loot_context_info_empty()
@@ -138,7 +139,7 @@ test "stores keep their contents in one dropped item, including component patche
     }
 }
 
-test "a crate broken by a machine or a blast keeps its goods in one place" {
+test "a taped crate broken by a machine or a blast keeps its goods in one place" {
     let p: Plant = hammer_plant(10000)
     let sim = marrow.sim_new()
     defer marrow.sim_close(move sim)
@@ -151,6 +152,7 @@ test "a crate broken by a machine or a blast keeps its goods in one place" {
         let block: u64 = p.rig(i).id
         marrow.WorldWrite.set_block(0, 0, 64, 0, crate_state)
         p.machines[n].items[0] = Stack { item: id_of("minecraft:diamond"), count: 64 }
+        p.machines[n].work.status = .Paused
         let info: marrow.LootContextInfo = marrow.LootContextInfo {
             block_hash: block, stack_count: 1, flags: marrow.LOOT_FLAG_HAS_ORIGIN | marrow.LOOT_FLAG_HAS_BLOCK
             origin_x: 0.5, origin_y: 64.5, origin_z: 0.5, ..marrow.loot_context_info_empty()

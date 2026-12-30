@@ -30,6 +30,7 @@ pub struct FacePicture {
 pub struct Faces {
     pub screens: Vec<ScreenContent> = []
     pub ring: u32 = 0
+    pub brews: Map<u64, u32> = Map.new()
     pub plates: Map<u64, u32> = Map.new()
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()

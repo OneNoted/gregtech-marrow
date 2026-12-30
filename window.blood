@@ -12,6 +12,7 @@ pub struct Window {
     pub me: u32 = 0
     pub asks: Vec<Vec<u8>> = []
     pub fluids: Map<u64, str> = Map.new()
+    pub brews: Map<u64, u32> = Map.new()
 }
 
 priv const INK: u32 = 0x404040ff
@@ -88,8 +89,8 @@ priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: s
     }
 }
 
-priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
-    let (key, tint): (u64, u32) = fluid_look(t.fluid)
+priv fn liquid(t: Tank, area: marrow.Rect, brews: Map<u64, u32>) needs { marrow.Ui, marrow.Data } {
+    let (key, tint): (u64, u32) = fluid_look(t.fluid, brews)
     if key == 0 || t.size == 0 { return }
     let high: f32 = std.f32.ceil(area.h * t.amount.to_f32() / t.size.to_f32())
     let done: f32 = 0.0
@@ -112,7 +113,7 @@ priv fn Window.tank_at(mut w: Window, n: u64, at: (f32, f32), metal: str, role: 
         picture_at("base/fluid_slot", (18.0, 18.0), at)
         area = marrow.rect(at.0 + 1.0, at.1 + 1.0, 16.0, 16.0)
     }
-    if t.amount > 0 { liquid(t, area) }
+    if t.amount > 0 { liquid(t, area, w.brews) }
     if role == .Coke { picture_at("primitive/primitive_large_fluid_tank_overlay", (20.0, 58.0), at) }
     if marrow.Ui.sense("gt.tank.$n", marrow.UiRole.Button, "tank", area).clicked { w.asks.push([ASK_TANK, n.to_u8()]) }
     if marrow.Ui.hit_test(area) {

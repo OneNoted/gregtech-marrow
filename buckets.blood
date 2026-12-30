@@ -19,7 +19,7 @@ pub fn Buckets.load(materials: Materials) -> Buckets {
     move b
 }
 
-priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32, only: Option<u64>) -> Option<u64> {
+pub fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32, only: Option<u64>) -> Option<u64> {
     for t in 0..p.machines[i.to_u64()].tanks.len() {
         let holds: Tank = p.machines[i.to_u64()].tanks[t]
         if (only ?? t) == t && !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.size - holds.amount >= amount { return .Some(t) }
@@ -27,7 +27,7 @@ priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32, only: Op
     .None
 }
 
-priv fn Mod.tank_to_empty(m: Mod, i: u32, only: Option<u64>, takes: (Tank) -> bool) -> Option<u64> {
+pub fn Mod.tank_to_empty(m: Mod, i: u32, only: Option<u64>, takes: (Tank) -> bool) -> Option<u64> {
     let tanks: Vec<Tank> = m.plant.machines[i.to_u64()].tanks.clone()
     for own in [true, false] {
         for t in 0..tanks.len() {
@@ -37,7 +37,7 @@ priv fn Mod.tank_to_empty(m: Mod, i: u32, only: Option<u64>, takes: (Tank) -> bo
     .None
 }
 
-priv fn Plant.fill_tank(mut p: Plant, i: u32, t: u64, fluid: u64, amount: u32) {
+pub fn Plant.fill_tank(mut p: Plant, i: u32, t: u64, fluid: u64, amount: u32) {
     let n: u64 = i.to_u64()
     let was: Tank = p.machines[n].tanks[t]
     p.machines[n].tanks[t] = Tank { fluid, amount: was.amount + amount, size: was.size }
@@ -84,7 +84,9 @@ priv fn Mod.swap_vessel(mut m: Mod, i: u32, held: Stack, v: Vessel, only: Option
 }
 
 pub fn Mod.swap_fluid(mut m: Mod, i: u32, held: Stack, only: Option<u64>) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
-    if m.plant.rigs.vessels.kinds.lookup(held.item) is .Some(v) { m.swap_vessel(i, held, v, only) } else { m.swap_bucket(i, held.item, only) }
+    if m.plant.rigs.vessels.kinds.lookup(held.item) is .Some(v) { return m.swap_vessel(i, held, v, only) }
+    let got: Option<Stack> = m.swap_bucket(i, held.item, only)
+    if got is .None { m.swap_bottle(i, held, only) } else { got }
 }
 
 pub fn Mod.use_bucket(mut m: Mod, i: u32, player: u32, creative: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {

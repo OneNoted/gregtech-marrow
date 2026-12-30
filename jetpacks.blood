@@ -7,7 +7,7 @@ pub struct Flight {
 }
 
 pub fn on_client_tick() needs { marrow.Assets, marrow.Core, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
-    with_mod { m => m.fly() }
+    with_mod { m => m.know_potions(); m.fly() }
 }
 
 priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {

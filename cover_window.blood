@@ -93,7 +93,7 @@ priv fn Window.filter_grid(mut w: Window, c: Cover, x: f32, y: f32) needs { marr
             let at: marrow.Rect = marrow.rect(x + (j % 3 * 18).to_f32(), y + (j / 3 * 18).to_f32(), 18.0, 18.0)
             picture_at("base/slot", (18.0, 18.0), (at.x, at.y))
             let s: Stack = c.samples[j]
-            if !s.is_empty() && c.fluid() { liquid(Tank { fluid: s.item, amount: 1, size: 1 }, at) }
+            if !s.is_empty() && c.fluid() { liquid(Tank { fluid: s.item, amount: 1, size: 1 }, at, w.brews) }
             if !c.fluid() { marrow.Ui.item("gt.sample.$j", item_view(s), at) }
             if marrow.Ui.sense("gt.filter.$j", marrow.UiRole.Button, "", at).clicked { w.asks.push([ASK_COVER, 20 + j.to_u8()]) }
         }

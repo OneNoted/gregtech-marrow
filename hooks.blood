@@ -290,6 +290,7 @@ priv fn Mod.wake_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Da
     m.offer_words()
     m.plant.book = RecipeBook.load()
     m.plant.read_biomes()
+    m.know_potions()
     m.plant.bedrock.biomes()
     m.open_plant()
 }

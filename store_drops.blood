@@ -31,7 +31,7 @@ pub fn Plant.pack_drop(mut p: Plant, info: marrow.LootContextInfo) -> bool needs
     if info.flags & marrow.LOOT_FLAG_HAS_ORIGIN == 0 || !p.rigs.by_block.contains(info.block_hash) { return false }
     let cell: Cell = Cell { x: std.f64.floor(info.origin_x).to_i32(), y: std.f64.floor(info.origin_y).to_i32(), z: std.f64.floor(info.origin_z).to_i32() }
     let .Some(i) = p.find(Place { dim: info.dim, cell }) else { return false }
-    if p.rig(i).id != info.block_hash || !portable(p.rig(i)) { return false }
+    if p.rig(i).id != info.block_hash || !portable(p.rig(i)) || p.rig(i).store == .None && p.rig(i).job == .Crate && p.machines[i.to_u64()].work.status != .Paused { return false }
     let drops: [marrow.LootStack; 1] = [marrow.loot_stack_empty()]
     if marrow.WorldWrite.loot_stacks(mut drops) != 1 || drops[0].item_hash != info.block_hash || drops[0].count != 1 { return false }
     let meta: u32 = p.machines[i.to_u64()].packed_meta(info.block_hash, drops[0].meta_id)
@@ -58,6 +58,17 @@ priv fn Plant.restore_contents(mut p: Plant, i: u32, bytes: [u8]) needs { marrow
     p.machines[n].tanks = move m.tanks
     p.machines[n].store = m.store
     p.wake(i)
+}
+
+pub fn Mod.tape_up(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if m.plant.rig(i).job != .Crate || m.plant.rig(i).store != .None || m.plant.machines[n].work.status == .Paused { return false }
+    let u: User = m.user_of(ev)
+    let tape: Stack = u.held()
+    if !(tape.item == id_of("gtceu:duct_tape") || tape.item == id_of("gtceu:basic_tape")) || !u.creative && !u.hold(tape.of(tape.count - 1)) { return false }
+    m.plant.machines[n].work.status = .Paused
+    m.plant.wake(i)
+    true
 }
 
 pub fn Plant.unpack(mut p: Plant, i: u32, meta: u32) needs { marrow.WorldRead, marrow.WorldWrite } {

@@ -1,0 +1,84 @@
+namespace gregtech
+
+pub const BOTTLE: u32 = 250
+priv const BREWED: u32 = 750
+priv const BREW_TICKS: u32 = 400
+priv const BREW_EU: i64 = 60
+priv const FULL_BOTTLE: str = "minecraft:potion"
+priv const EMPTY_BOTTLE: str = "minecraft:glass_bottle"
+pub const POTION_SPRITE: str = "$NS:block/fluids/fluid.potion"
+
+pub fn Mod.know_potions(mut m: Mod) needs { marrow.Assets, marrow.WorldRead } {
+    if !m.window.brews.is_empty() { return }
+    let some: [marrow.PotionInfo; 64] = [marrow.potion_info_empty(); 64]
+    let from: u32 = 0
+    loop {
+        let count: u32 = marrow.WorldRead.potion_list(from, mut some)
+        for p in some[..count.to_u64()] {
+            let .Some(id) = marrow.WorldRead.potion_id(p.id_hash) else { continue }
+            if id == "minecraft:water" { continue }
+            let plain: str = id.replace("minecraft:", "").replace("long_", "").replace("strong_", "")
+            let key: str = "item.minecraft.potion.effect.$plain"
+            m.window.brews.insert(p.id_hash, p.color_rgb)
+            m.faces.brews.insert(p.id_hash, p.color_rgb)
+            m.window.fluids.insert(p.id_hash, localized(key))
+            m.plant.rigs.fluids.insert(p.id_hash, FluidFact { kelvin: 300, kind: .Liquid, acid: false })
+            m.plant.rigs.vessels.names.insert(p.id_hash, (key, p.color_rgb))
+        }
+        from += count
+        if count < 64 { return }
+    }
+}
+
+pub fn potion_in(s: Stack) -> Option<u64> needs { marrow.WorldRead } {
+    if s.item != id_of(FULL_BOTTLE) { return .None }
+    let .Some(d) = marrow.WorldRead.item_details_for(s.item, s.meta) else { return .None }
+    if d.potion_hash == 0 { .None } else { .Some(d.potion_hash) }
+}
+
+pub fn bottled(fluid: u64) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(id) = marrow.WorldRead.potion_id(fluid) else { return .None }
+    let meta: u32 = marrow.WorldWrite.component_intern_snbt(0, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:potion_contents\":{\"potion\":\"$id\"}}")
+    if meta == marrow.META_ID_INVALID { .None } else { .Some(Stack { item: id_of(FULL_BOTTLE), count: 1, meta }) }
+}
+
+pub fn Plant.brew(mut p: Plant, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    for f in fluids {
+        if f.amount < BREWED { continue }
+        let .Some(bottle) = bottled(f.what) else { continue }
+        for s in items {
+            let made: Stack = from_handle(marrow.WorldRead.match_brewing(0, to_handle(bottle), to_handle(Stack { item: s.what, count: 1, meta: s.meta })))
+            let .Some(out) = potion_in(made) else { continue }
+            return p.book.add(kind, BREW_TICKS, BREW_EU, [exact(s), Stuff { kind: FLUID, what: f.what, amount: BREWED }], [Stuff { kind: FLUID, what: out, amount: BREWED }])
+        }
+    }
+    .None
+}
+
+pub fn Mod.swap_bottle(mut m: Mod, i: u32, held: Stack, only: Option<u64>) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if potion_in(held) is .Some(fluid) {
+        let .Some(t) = m.plant.tank_with_room(i, fluid, BOTTLE, only) else { return .None }
+        m.plant.fill_tank(i, t, fluid, BOTTLE)
+        return .Some(Stack { item: id_of(EMPTY_BOTTLE), count: 1 })
+    }
+    if held.item != id_of(EMPTY_BOTTLE) { return .None }
+    let .Some(t) = m.tank_to_empty(i, only, { tank => tank.amount >= BOTTLE && m.window.brews.contains(tank.fluid) }) else { return .None }
+    let full: Option<Stack> = bottled(m.plant.machines[i.to_u64()].tanks[t].fluid)
+    if full is .Some(_) {
+        let _ = m.plant.machines[i.to_u64()].tanks[t].drain(BOTTLE)
+        m.plant.wake(i)
+    }
+    full
+}
+
+pub fn Plant.can_bottle(mut p: Plant, kind: u64, s: RecipeSlot, fluids: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if potion_in(Stack { item: s.what, count: 1, meta: s.meta }) is .Some(fluid) {
+        return p.book.add(kind, canning(BOTTLE), CANNER_EU, [exact(s)], [some(id_of(EMPTY_BOTTLE), 1), Stuff { kind: FLUID, what: fluid, amount: BOTTLE }])
+    }
+    if s.what != id_of(EMPTY_BOTTLE) { return .None }
+    for f in fluids {
+        if f.amount < BOTTLE || f.what == id_of("minecraft:water") { continue }
+        if bottled(f.what) is .Some(full) { return p.book.add(kind, canning(BOTTLE), CANNER_EU, [exact(s), Stuff { kind: FLUID, what: f.what, amount: BOTTLE }], [exactly(full)]) }
+    }
+    .None
+}

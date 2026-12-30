@@ -91,3 +91,36 @@ test "electric EU real recipes finish in each electric family at both ends of it
         assert completed == 80
     }
 }
+
+test "electric EU the scanner rejects low voltage and records research on a data stick" {
+    let p: Plant = production_plant()?
+    let stick: u64 = id_of("gtceu:data_stick")
+    let orb: u64 = id_of("gtceu:lapotronic_energy_orb")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for tier in ["lv", "mv", "hv"] {
+            p.forget()
+            let n: u64 = p.place("${tier}_scanner", 0)
+            p.machines[n].items[0] = Stack { item: stick, count: 1 }
+            p.machines[n].items[1] = Stack { item: orb, count: 1 }
+            p.machines[n].energy = p.rig(0).power.capacity
+            let _ = p.run_batch(0)
+            if tier != "hv" {
+                assert p.machines[n].work.status == .Idle && p.machines[n].items[1].item == orb
+                continue
+            }
+            assert p.machines[n].work.ticks == 1200
+            for _ in 0..1200 {
+                p.machines[n].energy = 512
+                let _ = p.run_batch(0)
+            }
+            let out: Stack = p.machines[n].items[p.rig(0).items_in]
+            assert out.item == stick && out.meta != 0
+            let bytes: [u8; 8] = [0; 8]
+            assert marrow.WorldRead.component_read(out.meta, id_of("gtceu:research"), mut bytes) == 8
+            let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+            assert (r.u64_le() ?? 0) == id_of("1x_gtceu_lapotronic_energy_orb")
+        }
+    }
+}

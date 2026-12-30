@@ -107,6 +107,12 @@ pub fn Plant.grid_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot],
     if r.eu < 0 || r.eu > volts(g.tier) || g.voltage == 0 { return .None }
     let name: view str = p.rig(i).name
     let o: Order = Order { eu: r.eu, ticks: r.ticks, outputs: (r.outputs, r.conditions) }
+    for part in m.multi.parts {
+        if p.rig(part).role == .Maintenance {
+            o.ticks = std.num.max(1, o.ticks * p.machines[part.to_u64()].multi.duration / 100)
+            break
+        }
+    }
     let smelt: bool = name == "multi_smelter"
     let limit: u32 = if smelt { 32 << ((g.coil.to_u32() + 1) / 2) } else { g.parallel }
     let possible: u32 = std.num.min(65536, g.voltage / std.num.max(1, r.eu)).to_u32()

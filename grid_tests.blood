@@ -12,6 +12,10 @@ test "electric EU a formed blast furnace draws from its hatch and smelts steel" 
         let hatch: u64 = p.machines[0].current.grid.hatches[0].to_u64()
         assert p.machines[0].current.grid.voltage == 128
         let result: u64 = part_of(p, i, .Output)
+        let muffler: u64 = part_of(p, i, .Muffler)
+        p.machines[muffler].facing = 1
+        let maintenance: u64 = part_of(p, i, .Maintenance)
+        p.machines[maintenance].multi.fixed = 62
         for k in 0..p.machines[0].multi.parts.len() {
             let j: u32 = p.machines[0].multi.parts[k]
             if p.rig(j).role != .Input { continue }
@@ -21,6 +25,11 @@ test "electric EU a formed blast furnace draws from its hatch and smelts steel" 
                 p.machines[j.to_u64()].tanks[0] = Tank { fluid: oxygen, amount: 200, size: 16000 }
             }
         }
+        p.machines[hatch].energy = 128
+        p.tick()
+        assert p.machines[0].work.status == .Idle
+        p.machines[maintenance].multi.fixed = 63
+        p.wake(maintenance.to_u32())
         for _ in 0..501 {
             p.machines[hatch].energy = 128
             p.tick()

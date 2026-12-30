@@ -64,3 +64,26 @@ test "electric EU an active hammer tick allocates nothing and idle machines leav
         let _ = dbg("ns per working electric batch tick ${cost / 100000}")
     }
 }
+
+test "electric EU working hammer including scheduling and comparator" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_forge_hammer", 0)
+    p.book.table.recipes[0].ticks = 100002
+    p.machines[n].items[0] = Stack { item: RAW, count: 1 }
+    p.machines[n].energy = 2048
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.tick()
+        p.tick()
+        let before: u64 = std.perf.heap_allocs()
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..100000 {
+            p.machines[n].energy = 2048
+            p.tick()
+        }
+        let cost: u64 = std.perf.now_ns() - start
+        assert std.perf.heap_allocs() == before && p.machines[n].work.progress == 100001
+        let _ = dbg("ns per working hammer including plant tick ${cost / 100000}")
+    }
+}

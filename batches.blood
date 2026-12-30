@@ -64,7 +64,7 @@ pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
         if runs > 0 && s.amount > std.u32.MAX / runs { return false }
         if s.kind == FLUID {
             if m.multi.voiding & 2 == 0 && pour(mut liquids[..b], s.what, s.amount * runs) != 0 { return false }
-        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { item: s.what, count: s.amount * runs }, FULL_STACK).is_empty() { return false }
+        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { item: s.what, count: s.amount * runs, meta: if s.data > 0 { marrow.META_ID_INVALID } else { 0 } }, FULL_STACK).is_empty() { return false }
     }
     true
 }
@@ -168,7 +168,18 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
     p.machines[i.to_u64()].work.parallel = batch.runs
 }
 
-pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) {
+priv fn product_meta(data: u64) -> u32 needs { marrow.WorldWrite } {
+    if data == 0 || data == id_of("undamaged") || data == id_of("new_tool") { return 0 }
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(data)
+    let patch: component.ComponentPatch = component.ComponentPatch.new()
+    component.ComponentPatch.set_key(mut patch, "gtceu:research", bytes.into_vec())
+    let meta: u32 = marrow.WorldWrite.component_merge(0, component.encode_patch(patch))
+    if meta == marrow.META_ID_INVALID { 0 } else { meta }
+}
+
+pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marrow.WorldWrite } {
+    let meta: u32 = product_meta(s.data)
     let n: u64 = i.to_u64()
     let left: u32 = count
     for occupied in [true, false] {
@@ -186,7 +197,7 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) {
             } else {
                 let end: u64 = from + p.rig(part).items_out
                 let slots: [Stack] = p.machines[part.to_u64()].items.view_of_mut()
-                left = put_stack(mut slots[from..end], Stack { item: s.what, count: left, meta: s.data.to_u32() }, FULL_STACK).count
+                left = put_stack(mut slots[from..end], Stack { item: s.what, count: left, meta }, FULL_STACK).count
             }
             p.wake(part)
             if left == 0 { return }
@@ -239,7 +250,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         }
         p.machines[n].work.status = .Working
         p.machines[n].work.progress += 1
-        if role == .Large { p.service_boiler(i) }
+        if role == .Large || p.rig(i).job == .Grid { p.service_boiler(i) }
         if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
         if p.machines[n].work.recipe is .Some(recipe) {
             let r: MachineRecipe = p.book.table.recipes[recipe]
@@ -257,7 +268,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
     }
     p.machines[n].multi.search = false
-    if role == .Large && !p.ready_boiler(i) { return false }
+    if (role == .Large || p.rig(i).job == .Grid) && !p.ready_boiler(i) { return false }
     if p.rig(i).recipes[p.machines[i.to_u64()].current.recipe_type.to_u64()] == id_of(COOKS) {
         let items: [RecipeSlot; 256] = [RecipeSlot { what: 0, amount: 0 }; 256]
         let none: [RecipeSlot; 64] = [RecipeSlot { what: 0, amount: 0 }; 64]

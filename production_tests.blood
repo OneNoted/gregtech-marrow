@@ -1,6 +1,9 @@
 namespace gregtech
 
 priv const PRODUCTION: str = """
+luv_fusion_reactor|fusion_reactor/deuterium_and_tritium_to_helium_plasma
+zpm_fusion_reactor|fusion_reactor/deuterium_and_tritium_to_helium_plasma
+uv_fusion_reactor|fusion_reactor/deuterium_and_tritium_to_helium_plasma
 alloy_blast_smelter|alloy_blast_smelter/tin_alloy
 bronze_large_boiler|large_boiler/gtceu_oil
 steel_large_boiler|large_boiler/gtceu_oil
@@ -79,6 +82,12 @@ priv fn production_site(mut p: Plant, name: str) needs { marrow.WorldRead } {
         ("@import_fluids", "ev_input_hatch_4x"), ("@export_fluids", "ev_output_hatch_4x"),
         ("@export_fluids_1x", "ev_output_hatch"), ("steam_input_bus", "steam_input_bus"), ("steam_output_bus", "steam_output_bus"),
     ] { fit_port(shape, plan, mut blocks, ability, part) }
+    if p.rig(i).role == .Fusion {
+        for c in plan.checks {
+            if c.letter == 6 { blocks[c.index.to_u64()] = pattern_id("uv_energy_input_hatch") }
+            if c.letter == 3 { blocks[c.index.to_u64()] = pattern_id("ev_input_hatch_4x") }
+        }
+    }
     if p.rig(i).role == .Turbine {
         fit_port(shape, plan, mut blocks, "@rotor_holder", "iv_rotor_holder")
         fit_port(shape, plan, mut blocks, "@output_energy", "iv_energy_output_hatch")
@@ -184,7 +193,7 @@ test "production table finishes a real recipe in every supported batch controlle
         for id in ids { known.items.add(id_of(tag), id_of(id)) }
         samples.insert((ITEM_TAG, id_of(tag)), id_of(ids[0]))
     }
-    for name in ["water", "oil", "steam", "creosote", "oxygen", "tin", "ethane", "butane", "wax", "diesel", "methane", "helium_plasma"] {
+    for name in ["water", "oil", "steam", "creosote", "oxygen", "tin", "ethane", "butane", "wax", "diesel", "methane", "helium_plasma", "tritium", "deuterium"] {
         let id: u64 = if name == "water" { id_of("minecraft:water") } else { pattern_id(name) }
         known.fluids.add(id_of("c:$name"), id)
         samples.insert((FLUID_TAG, id_of("c:$name")), id)
@@ -220,6 +229,6 @@ test "production table finishes a real recipe in every supported batch controlle
         for r in p.rigs.all {
             if r.job == .Grid || r.role is .Large | .Parallel | .Coke | .Furnace | .Engine | .Turbine { assert covered.contains(r.id) }
         }
-        assert covered.len() == 46
+        assert covered.len() == 49
     }
 }

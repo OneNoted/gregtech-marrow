@@ -283,6 +283,15 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
     let generator: bool = role is .Turbine | .Engine
+    if role == .Fusion {
+        p.charge_reactor(i)
+        return p.advance_batch(i, role, false) || p.machines[n].boiler.heat > 0
+    }
+    p.advance_batch(i, role, generator)
+}
+
+priv fn Plant.advance_batch(mut p: Plant, i: u32, role: Role, generator: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
     p.recall(i)
     if p.machines[n].work.status == .Paused { return false }
     if p.machines[n].work.status == .Idle && !p.machines[n].multi.search { return false }
@@ -305,7 +314,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             if role != .Line && !p.permitted(i, p.book.table.recipes[recipe]) { p.machines[n].work.wait(true); return true }
         }
         if generator && !p.generate(i) { return p.machines[n].work.status == .Waiting }
-        if p.rig(i).job == .Grid && !p.draw_grid(i, p.machines[n].work.eu) {
+        if p.rig(i).job == .Grid && !(if role == .Fusion { p.fuse_tick(i) } else { p.draw_grid(i, p.machines[n].work.eu) }) {
             p.machines[n].work.wait(false)
             if p.machines[n].work.attempts < MOST_ATTEMPTS { return true }
             p.machines[n].work.attempts = 0
@@ -365,6 +374,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         p.machines[n].multi.search = true
         return true
     }
+    if role == .Fusion && !p.ignite(i, batch.recipe) { return false }
     p.consume_batch(i, batch)
     true
 }

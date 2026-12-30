@@ -1,0 +1,80 @@
+namespace gregtech
+
+priv fn fuel_reactor(mut p: Plant) {
+    let count: u64 = 0
+    for part in p.machines[0].multi.parts {
+        if p.rig(part).role != .Input { continue }
+        let name: str = if count == 0 { "deuterium" } else { "tritium" }
+        p.book.tags.fluids.add(id_of("c:$name"), pattern_id(name))
+        p.machines[part.to_u64()].tanks[0] = fuel_tank(name, 125)
+        count += 1
+    }
+    assert count == 2
+}
+
+test "fusion pays only missing heat, resumes after a save, cools and loses the store on a break" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "luv_fusion_reactor", [(0, "ev_output_hatch"), (28, "luv_energy_input_hatch"), (35, "luv_energy_input_hatch"), (37, "luv_energy_input_hatch")])
+        fuel_reactor(mut p)
+        let input: u64 = part_of(p, 0, .Input)
+        let out: u64 = part_of(p, 0, .Output)
+        let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        assert fusion_capacity(p.machines[0].current.grid) == 40000000
+        p.machines[0].energy = 39999999
+        assert !p.run_batch(0) && p.machines[input].tanks[0].amount == 125
+        p.machines[h].energy = 1000001
+        p.wake(h.to_u32())
+        assert p.run_batch(0) && p.machines[0].boiler.heat == 40000000 && p.machines[0].energy == 0
+        assert p.machines[h].energy == 1000000 && p.machines[0].work.eu == 8192 && p.machines[0].work.ticks == 8
+        for _ in 0..4 { assert p.run_batch(0) }
+        restore(mut p)?
+        assert p.machines[0].work.progress == 4 && p.machines[0].energy == 967232 && p.machines[0].boiler.heat == 40000000
+        for _ in 0..4 { assert p.run_batch(0) }
+        assert p.machines[out].tanks[0].fluid == pattern_id("helium_plasma") && p.machines[out].tanks[0].amount == 125
+        assert p.run_batch(0) && p.machines[0].boiler.heat == 39990000
+        fuel_reactor(mut p)
+        p.wake(input.to_u32())
+        assert p.run_batch(0) && p.machines[0].energy == 914464
+        p.control(0, 4)
+        assert p.run_batch(0) && p.machines[0].boiler.heat == 39990000
+        p.control(0, 4)
+        assert p.run_batch(0) && p.machines[0].energy == 896272
+        p.machines[0].energy = 0
+        assert p.run_batch(0) && p.run_batch(0) && p.machines[0].boiler.heat == 40000000
+        p.machines[0].energy = 1000
+        p.changed(p.machines[h].spot, true)
+        assert !p.machines[0].multi.formed && p.machines[0].boiler.heat == 0 && p.machines[0].energy == 0
+    }
+}
+
+test "fusion caps overclocking at the controller tier and sleeps at room temperature" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        for (name, capacity, ticks) in [("luv", 160000000i64, 8u32), ("zpm", 320000000, 4), ("uv", 640000000, 2)] {
+            production_site(mut p, "${name}_fusion_reactor")
+            assert fusion_capacity(p.machines[0].current.grid) == capacity
+            let key: u64 = pattern_id("fusion_reactor/deuterium_and_tritium_to_helium_plasma")
+            let r: MachineRecipe = p.book.table.recipes[p.book.table.recipes.find_index({ v => v.id == key }) ?? 999999]
+            let .Some((o, _)) = p.grid_order(0, r, [], []) else { assert false; return }
+            assert o.ticks == ticks && o.eu * ticks.to_i64() == 65536
+            r.eu_to_start = capacity.to_u32() + 1
+            assert p.grid_order(0, r, [], []) is .None
+            r.eu_to_start = 1
+            r.eu = volts(p.rig(0).tier) + 1
+            assert p.grid_order(0, r, [], []) is .None
+        }
+        p.machines[0].boiler.heat = 40000000
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..3999 { assert p.run_batch(0) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        let _ = dbg("Fusion reactor, ns per cooling tick ${elapsed / 3999}")
+        assert !p.run_batch(0) && p.machines[0].boiler.heat == 0
+    }
+}

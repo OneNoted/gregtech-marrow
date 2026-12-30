@@ -75,6 +75,8 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     } else if p.rig(i).role == .ActiveTransformer && m.multi.formed {
         for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
         for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
+    } else if p.rig(i).role == .Fusion && m.multi.formed {
+        capacity = fusion_capacity(m.current.grid)
     } else if p.rig(i).job == .Grid && m.multi.formed {
         for h in m.current.grid.hatches {
             energy += p.machines[h.to_u64()].energy

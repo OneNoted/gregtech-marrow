@@ -1,0 +1,44 @@
+namespace gregtech
+
+pub fn fusion_capacity(g: Grid) -> i64 {
+    if g.tier < 6 { return 0 }
+    g.hatches.len().to_i64() * (10000000i64 << (g.tier - 6).to_i64())
+}
+
+pub fn Plant.charge_reactor(mut p: Plant, i: u32) {
+    let n: u64 = i.to_u64()
+    let status: Status = p.machines[n].work.status
+    if status is .Idle | .Paused || status == .Waiting && p.machines[n].work.progress == 0 {
+        let heat: u32 = p.machines[n].boiler.heat
+        p.machines[n].boiler.heat = std.num.max(heat, 10000) - 10000
+    }
+    let space: i64 = fusion_capacity(p.machines[n].current.grid) - p.machines[n].energy
+    for j in 0..p.machines[n].current.grid.hatches.len() {
+        if space <= 0 { break }
+        let h: u64 = p.machines[n].current.grid.hatches[j].to_u64()
+        let charge: i64 = std.num.min(space, p.machines[h].energy)
+        p.machines[h].energy -= charge
+        p.machines[n].energy += charge
+        space -= charge
+    }
+}
+
+pub fn Plant.ignite(mut p: Plant, i: u32, recipe: u64) -> bool {
+    let n: u64 = i.to_u64()
+    let heat: u32 = p.machines[n].boiler.heat
+    let need: u32 = p.book.table.recipes[recipe].eu_to_start
+    if heat >= need { return true }
+    let cost: i64 = (need - heat).to_i64()
+    if p.machines[n].energy < cost { return false }
+    p.machines[n].energy -= cost
+    p.machines[n].boiler.heat = need
+    true
+}
+
+pub fn Plant.fuse_tick(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    let .Some(recipe) = p.machines[n].work.recipe else { return false }
+    if !p.ignite(i, recipe) || p.machines[n].energy < p.machines[n].work.eu { return false }
+    p.machines[n].energy -= p.machines[n].work.eu
+    true
+}

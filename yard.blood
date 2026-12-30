@@ -13,6 +13,7 @@ pub fn Plant.settle(mut p: Plant, s: Place, block: u64) -> Option<u32> needs { m
     let i: u32 = p.add(s, rig, (facing_of(marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z)) ?? 2).to_u8())
     p.read_roll(i)
     p.redraw(i)
+    p.look_for_hoppers(s)
     .Some(i)
 }
 

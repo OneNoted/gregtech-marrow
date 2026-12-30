@@ -24,6 +24,12 @@ pub fn runs_of(text: str, plain: u32) -> Vec<(str, u32)> {
     move out
 }
 
+pub fn text_width(text: str) -> f32 needs { marrow.Ui } {
+    let wide: f32 = 0.0
+    for (words, _) in runs_of(text, 0) { wide += marrow.Ui.measure_text(words, 0, 1.0, 0) }
+    wide
+}
+
 pub fn write_text(id: str, text: str, x: f32, y: f32, scale: f32, plain: u32) needs { marrow.Ui } {
     let at: f32 = x
     let runs: Vec<(str, u32)> = runs_of(text, plain)

@@ -412,6 +412,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             if e.state != marrow.BLOCK_UNLOADED {
                 let id: u64 = p.identify(e.state)
                 p.structures.lines.changed(s, id)
+                if id == id_of(HOPPER) { p.notice_hopper(s) }
             }
             if p.structures.own.remove(s) != .Some(e.state) { p.changed(s, false) }
             if p.find(s) is .Some(i) {

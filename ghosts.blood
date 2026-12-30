@@ -110,5 +110,10 @@ pub fn Mod.draw_ghost(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Gpu
 }
 
 pub fn Ghost.list(g: Ghost) needs { marrow.Ui } {
-    for n in 0..std.num.min(g.lines.len(), MOST_LISTED) { write_text("gt.ghost.$n", g.lines[n], 4.0, 30.0 + 10.0 * n.to_f32(), 1.0, WHITE_INK) }
+    let count: u64 = std.num.min(g.lines.len(), MOST_LISTED)
+    if count == 0 { return }
+    let wide: f32 = 0.0
+    for line in g.lines.view_of()[..count] { wide = std.num.max(wide, text_width(line)) }
+    frame("base/display", (2.0, 26.0), (wide + 8.0, 10.0 * count.to_f32() + 7.0))
+    for n in 0..count { write_text("gt.ghost.$n", g.lines[n], 6.0, 30.0 + 10.0 * n.to_f32(), 1.0, WHITE_INK) }
 }

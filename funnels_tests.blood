@@ -1,0 +1,39 @@
+namespace gregtech
+
+test "hoppers fill machines, empty crates above them and rest while a signal holds them" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    for (state, way) in [(930u32, "enabled=true,facing=east"), (931, "enabled=false,facing=east"), (932, "enabled=true,facing=down")] {
+        marrow.sim_register_block_state(sim, state, "minecraft:hopper[$way]", true, marrow.BLOCK_KNOWN, 3.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    }
+    let gold: Stack = Stack { item: id_of("minecraft:gold_ingot"), count: 3 }
+    for (x, y, count) in [(1i32, 64i32, 3u32), (5, 63, 0)] {
+        marrow.sim_set_container(sim, 0, x, y, 0, 5, 0, "")
+        for k in 0..5u16 { marrow.sim_set_container_slot(sim, 0, x, y, 0, k, to_handle(if k == 1 { gold.of(count) } else { Stack {} }), "", 64, true, true) }
+    }
+    provide { marrow.SimHost(sim) } {
+        let crate: u64 = p.place("wood_crate", 2)
+        let full: u64 = p.place("wood_crate", 5)
+        p.machines[full].items[3] = gold
+        marrow.WorldWrite.set_block(0, 1, 64, 0, 931)
+        marrow.WorldWrite.set_block(0, 5, 63, 0, 932)
+        marrow.WorldWrite.set_block(0, 9, 64, 9, 930)
+        p.tick()
+        assert p.funnels.spots.len() == 2
+        for _ in 0..40 { p.tick() }
+        assert p.machines[crate].items[0].is_empty() && p.machines[full].items[3].is_empty()
+        assert from_handle(marrow.WorldRead.container_slot_get(0, 5, 63, 0, 0)) == gold
+        marrow.WorldWrite.set_block(0, 1, 64, 0, 930)
+        for _ in 0..16 { p.tick() }
+        assert p.machines[crate].items[0] == gold.of(2) && from_handle(marrow.WorldRead.container_slot_get(0, 1, 64, 0, 1)).count == 1
+        let saved: Vec<u8> = p.save([])
+        let q: Plant = hammer_plant(10000)
+        q.load(saved, { _ => 0 })?
+        assert q.funnels.spots == p.funnels.spots
+        marrow.WorldWrite.set_block(0, 1, 64, 0, 0)
+        for _ in 0..9 { p.tick() }
+        assert p.funnels.spots.len() == 1
+    }
+}

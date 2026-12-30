@@ -91,6 +91,7 @@ pub struct Plant {
     pub by_chunk: Map<(i32, i32, i32), Vec<u32>> = Map.new()
     pub awake: Vec<u32> = []
     pub structures: Structures = Structures {}
+    pub funnels: Funnels = Funnels {}
     pub clock: u64 = 0
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub states: Map<(u16, u32), u32> = Map.new()
@@ -167,6 +168,7 @@ pub fn Plant.forget(mut p: Plant) {
     p.air = Air {}
     p.patients.clear()
     p.structures = Structures {}
+    p.funnels = Funnels {}
     p.machines.clear()
     p.free.clear()
     p.at.clear()
@@ -193,6 +195,7 @@ pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     p.clock += 1
     p.inspect_changes()
     p.run_covers()
+    p.run_funnels()
     let kept: u64 = 0
     let at: u64 = 0
     while at < p.awake.len() {

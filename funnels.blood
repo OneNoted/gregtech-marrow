@@ -1,0 +1,90 @@
+namespace gregtech
+
+priv const HOPPER: str = "minecraft:hopper"
+priv const HOPPER_SLOTS: u16 = 5
+
+pub struct Funnels {
+    pub spots: Vec<Place> = []
+    spouts: Map<u32, Option<u64>> = Map.new()
+}
+
+pub fn Plant.notice_hopper(mut p: Plant, s: Place) {
+    if p.funnels.spots.contains(s) { return }
+    for side in 0..6u64 {
+        if p.find(neighbour(s, side)) is .Some(_) { p.funnels.spots.push(s); return }
+    }
+}
+
+pub fn Plant.look_for_hoppers(mut p: Plant, s: Place) needs { marrow.WorldRead } {
+    for side in 0..6u64 {
+        let at: Place = neighbour(s, side)
+        if p.identify(marrow.WorldRead.get_block(at.dim, at.cell.x, at.cell.y, at.cell.z)) == id_of(HOPPER) { p.notice_hopper(at) }
+    }
+}
+
+priv fn Funnels.spout(mut f: Funnels, state: u32) -> Option<u64> needs { marrow.WorldRead } {
+    if f.spouts.lookup(state) is .Some(known) { return known }
+    let side: Option<u64> = if prop_of(state, "enabled") == "false" { .None } else { facing_of(state) }
+    f.spouts.insert(state, side)
+    side
+}
+
+pub fn Plant.run_funnels(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = 0
+    while n < p.funnels.spots.len() {
+        let s: Place = p.funnels.spots[n]
+        n += 1
+        if (p.clock + ((s.cell.x + s.cell.y + s.cell.z) & 7).to_u64()) % 8 != 0 { continue }
+        let state: u32 = marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z)
+        if state == marrow.BLOCK_UNLOADED { continue }
+        if p.identify(state) != id_of(HOPPER) {
+            p.funnels.spots.retain({ one => one != s })
+            n -= 1
+            continue
+        }
+        let .Some(side) = p.funnels.spout(state) else { continue }
+        p.empty_hopper(s, side)
+        p.fill_hopper(s)
+    }
+}
+
+priv fn Plant.empty_hopper(mut p: Plant, s: Place, side: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let dest: Place = neighbour(s, side)
+    if p.find(dest) is .None { return }
+    let c: Cell = s.cell
+    for slot in 0..HOPPER_SLOTS {
+        let item: Stack = from_handle(marrow.WorldRead.container_slot_get(s.dim, c.x, c.y, c.z, slot))
+        if item.is_empty() || p.push_items(std.u32.MAX, dest, opposite(side), item.of(1), false) == 0 { continue }
+        let _ = marrow.WorldWrite.storage_transfer_ex(s.dim, c.x, c.y, c.z, UP.to_u8(), slot, item.item, item.meta, -1, 0, false)
+        return
+    }
+}
+
+priv fn Plant.fill_hopper(mut p: Plant, s: Place) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(part) = p.find(neighbour(s, UP)) else { return }
+    let .Some(i) = p.proxy(part) else { return }
+    let n: u64 = i.to_u64()
+    if p.machines[n].away { return }
+    let (from, end): (u64, u64) = output_range(p.rig(i))
+    for slot in from..end {
+        let item: Stack = p.machines[n].items[slot]
+        if item.is_empty() || !p.allows(part, DOWN, item, false, false) { continue }
+        let c: Cell = s.cell
+        if marrow.WorldWrite.storage_transfer_ex(s.dim, c.x, c.y, c.z, UP.to_u8(), marrow.STORAGE_SLOT_ANY, item.item, item.meta, 1, 0, false).moved != 1 { continue }
+        if p.rig(i).store != .CreativeChest { p.machines[n].items[slot] = item.of(item.count - 1) }
+        p.wake(i)
+        return
+    }
+}
+
+pub fn Funnels.write(f: Funnels, mut b: std.bytes.Bytes) {
+    b.push_u32_le(f.spots.len().to_u32())
+    for s in f.spots { for v in [s.dim, s.cell.x, s.cell.y, s.cell.z] { b.push_u32_le(v.to_u32()) } }
+}
+
+pub fn Funnels.read(mut f: Funnels, mut r: std.bytes.Reader) fails { BadSave } {
+    for _ in 0..word(mut r)? {
+        let dim: i32 = word(mut r)?.to_i32()
+        f.spots.push(Place { dim, cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } })
+    }
+}

@@ -6,14 +6,12 @@ priv const TOLD_OFF: str = "behaviour.soft_hammer.disabled_cycle"
 pub const HANDLE_TEXTS: str = """
 behaviour.soft_hammer.enabled|Working Enabled
 behaviour.soft_hammer.disabled_cycle|Working Disabled after current cycle
-gtceu.machine.drum.enable_output|Will drain Fluid to downward adjacent Tank
+gtceu.machine.drum.enable_output|Will drain Fluid to downward adjacent Tanks
 gtceu.machine.drum.disable_output|Will not drain Fluid
-gtceu.machine.input_from_output_side.allow|Allow Input from Output Side: %s
-gtceu.fluid_pipe.gas_proof|§6Can handle Gases
 """
 
 priv fn say(player: u32, key: str) needs { marrow.WorldWrite } {
-    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_ACTIONBAR | marrow.MSG_FLAG_JSON, "{\"translate\":\"$key\"}")
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_TRANSLATABLE, key)
 }
 
 pub fn Work.switch(mut w: Work) -> bool {
@@ -53,10 +51,10 @@ pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs
     true
 }
 
-pub fn Plant.mallet(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+pub fn Plant.mallet(mut p: Plant, i: u32, player: u32, sneaks: bool) -> bool needs { marrow.WorldWrite } {
     let at: u64 = i.to_u64()
     match p.rig(i).job {
-        .Drum => return p.pour_down(i, player),
+        .Drum => return !sneaks && p.pour_down(i, player),
         .Steam => {},
         _ => return false,
     }
@@ -80,7 +78,7 @@ pub fn Mod.use_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs {
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     let done: bool = match m.kinds[held.kind].name {
         "wrench" => m.plant.wrench(i, side, sneaks),
-        "mallet" => m.plant.mallet(i, ev.player_id),
+        "mallet" => m.plant.mallet(i, ev.player_id, sneaks),
         "screwdriver" => m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),
         _ => false,
     }

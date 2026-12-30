@@ -1,0 +1,124 @@
+namespace gregtech
+
+priv const PIPE_TURNS: [str; 6] = ["", ",\"x\":180", ",\"x\":270", ",\"x\":90", ",\"x\":90,\"y\":90", ",\"x\":90,\"y\":270"]
+priv const RUBBER_GREY: u32 = 0x404040
+
+priv struct PipeLook {
+    half: str
+    side: str
+    end: str
+    side_over: str = ""
+    end_over: str = ""
+}
+
+pub fn Form.connects(f: Form) -> bool {
+    f.name.ends_with("_fluid_pipe")
+}
+
+priv fn half_width(form: str) -> str {
+    match form {
+        "single_wire" => "1.5",
+        "double_wire" => "2.5",
+        "quadruple_wire" => "3.5",
+        "octal_wire" => "4.5",
+        "hex_wire" => "6.5",
+        "single_cable" | "tiny_fluid_pipe" => "2",
+        "double_cable" | "small_fluid_pipe" | "small_item_pipe" | "small_restrictive_pipe" => "3",
+        "quadruple_cable" | "normal_fluid_pipe" | "normal_item_pipe" | "normal_restrictive_pipe" => "4",
+        "octal_cable" | "large_fluid_pipe" | "large_item_pipe" | "large_restrictive_pipe" => "5",
+        "huge_fluid_pipe" | "huge_item_pipe" | "huge_restrictive_pipe" => "6",
+        _ => "7",
+    }
+}
+
+priv fn insulation(form: str) -> str {
+    let n: u64 = match form { "single_cable" => 0, "double_cable" => 1, "quadruple_cable" => 2, "octal_cable" => 3, _ => 4 }
+    "cable/insulation_$n"
+}
+
+priv fn pipe_look(form: Form, wood: bool) -> PipeLook {
+    let half: str = half_width(form.name)
+    if form.kind is .Cable {
+        let end: str = "material_sets/dull/wire_end"
+        return if form.name.ends_with("_cable") { PipeLook { half: move half, side: "cable/insulation_5", end: move end, end_over: insulation(form.name) } } else { PipeLook { half: move half, side: "material_sets/dull/wire_side", end: move end } }
+    }
+    let size: str = form.name.split("_")[0].clone()
+    let side: str = match size { "quadruple" => "pipe/pipe_quad_side", "nonuple" => "pipe/pipe_non_side", _ => "pipe/pipe_side" }
+    let grain: str = if wood { "_wood" } else { "" }
+    PipeLook { half: move half, side: "$side$grain", end: "pipe/pipe_${size}_in$grain", side_over: if form.name.ends_with("_restrictive_pipe") { "pipe/pipe_restrictive" } else { "" } }
+}
+
+pub fn pipe_colours(form: Form, m: Material) -> Vec<u32> {
+    if form.name.ends_with("_cable") { [RUBBER_GREY, m.rgb, RUBBER_GREY] } else { [m.rgb, m.rgb] }
+}
+
+priv fn PipeLook.box(l: PipeLook, low: (f64, f64, f64), high: (f64, f64, f64), sides: [u64], ends: [u64], culls: bool) -> str {
+    let pictures: [str; 4] = [l.side.clone(), l.end.clone(), l.side_over.clone(), l.end_over.clone()]
+    let textures: Vec<str> = []
+    for n in 0..4u64 { if !pictures[n].is_empty() { textures.push("\"p$n\":\"$NS:block/${pictures[n]}\"") } }
+    let out: Vec<str> = []
+    for layer in 0..2u64 {
+        let grow: f64 = layer.to_f64() * 0.002
+        let faces: Vec<str> = []
+        if !pictures[layer * 2].is_empty() { for f in sides { faces.push("\"${FACES[f]}\":{\"texture\":\"#p${layer * 2}\"${tint_index(layer * 2)}}") } }
+        if !pictures[layer * 2 + 1].is_empty() {
+            for f in ends { faces.push("\"${FACES[f]}\":{\"texture\":\"#p${layer * 2 + 1}\"${tint_index(1 + layer)}${if culls { ",\"cullface\":\"${FACES[f]}\"" } else { "" }}}") }
+        }
+        if !faces.is_empty() { out.push("{\"from\":[${low.0 - grow},${low.1 - grow},${low.2 - grow}],\"to\":[${high.0 + grow},${high.1 + grow},${high.2 + grow}],\"faces\":{${std.text.join(faces, ",")}}}") }
+    }
+    "{\"parent\":\"minecraft:block/block\",\"textures\":{\"particle\":\"#p0\",${std.text.join(textures, ",")}},\"elements\":[${std.text.join(out, ",")}]}"
+}
+
+pub fn Writer.pipe_models(mut w: Writer, mut clot: pack.ClotBuilder, form: Form, wood: bool) -> (str, str) {
+    let l: PipeLook = pipe_look(form, wood)
+    let h: f64 = std.num.parse_f64(l.half) ?? 8.0
+    let (a, b): (f64, f64) = (8.0 - h, 8.0 + h)
+    let base: str = "block/pipe/${form.name}${if wood { "_wood" } else { "" }}"
+    let wall: str = w.model(mut clot, "${base}_wall", l.box((a, a, a), (b, b, b), [DOWN], [], false))
+    let arm: str = w.model(mut clot, "${base}_arm", l.box((a, 0.0, a), (b, a, b), [2, 3, 4, 5], [DOWN], true))
+    let item: str = w.model(mut clot, "${base}_item", l.box((a, a, 0.0), (b, b, 16.0), [DOWN, UP, 4, 5], [2, 3], true))
+    let parts: Vec<str> = []
+    for side in 0..6u64 {
+        let (name, turn): (str, str) = (FACES[side], PIPE_TURNS[side])
+        if form.connects() {
+            parts.push("{\"when\":{\"$name\":\"false\"},\"apply\":{\"model\":\"$wall\"$turn}},{\"when\":{\"$name\":\"true\"},\"apply\":{\"model\":\"$arm\"$turn}}")
+        } else {
+            parts.push("{\"apply\":{\"model\":\"$wall\"$turn}}")
+        }
+    }
+    ("{\"multipart\":[${std.text.join(parts, ",")}]}", move item)
+}
+
+priv fn pipe_boxes(half: i16, open: u64) -> Vec<content.QuarterBox> {
+    let (a, b): (i16, i16) = (32 - half, 32 + half)
+    let out: Vec<content.QuarterBox> = []
+    for axis in 0..3u64 {
+        let ends: u64 = open >> (axis * 2) & 3
+        if ends == 0 { continue }
+        let low: i16 = if ends & 1 != 0 { 0 } else { a }
+        let high: i16 = if ends & 2 != 0 { 64 } else { b }
+        out.push(match axis {
+            0 => content.QuarterBox.new(a, low, a, b, high, b),
+            1 => content.QuarterBox.new(a, a, low, b, b, high),
+            _ => content.QuarterBox.new(low, a, a, high, b, b),
+        })
+    }
+    if out.is_empty() { out.push(content.QuarterBox.new(a, a, a, b, b, b)) }
+    move out
+}
+
+pub fn register_sides(mut b: content.ContentPackBuilder) {
+    for face in FACES { state(mut b, face, "false,true", content.PROP_BOOL, 0) }
+}
+
+pub fn shape_pipe(mut b: content.ContentPackBuilder, path: str, form: Form) {
+    let half: i16 = ((std.num.parse_f64(half_width(form.name)) ?? 8.0) * 4.0).to_i16()
+    if !form.connects() {
+        let _ = b.set_block_shape_msh2(NS, path, content.MSH2_STATE_DEFAULT, pipe_boxes(half, 0))
+        return
+    }
+    let props: Vec<u64> = []
+    for face in FACES { props.push(content.id_hash(NS, face)) }
+    let _ = b.set_block_state_props(NS, path, props)
+    for open in 0..64u64 { let _ = b.set_block_shape_msh2(NS, path, open.to_u16(), pipe_boxes(half, open)) }
+}

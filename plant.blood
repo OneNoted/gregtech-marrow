@@ -212,6 +212,7 @@ priv fn Plant.burns(p: Plant, i: u32, fluid: u64) -> bool {
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(i) = p.find(to) else { return 0 }
     if p.rig(i).job is .Pipe { return p.pipe_room(i, from_side, fluid) }
+    if p.rig(i).job is .Drum && from_side == DOWN { return 0 }
     for t in 0..p.machines[i.to_u64()].tanks.len() {
         let holds: Tank = p.machines[i.to_u64()].tanks[t]
         if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.amount < holds.size { return holds.size - holds.amount }
@@ -222,6 +223,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(i) = p.find(to) else { return 0 }
     if p.rig(i).job is .Pipe { return p.fill_pipe(i, from_side, fluid, amount) }
+    if p.rig(i).job is .Drum && from_side == DOWN { return 0 }
     let n: u64 = i.to_u64()
     for t in 0..p.machines[n].tanks.len() {
         if p.gives_away(i, t) || !p.accepts_fluid(i, t, fluid) { continue }

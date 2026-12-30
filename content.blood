@@ -72,7 +72,7 @@ priv fn block_def(kind: Kind, m: Material, stone: Option<Stone>) -> content.Bloc
         min_tool_tier: std.num.min(m.tool_level() + content.TOOL_TIER_WOOD, content.TOOL_TIER_MAX)
         tool_kind_mask: if shovel { content.TOOL_SHOVEL } else { content.TOOL_PICKAXE }
         render_layer: content.RENDER_CUTOUT
-        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { 0 }) | (if shovel { 0 } else { content.BLK_REQUIRES_TOOL })
+        flags: content.BLK_TICKLESS | (if full { content.BLK_OPAQUE } else { content.BLK_SUB_BOX_SHAPE }) | (if shovel { 0 } else { content.BLK_REQUIRES_TOOL })
         ..plain_block(hardness, resistance, m.rgb)
     }
 }
@@ -129,11 +129,11 @@ pub fn Kind.is_block(k: Kind) -> bool {
     k is .Block | .Ore | .Rock | .Cable | .Pipe
 }
 
-pub fn block_colours(kind: Kind, m: Material) -> Vec<u32> {
-    match kind {
+pub fn block_colours(form: Form, m: Material) -> Vec<u32> {
+    match form.kind {
         .Block | .Ore => [m.colour(0), m.colour(1)],
         .Rock => [m.rgb, m.rgb],
-        _ => [m.rgb],
+        _ => pipe_colours(form, m),
     }
 }
 
@@ -178,14 +178,15 @@ priv fn armor_def(form: str, a: Armor) -> content.ItemDef {
     }
 }
 
-priv fn register_block(mut b: content.ContentPackBuilder, path: str, kind: Kind, m: Material, stone: Option<Stone>) {
-    if kind is .Rock {
+priv fn register_block(mut b: content.ContentPackBuilder, path: str, form: Form, m: Material, stone: Option<Stone>) {
+    if form.kind is .Rock {
         b.add_block(NS, path, rock_def(m))
         shape_rock(mut b, path)
     } else {
-        b.add_block(NS, path, block_def(kind, m, stone))
+        b.add_block(NS, path, block_def(form.kind, m, stone))
+        if form.kind is .Cable | .Pipe { shape_pipe(mut b, path, form) }
     }
-    let colours: Vec<u32> = block_colours(kind, m)
+    let colours: Vec<u32> = block_colours(form, m)
     for n in 0..colours.len() { b.set_block_tint_layer(NS, path, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | colours[n]) }
 }
 
@@ -213,6 +214,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     tab(mut b, TAB_MACHINES, "GregTech Machines", "lv_macerator")
     tab(mut b, TAB_ITEMS, "GregTech Items", "sticky_resin")
     tab(mut b, TAB_FLUIDS, "GregTech Fluids", "creosote_bucket")
+    register_sides(mut b)
     register_stones(mut b)
     register_woods(mut b)
     register_fluids(mut b, book.materials)
@@ -228,7 +230,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
         let (form, m): (view Form, view Material) = book.pair(at)
         let path: str = book.ids[at].replace("$NS:", "")
         let block: bool = form.kind.is_block()
-        if block { register_block(mut b, path, form.kind, m, ground.lookup(form.name)) }
+        if block { register_block(mut b, path, form, m, ground.lookup(form.name)) }
         if tools.get_view(form.name) is .Some(t) {
             register_tool(mut b, path, t, m)?
         } else if form.kind is .Armor {

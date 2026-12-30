@@ -14,18 +14,18 @@ priv fn small_plant(recipes: Vec<MachineRecipe>, stuff: Vec<Stuff>) -> Plant {
     Plant.new(Rigs.load(Materials.load() catch { _ => Materials { all: [], by_name: Map.new() } }), RecipeBook.index(MachineTable { recipes: recipes.clone(), stuff: stuff.clone() }, tags()))
 }
 
-priv fn hammer_plant(chance: u16) -> Plant {
+pub fn hammer_plant(chance: u16) -> Plant {
     small_plant(
         [MachineRecipe { id: 1, kind: id_of("gtceu:forge_hammer"), category: 0, ticks: 10, eu: 16, start: 0, outputs: 1, conditions: 2, end: 2 }],
         [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED, amount: 2, chance }],
     )
 }
 
-priv fn Plant.place(mut p: Plant, name: str, x: i32) -> u64 {
+pub fn Plant.place(mut p: Plant, name: str, x: i32) -> u64 {
     p.add(Place { dim: 0, cell: Cell { x, y: 64, z: 0 } }, p.rigs.by_block.lookup(content.id_hash(NS, name)) ?? 0, 2).to_u64()
 }
 
-priv fn Plant.pass(mut p: Plant, ticks: u64) {
+pub fn Plant.pass(mut p: Plant, ticks: u64) {
     let sim = marrow.sim_new()
     defer marrow.sim_close(move sim)
     provide { marrow.SimHost(sim) } {

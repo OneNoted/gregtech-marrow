@@ -10,7 +10,7 @@ priv fn cube(texture: str, tint: str, from: str, to: str, whole: bool, glow: boo
     "{\"from\":[$from,$from,$from],\"to\":[$to,$to,$to]$light,\"faces\":{${std.text.join(faces, ",")}}}"
 }
 
-priv fn tint_index(n: u64) -> str {
+pub fn tint_index(n: u64) -> str {
     ",\"tintindex\":$n"
 }
 
@@ -23,26 +23,6 @@ priv fn shapes(mut clot: pack.ClotBuilder) {
     clot.add_asset("assets/gtceu/models/block/shape/two.json", block_model([cube("#a", tint_index(0), "0", "16", true, false), cube("#b", tint_index(1), "0", "16", true, false)]))
     clot.add_asset("assets/gtceu/models/block/shape/ore.json", block_model([cube("#stone", "", "0", "16", true, false), cube("#a", tint_index(0), "0", "16", true, false), cube("#b", tint_index(1), "0", "16", true, false)]))
     clot.add_asset("assets/gtceu/models/block/shape/ore_glowing.json", block_model([cube("#stone", "", "0", "16", true, false), cube("#a", tint_index(0), "0", "16", true, true), cube("#b", tint_index(1), "0", "16", true, true)]))
-    for half in ["1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5", "6", "6.5", "7"] {
-        let h: f64 = std.num.parse_f64(half) ?? 0.0
-        clot.add_asset("assets/gtceu/models/block/shape/pipe_$half.json", block_model([cube("#a", tint_index(0), "${8.0 - h}", "${8.0 + h}", false, false)]))
-    }
-}
-
-priv fn half_width(form: str) -> str {
-    match form {
-        "single_wire" => "1.5",
-        "double_wire" => "2.5",
-        "quadruple_wire" => "3.5",
-        "octal_wire" => "4.5",
-        "hex_wire" => "6.5",
-        "single_cable" | "tiny_fluid_pipe" => "2",
-        "double_cable" | "small_fluid_pipe" | "small_item_pipe" | "small_restrictive_pipe" => "3",
-        "quadruple_cable" | "normal_fluid_pipe" | "normal_item_pipe" | "normal_restrictive_pipe" => "4",
-        "octal_cable" | "large_fluid_pipe" | "large_item_pipe" | "large_restrictive_pipe" => "5",
-        "huge_fluid_pipe" | "huge_item_pipe" | "huge_restrictive_pipe" => "6",
-        _ => "7",
-    }
 }
 
 pub struct Writer {
@@ -83,12 +63,7 @@ priv fn Writer.block_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form
             w.model(mut clot, "block/material/${look.set}/$icon", "{\"parent\":\"gtceu:block/shape/$shape\",\"textures\":{\"particle\":\"$a\",$b\"a\":\"$a\"}}")
         },
         .Rock => "gtceu:block/surface_rock",
-        _ => {
-            let side: str = if form.kind is .Pipe { if m.wood { "pipe/pipe_side_wood" } else { "pipe/pipe_side" } } else if form.name.ends_with("_cable") { "cable/insulation_5" } else { "material_sets/dull/wire_side" }
-            let name: str = std.path.file_name(side) ?? ""
-            let half: str = half_width(form.name)
-            w.model(mut clot, "block/pipe/${name}_$half", "{\"parent\":\"gtceu:block/shape/pipe_$half\",\"textures\":{\"particle\":\"gtceu:block/$side\",\"a\":\"gtceu:block/$side\"}}")
-        },
+        _ => fail BadMaterial { line: form.name.clone(), why: "is drawn as a pipe" },
     }
 }
 
@@ -264,10 +239,18 @@ priv fn Writer.write_forms(mut w: Writer, mut clot: pack.ClotBuilder, book: Book
         if !book.own[at] { continue }
         let path: str = id.replace("$NS:", "")
         let block: bool = form.kind.is_block()
-        let (model, colours): (str, str) = if block { (w.block_model(mut clot, form, m)?, block_tints(form.kind, m)) } else { w.item_model(mut clot, form, m)? }
+        let (states, model, colours): (str, str, str) = if form.kind is .Cable | .Pipe {
+            let (states, item): (str, str) = w.pipe_models(mut clot, form, m.wood)
+            (move states, move item, block_tints(form, m))
+        } else if block {
+            let model: str = w.block_model(mut clot, form, m)?
+            ("{\"variants\":{${if form.kind is .Rock { rock_states(model) } else { "\"\":{\"model\":\"$model\"}" }}}}", model.clone(), block_tints(form, m))
+        } else {
+            let (model, colours): (str, str) = w.item_model(mut clot, form, m)?
+            ("", move model, move colours)
+        }
         if block {
-            let variants: str = if form.kind is .Rock { rock_states(model) } else { "\"\":{\"model\":\"$model\"}" }
-            clot.add_asset("assets/gtceu/blockstates/$path.json", "{\"variants\":{$variants}}")
+            clot.add_asset("assets/gtceu/blockstates/$path.json", states)
             clot.add_asset("data/gtceu/loot_table/blocks/$path.json", w.drops(book, form, at % book.materials.all.len(), id))
         }
         clot.add_asset("assets/gtceu/items/$path.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$model\",\"tints\":[$colours]}}")
@@ -314,7 +297,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
     write_sounds(mut clot)
-    for c in rows(TEXTS) { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
+    for c in rows("$TEXTS$HANDLE_TEXTS") { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)
     write_tags(mut clot, "fluid", w.fluid_tags)

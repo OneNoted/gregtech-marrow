@@ -1,0 +1,109 @@
+namespace gregtech
+
+priv const VAPOUR: u64 = content.id_hash(NS, "steam")
+priv const EAST: u64 = 5
+priv const WEST: u64 = 4
+
+priv fn Plant.row(mut p: Plant, names: [str]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for n in 0..names.len() { out.push(p.place(names[n], n.to_i32()).to_u32()) }
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        for n in 0..(out.len() - 1) { p.join(out[n], EAST, true) }
+    }
+    move out
+}
+
+priv fn Plant.holds(p: Plant, i: u32) -> u32 {
+    let sum: u32 = 0
+    for t in p.machines[i.to_u64()].tanks { sum += t.amount }
+    sum
+}
+
+priv fn Plant.fill(mut p: Plant, i: u32, fluid: u64, amount: u32) {
+    p.machines[i.to_u64()].tanks[0] = Tank { fluid, amount, size: p.machines[i.to_u64()].tanks[0].size }
+    p.wake(i)
+}
+
+test "a pipe holds what the original's pipe holds" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("bronze_normal_fluid_pipe", 0)
+    assert p.machines[at].tanks.len() == 1 && p.machines[at].tanks[0].size == 20 * 6 * 20
+    let nine: u64 = p.place("bronze_nonuple_fluid_pipe", 1)
+    assert p.machines[nine].tanks.len() == 9 && p.machines[nine].tanks[8].size == 20 * 2 * 20
+    assert !p.rigs.by_block.contains(content.id_hash(NS, "wood_huge_fluid_pipe"))
+}
+
+test "what is put into a line of pipes comes out at its end and nowhere is any lost" {
+    let p: Plant = hammer_plant(10000)
+    let line: Vec<u32> = p.row(["bronze_small_fluid_pipe", "bronze_small_fluid_pipe", "bronze_small_fluid_pipe", "steel_drum"])
+    p.fill(line[0], VAPOUR, 3000)
+    for _ in 0..60 {
+        p.pass(5)
+        let sum: u32 = 0
+        for i in line { sum += p.holds(i) }
+        assert sum == 3000
+    }
+    assert p.holds(line[3]) >= 2900
+}
+
+test "pipes that are not joined, or closed with a wrench, pass nothing on" {
+    let p: Plant = hammer_plant(10000)
+    let (a, b): (u32, u32) = (p.place("bronze_small_fluid_pipe", 0).to_u32(), p.place("bronze_small_fluid_pipe", 1).to_u32())
+    assert p.pipe_room(b, WEST, VAPOUR) == 0
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.join(a, EAST, true)
+        assert p.machines[b.to_u64()].opens(WEST) && p.pipe_room(b, WEST, VAPOUR) == 800
+        assert p.wrench(b, WEST, true)
+    }
+    p.fill(a, VAPOUR, 1000)
+    p.pass(50)
+    assert p.holds(a) == 1000 && p.holds(b) == 0
+}
+
+test "four channels carry four fluids and refuse the fifth" {
+    let p: Plant = hammer_plant(10000)
+    let line: Vec<u32> = p.row(["steel_drum", "bronze_quadruple_fluid_pipe"])
+    for n in 0..4u64 { assert p.fill_pipe(line[1], WEST, 100 + n, 50) == 50 }
+    assert p.fill_pipe(line[1], WEST, 200, 50) == 0 && p.fill_pipe(line[1], WEST, 102, 50) == 50
+}
+
+test "steam leaks from a wooden pipe and lava burns it" {
+    let p: Plant = hammer_plant(10000)
+    let line: Vec<u32> = p.row(["wood_small_fluid_pipe", "wood_small_fluid_pipe"])
+    assert p.offer_fluid(p.machines[line[1].to_u64()].spot, WEST, VAPOUR, 600) == 200
+    p.pass(5)
+    assert p.holds(line[0]) + p.holds(line[1]) < 200
+    let hot: Plant = hammer_plant(10000)
+    let two: Vec<u32> = hot.row(["wood_small_fluid_pipe", "wood_small_fluid_pipe"])
+    for _ in 0..100 {
+        let _ = hot.offer_fluid(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 0 } }, WEST, id_of("minecraft:lava"), 500)
+        hot.pass(5)
+    }
+    assert !hot.machines[two[1].to_u64()].alive
+}
+
+test "a drum takes only what its metal can bear, never from below, and pours down when told to" {
+    let p: Plant = hammer_plant(10000)
+    let (wood, steel): (u32, u32) = (p.place("wood_drum", 0).to_u32(), p.place("steel_drum", 5).to_u32())
+    let (at_wood, at_steel): (Place, Place) = (p.machines[wood.to_u64()].spot, p.machines[steel.to_u64()].spot)
+    assert p.offer_fluid(at_wood, WEST, VAPOUR, 100) == 0 && p.offer_fluid(at_steel, WEST, VAPOUR, 100) == 100
+    assert p.offer_fluid(at_steel, DOWN, VAPOUR, 100) == 0
+    let below: u32 = p.add(Place { dim: 0, cell: Cell { x: 5, y: 63, z: 0 } }, p.machines[steel.to_u64()].rig, 2)
+    p.pass(20)
+    assert p.holds(steel) == 100
+    p.machines[steel.to_u64()].pours = true
+    p.wake(steel)
+    p.pass(6)
+    assert p.holds(steel) == 0 && p.holds(below) == 100
+}
+
+test "a resting line of pipes costs nothing" {
+    let p: Plant = hammer_plant(10000)
+    let _ = p.row(["bronze_small_fluid_pipe", "bronze_small_fluid_pipe", "steel_drum"])
+    p.pass(20)
+    assert p.awake.is_empty()
+}

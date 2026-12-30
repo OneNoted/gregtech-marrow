@@ -44,9 +44,9 @@ pub fn tint(rgb: u32) -> str {
     "{\"type\":\"minecraft:constant\",\"value\":-${0x1000000 - rgb.to_u64()}}"
 }
 
-pub fn block_tints(kind: Kind, m: Material) -> str {
+pub fn block_tints(form: Form, m: Material) -> str {
     let out: Vec<str> = []
-    for c in block_colours(kind, m) { out.push(tint(c)) }
+    for c in block_colours(form, m) { out.push(tint(c)) }
     std.text.join(out, ",")
 }
 

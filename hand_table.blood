@@ -346,8 +346,8 @@ shaped/face_mask|shaped||S.S/PPP|S=minecraft:string P=minecraft:paper|gtceu:face
 shaped/powderbarrel|shaped||PSP/GGG/PGP|P=#c:plates/wood S=minecraft:string G=#c:dusts/gunpowder|gtceu:powderbarrel
 shaped/basic_tape|shaped||.P./PSP/.P.|P=#c:plates/paper S=gtceu:sticky_resin|gtceu:basic_tape
 shapeless/drum_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_drum|gtceu:tungsten_steel_drum
-shaped/cell_nbt_regular|shaped||.C/..|C=gtceu:fluid_cell|gtceu:fluid_cell
-shaped/cell_nbt_universal|shaped||.C/..|C=gtceu:universal_fluid_cell|gtceu:universal_fluid_cell
+shaped/cell_nbt_regular|shaped||FC/..|C=gtceu:fluid_cell F=gtceu:brick_wooden_form|gtceu:fluid_cell
+shaped/cell_nbt_universal|shaped||FC/..|C=gtceu:universal_fluid_cell F=gtceu:brick_wooden_form|gtceu:universal_fluid_cell
 shapeless/cell_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_fluid_cell|gtceu:tungsten_steel_fluid_cell
 shapeless/cell_vial_nbt|shapeless||A|A=gtceu:glass_vial|gtceu:glass_vial
 shapeless/fluid_jetpack_clear|shapeless||A|A=gtceu:liquid_fuel_jetpack|gtceu:liquid_fuel_jetpack
@@ -399,16 +399,16 @@ shaped/warning_sign_radioactive_hazard|shaped||.YB/.M./...|M=gtceu:solid_machine
 shaped/warning_sign_bio_hazard|shaped||.Y./.MB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:bio_hazard_sign_block
 shaped/warning_sign_explosion_hazard|shaped||.Y./.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:explosion_hazard_sign_block
 shaped/warning_sign_fire_hazard|shaped||.Y./.M./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:fire_hazard_sign_block
-shaped/warning_sign_acid_hazard|shaped||.Y./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:acid_hazard_sign_block
-shaped/warning_sign_magic_hazard|shaped||.Y./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magic_hazard_sign_block
-shaped/warning_sign_frost_hazard|shaped||BY./.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:frost_hazard_sign_block
+shaped/warning_sign_acid_hazard|shaped||FY./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:acid_hazard_sign_block
+shaped/warning_sign_magic_hazard|shaped||FY./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:magic_hazard_sign_block
+shaped/warning_sign_frost_hazard|shaped||BYF/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:frost_hazard_sign_block
 shaped/warning_sign_noise_hazard|shaped||.../.M./BY.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:noise_hazard_sign_block
 shaped/warning_sign_generic_hazard|shaped||.../BM./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:generic_hazard_sign_block
 shaped/warning_sign_high_voltage_hazard|shaped||B../.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_voltage_hazard_sign_block
 shaped/warning_sign_magnetic_hazard|shaped||.B./.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magnetic_hazard_sign_block
-shaped/warning_sign_antimatter_hazard|shaped||..B/.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:antimatter_hazard_sign_block
-shaped/warning_sign_high_temperature_hazard|shaped||.../.MB/.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_temperature_hazard_sign_block
-shaped/warning_sign_void_hazard|shaped||.../.M./.YB|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:void_hazard_sign_block
+shaped/warning_sign_antimatter_hazard|shaped||F.B/.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:antimatter_hazard_sign_block
+shaped/warning_sign_high_temperature_hazard|shaped||F../.MB/.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:high_temperature_hazard_sign_block
+shaped/warning_sign_void_hazard|shaped||F../.M./.YB|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:void_hazard_sign_block
 shaped/warning_sign_mob_spawner_hazard|shaped||B../YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:mob_spawner_hazard_sign_block
 shaped/warning_sign_spatial_storage_hazard|shaped||.B./YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:spatial_storage_hazard_sign_block
 shaped/warning_sign_laser_hazard|shaped||..B/YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:laser_hazard_sign_block
@@ -416,8 +416,8 @@ shaped/warning_sign_mob_hazard|shaped||.../YMB/...|M=gtceu:solid_machine_casing 
 shaped/warning_sign_boss_hazard|shaped||.../YM./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:boss_hazard_sign_block
 shaped/warning_sign_gregification_hazard|shaped||.../YM./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:gregification_hazard_sign_block
 shaped/warning_sign_causality_hazard|shaped||.../YM./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:causality_hazard_sign_block
-shaped/warning_sign_turret_hazard|shaped||.../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:turret_hazard_sign_block
-shaped/warning_sign_high_pressure_hazard|shaped||.../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_pressure_hazard_sign_block
+shaped/warning_sign_turret_hazard|shaped||F../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:turret_hazard_sign_block
+shaped/warning_sign_high_pressure_hazard|shaped||F../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:high_pressure_hazard_sign_block
 shapeless/yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_a|gtceu:solid_machine_casing
 shapeless/small_yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_b|gtceu:solid_machine_casing
 shapeless/mob_hazard_to_steel_solid_casing|shapeless||A|A=gtceu:mob_infestation_hazard_sign_block|gtceu:solid_machine_casing

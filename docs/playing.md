@@ -64,6 +64,12 @@ Keep the wooden brick form from the coke oven. It comes back after each craft. A
 7. For the lathe put a circuit between two tin cables. Put a motor, hull and diamond on the next row. Finish with a circuit, tin cable and piston. Make a conveyor with a motor on each side of a tin cable and fill both remaining rows with rubber sheets. Fit it to the top of the bender. Open it with a screwdriver and set it to import. Sneak to place the lathe on top. Power both machines and set the bender to circuit 1. One iron ingot in the lathe should give two small springs in the bender. Clear the small iron dust out of its other input too.
 8. For the assembler put a circuit between two robot arms, a hull between two conveyors and a circuit between two tin cables. Each arm takes three tin cables across the top, a steel rod between motors and a circuit between a piston and another steel rod. Use the assembler to make vacuum tubes in pairs with one glass tube, one steel bolt, two copper wires and circuit 1.
 
+## Moving small amounts of fluid
+
+Bend one steel plate on circuit 12 for a fluid cell. Craft the cell on its own to switch between regular and universal. Use the universal one to take less than a bucket from a tank. To discard the contents and keep the same kind of cell, put the reusable brick form beside it.
+
+Use the wrench on the bottom edge of the extractor to set its output downwards. Place the assembler below it and turn on automatic fluid output in the extractor. Finish the tin alloy batches before sending glue to the same assembler. Two buses leave 48 mB of glue in its tank. Take it out with the universal cell.
+
 ## Aluminium and medium voltage
 
 1. Collect sapphire gems. For the simplest route keep 33 gems for the blast furnace. For a better yield grind 30 gems. An LV electrolyzer gives two aluminium dust and 3,000 mB of oxygen for every five sapphire dust. Empty the oxygen tank as you go.

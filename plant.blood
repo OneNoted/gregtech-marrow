@@ -302,6 +302,10 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
+    if p.rig(part).role == .FluidEnd {
+        let .Some((place, face)) = p.pipeline(part, from_side) else { return 0 }
+        return p.room_for(place, face, fluid)
+    }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
@@ -317,6 +321,10 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
+    if p.rig(part).role == .FluidEnd {
+        let .Some((place, face)) = p.pipeline(part, from_side) else { return 0 }
+        return p.offer_fluid(place, face, fluid, amount)
+    }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }

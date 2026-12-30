@@ -17,7 +17,7 @@ test "remaining machines without a job, power handler or part role are accounted
         }
     }
     assert forge == 40 && disabled == 3
-    assert std.text.join(missing, " ") == "advanced_monitor central_monitor long_distance_fluid_pipeline_endpoint long_distance_item_pipeline_endpoint monitor"
+    assert std.text.join(missing, " ") == "advanced_monitor central_monitor monitor"
 }
 
 test "remaining reservoir hatch supplies two billion mB and refills every twenty ticks" {

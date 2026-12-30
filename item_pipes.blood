@@ -102,6 +102,7 @@ priv fn Plant.deliver(mut p: Plant, source: u32, dest: Place, face: u64, s: Stac
         return marrow.WorldWrite.storage_transfer_ex(dest.dim, c.x, c.y, c.z, face.to_u8(), marrow.STORAGE_SLOT_ANY, s.item, s.meta, s.count.to_i64(), 0, preview).moved.to_u32()
     }
     if !p.allows(target, face, s, false, true) { return 0 }
+    if p.rig(target).role == .ItemEnd { return p.pipe_items(target, source, face, s, preview) }
     let .Some(b) = p.proxy(target) else { return 0 }
     let n: u64 = b.to_u64()
     if b == source || p.machines[n].away || blocked_side(p.machines[n], p.rig(b), face, 1) { return 0 }

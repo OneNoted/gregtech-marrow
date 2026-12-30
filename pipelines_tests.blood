@@ -1,0 +1,76 @@
+namespace gregtech
+
+priv fn span(mut p: Plant, kind: str, distance: i32) needs { marrow.WorldWrite } {
+    let name: str = "long_distance_${kind}_pipeline"
+    let _ = plant_at(mut p, "${name}_endpoint", BASE)
+    let _ = plant_at(mut p, "${name}_endpoint", BASE.step(3, distance))
+    p.structures.names.insert(700, pattern_id(name))
+    for j in 1..distance {
+        let c: Cell = BASE.step(3, j)
+        marrow.WorldWrite.set_block(0, c.x, c.y, c.z, 700)
+    }
+}
+
+test "pipeline item transfers need fifty blocks between ends, respect the input face and stop on a break" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for z in -1..=3i32 { marrow.sim_set_chunk_loaded(sim, 0, 0, z, true) }
+    provide { marrow.SimHost(sim) } {
+        span(mut p, "item", 49)
+        p.inspect_changes()
+        assert p.pipeline(0, 2) is .None
+        p.remove(1)
+        let at: Cell = BASE.step(3, 49)
+        marrow.WorldWrite.set_block(0, at.x, at.y, at.z, 700)
+        let _ = plant_at(mut p, "long_distance_item_pipeline_endpoint", BASE.step(3, 50))
+        let target: u64 = plant_at(mut p, "lv_input_bus", BASE.step(3, 51)).to_u64()
+        let src: u32 = plant_at(mut p, "lv_output_bus", BASE.step(2, 1))
+        p.inspect_changes()
+        let s: Stack = Stack { item: id_of("minecraft:stone"), count: 48 }
+        let start: Place = p.machines[0].spot
+        assert p.push_items(src, start, 3, s, false) == 0
+        assert p.push_items(src, start, 2, s, true) == 48 && p.machines[target].items[0].is_empty()
+        assert p.push_items(src, start, 2, s, false) == 48 && p.machines[target].items[0] == s
+        let saved: Vec<u8> = p.save([])
+        p.forget()
+        p.structures.names.insert(700, pattern_id("long_distance_item_pipeline"))
+        p.load(saved, { _ => 0 })?
+        p.inspect_changes()
+        assert p.push_items(src, start, 2, s.of(2), false) == 2 && p.machines[target].items[0].count == 50
+        let cut: Cell = BASE.step(3, 25)
+        marrow.WorldWrite.set_block(0, cut.x, cut.y, cut.z, 0)
+        p.inspect_changes()
+        assert p.push_items(src, start, 2, s, false) == 0
+    }
+}
+
+test "pipeline fluid endpoints bend, share only one pair and respect available capacity" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for z in -1..=2i32 {
+        for x in 0..=3i32 { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) }
+    }
+    provide { marrow.SimHost(sim) } {
+        span(mut p, "fluid", 31)
+        let bend: Cell = BASE.step(3, 30)
+        for j in 1..40i32 {
+            let at: Cell = bend.step(5, j)
+            marrow.WorldWrite.set_block(0, at.x, at.y, at.z, 700)
+        }
+        let end: u32 = p.add(Place { dim: 0, cell: bend.step(5, 40) }, test_rig(p, "long_distance_fluid_pipeline_endpoint"), 4)
+        let h: u64 = plant_at(mut p, "lv_input_hatch", bend.step(5, 41)).to_u64()
+        p.inspect_changes()
+        assert p.structures.lines.links.lookup(0) == .Some(end)
+        let start: Place = p.machines[0].spot
+        let fluid: u64 = pattern_id("oxygen")
+        assert p.room_for(start, 2, fluid) == 16000
+        assert p.offer_fluid(start, 2, fluid, 20000) == 16000 && p.machines[h].tanks[0].amount == 16000
+        assert p.room_for(start, 2, fluid) == 0
+        p.machines[end.to_u64()].facing = 3
+        p.changed(p.machines[end.to_u64()].spot, false)
+        p.inspect_changes()
+        assert p.pipeline(0, 2) is .None
+    }
+}

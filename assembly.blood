@@ -16,6 +16,8 @@ pub enum Role {
     SteamHatch
     Input
     Through
+    FluidEnd
+    ItemEnd
     Output
     Maintenance
     Muffler
@@ -84,6 +86,7 @@ pub struct Assembly {
 }
 
 pub struct Structures {
+    pub lines: Pipelines = Pipelines {}
     pub controllers: Vec<u32> = []
     pub dirty: Vec<u32> = []
     pub overloads: Vec<Place> = []
@@ -97,6 +100,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
         "FusionReactor" => .Fusion,
+        "LDFluidEndpoint" => .FluidEnd, "LDItemEndpoint" => .ItemEnd,
         "DataBank" => .DataBank, "NetworkSwitch" => .Switch, "HPCA" => .Array,
         "CreativeComputationProvider" => .Provider,
         "HPCAComputationPart" | "HPCACoolerPart" | "HPCABridgePart" | "HPCAEmptyPart" => .Component,
@@ -194,6 +198,10 @@ pub fn Plant.part_accepts(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
 }
 
 pub fn Plant.watch(mut p: Plant, i: u32) {
+    if p.rig(i).role is .ItemEnd | .FluidEnd {
+        p.structures.lines.ends.push(i)
+        p.structures.lines.dirty = true
+    }
     if p.rig(i).pattern is .None { return }
     p.structures.controllers.push(i)
     p.recheck(i)
@@ -244,6 +252,10 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
 }
 
 pub fn Plant.detach(mut p: Plant, i: u32) {
+    if p.rig(i).role is .ItemEnd | .FluidEnd {
+        p.structures.lines.ends.retain({ j => i != j })
+        p.structures.lines.dirty = true
+    }
     let n: u64 = i.to_u64()
     if p.rig(i).pattern is .Some(_) {
         p.unlink(i, false)
@@ -263,6 +275,7 @@ pub fn Bounds.contains(b: Bounds, c: Cell) -> bool {
 
 pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
     if p.find(s) is .Some(part) {
+        if p.rig(part).role is .ItemEnd | .FluidEnd { p.structures.lines.dirty = true }
         if p.rig(part).role != .None { p.wake(part) }
     }
     for j in 0..p.structures.controllers.len() {
@@ -281,6 +294,9 @@ pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
 }
 
 pub fn Plant.check_chunk(mut p: Plant, dim: i32, x: i32, z: i32) {
+    for i in p.structures.lines.ends {
+        if p.machines[i.to_u64()].spot.chunk() == (dim, x, z) { p.structures.lines.dirty = true; break }
+    }
     for j in 0..p.structures.controllers.len() {
         let i: u32 = p.structures.controllers[j]
         let m: view Machine = p.machines[i.to_u64()]
@@ -387,6 +403,10 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             }
             p.structures.seen = e.seq
             let s: Place = Place { dim: e.dim, cell: Cell { x: e.x, y: e.y, z: e.z } }
+            if e.state != marrow.BLOCK_UNLOADED {
+                let id: u64 = p.identify(e.state)
+                p.structures.lines.changed(s, id)
+            }
             p.changed(s, false)
             if p.find(s) is .Some(i) {
                 if p.identify(e.state) == p.rig(i).id {
@@ -407,6 +427,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
         }
         if count < 128 { break }
     }
+    p.connect_pipelines()
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
     while (try p.structures.overloads.pop()).ok() is .Some(s) {
         let c: marrow.Vec3d = s.cell.middle()

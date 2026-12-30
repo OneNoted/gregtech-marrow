@@ -49,7 +49,7 @@ priv fn pipe_look(form: Form, wood: bool) -> PipeLook {
 }
 
 pub fn pipe_colours(form: Form, m: Material) -> Vec<u32> {
-    if form.name.ends_with("_cable") { [RUBBER_GREY, m.rgb, RUBBER_GREY] } else { [m.rgb, m.rgb, 0xffffff] }
+    if form.name.ends_with("_cable") { [RUBBER_GREY, m.rgb, RUBBER_GREY] } else { [m.rgb, m.rgb] }
 }
 
 priv fn PipeLook.box(l: PipeLook, low: (f64, f64, f64), high: (f64, f64, f64), sides: [u64], ends: [u64], culls: bool) -> str {

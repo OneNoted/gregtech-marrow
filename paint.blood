@@ -2,7 +2,7 @@ namespace gregtech
 
 priv const TO_EYES: str = "gtceu:paint"
 pub const PAINTS: [u32; 16] = [0xffffff, 0xd87f33, 0xb24cd8, 0x6699d8, 0xe5e533, 0x7fcc19, 0xf27fa5, 0x4c4c4c, 0x999999, 0x4c7f99, 0x7f3fb2, 0x334cb2, 0x664c33, 0x667f33, 0x993333, 0x191919]
-pub const PAINT_LAYER: u8 = 2
+pub const PAINT_LAYER: u8 = 0
 priv const PAINTED: u32 = 0x1000000
 priv const ONE_COLOUR: u32 = 0x2000000
 priv const MOST_SPRAYED: u64 = 16

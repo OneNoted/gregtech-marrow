@@ -1,0 +1,11 @@
+namespace gregtech
+
+test "Marrow accepts every block, item and fluid" {
+    let book: Book = Book.load()?
+    let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
+    book.register(mut b)?
+    match b.finish_checked() {
+        .Ok(bytes) => { assert bytes.len() > 1000000 },
+        .Err(e) => { assert content.format_content_error(e) == "" },
+    }
+}

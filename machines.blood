@@ -114,11 +114,18 @@ pub fn register_machines(mut b: content.ContentPackBuilder) {
         if m.steam_powered() { props.push(content.id_hash(NS, "vent")) }
         if m.rolls { props.push(content.id_hash(NS, "roll")) }
         if !props.is_empty() { let _ = b.set_block_state_props(NS, m.id, props) }
-        let tier: u64 = m.tier.to_u64()
-        for n in 0..2u64 { b.set_block_tint_layer(NS, m.id, n.to_u8(), content.BLOCK_TINT_CONSTANT, 0xff000000 | VOLTAGE_COLOURS[tier + n]) }
-        b.set_block_tint_layer(NS, m.id, PAINT_LAYER, content.BLOCK_TINT_CONSTANT, 0xffffffff)
+        tint_block(mut b, m.id, m.colours())
         b.add_item_in_tab(NS, m.id, item_def(64, 0, true), NS, TAB_MACHINES)
     }
+}
+
+priv fn MachineKind.colours(m: MachineKind) -> Vec<u32> {
+    let looks: str = "${m.looks[0]} ${m.looks[1]} ${m.looks[2]}"
+    let out: Vec<u32> = [WHITE]
+    let tier: u64 = m.tier.to_u64()
+    if looks.contains("^") { out.push(VOLTAGE_COLOURS[tier]) }
+    if looks.contains("^^") { out.push(VOLTAGE_COLOURS[tier + 1]) }
+    move out
 }
 
 priv struct Layer {
@@ -142,7 +149,7 @@ priv fn MachineKind.layers(m: MachineKind, status: u8) -> Vec<Layer> {
         let c: Vec<str> = one.split(":")
         let faces: str = c[0].replace("+", "").replace("*", "").replace("^", "")
         let texture: str = if c.len() == 2 { c[1].clone() } else { "${m.folder}/overlay_${face_word(faces)}$ending" }
-        out.push(Layer { faces: faces.clone(), texture: texture.clone(), glows: c[0].contains("*"), tint: if c[0].contains("^^") { ",\"tintindex\":1" } else if c[0].contains("^") { ",\"tintindex\":0" } else if texture.contains("casings/") { ",\"tintindex\":$PAINT_LAYER" } else { "" } })
+        out.push(Layer { faces: faces.clone(), texture: texture.clone(), glows: c[0].contains("*"), tint: if c[0].contains("^^") { tint_index(2) } else if c[0].contains("^") { tint_index(1) } else if texture.contains("casings/") { tint_index(PAINT_LAYER.to_u64()) } else { "" } })
         if c[0].contains("+") { out.push(Layer { faces, texture: "${texture}_emissive", glows: true, tint: "" }) }
     }
     move out
@@ -154,7 +161,9 @@ priv fn long_face(letter: u8) -> str {
 
 priv fn MachineKind.model(m: MachineKind, status: u8) -> str {
     let textures: Vec<str> = []
-    let elements: Vec<str> = ["{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{\"up\":{\"texture\":\"#up\",\"cullface\":\"up\"},\"down\":{\"texture\":\"#down\",\"cullface\":\"down\"},\"north\":{\"texture\":\"#side\",\"cullface\":\"north\"},\"south\":{\"texture\":\"#side\",\"cullface\":\"south\"},\"west\":{\"texture\":\"#side\",\"cullface\":\"west\"},\"east\":{\"texture\":\"#side\",\"cullface\":\"east\"}}}"]
+    let hull: Vec<str> = []
+    for f in FACES { hull.push("\"$f\":{\"texture\":\"#${if f == "up" || f == "down" { f } else { "side" }}\",\"cullface\":\"$f\"${tint_index(PAINT_LAYER.to_u64())}}") }
+    let elements: Vec<str> = ["{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{${std.text.join(hull, ",")}}}"]
     let base: Vec<str> = if m.casing.ends_with("/") { ["${m.casing}bottom", "${m.casing}side", "${m.casing}top"] } else { m.casing.split(" ") }
     for i in 0..3u64 { textures.push("\"${["down", "side", "up"][i]}\":\"$NS:block/${base[if base.len() == 3 { i } else { 0 }]}\"") }
     let layers: Vec<Layer> = m.layers(status)
@@ -208,7 +217,7 @@ pub fn Writer.write_machines(mut w: Writer, mut clot: pack.ClotBuilder) {
         let models: Vec<str> = []
         for s in 0..m.pictures() { models.push(w.model(mut clot, "block/machine/${m.id}${["", "_active", "_paused"][s]}", m.model(s.to_u8()))) }
         clot.add_asset("assets/gtceu/blockstates/${m.id}.json", m.states(models))
-        clot.add_asset("assets/gtceu/items/${m.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"${models[0]}\",\"tints\":[${tint(VOLTAGE_COLOURS[m.tier.to_u64()])},${tint(VOLTAGE_COLOURS[m.tier.to_u64() + 1])}]}}")
+        clot.add_asset("assets/gtceu/items/${m.id}.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"${models[0]}\",\"tints\":[${tint_list(m.colours())}]}}")
         clot.add_asset("data/gtceu/loot_table/blocks/${m.id}.json", drops_itself("$NS:${m.id}"))
         w.lang.push("\"block.gtceu.${m.id}\":\"${m.title}\"")
         put_tag(mut w.block_tags, "$NS:mineable/pickaxe_or_wrench", "$NS:${m.id}")

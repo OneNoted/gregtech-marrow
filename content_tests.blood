@@ -9,3 +9,22 @@ test "Marrow accepts every block, item and fluid" {
         .Err(e) => { assert content.format_content_error(e) == "" },
     }
 }
+
+test "the brick form stays in the grid for the next batch of coke clay" {
+    let b: content.ContentPackBuilder = content.ContentPackBuilder.new()
+    register_parts(mut b)?
+    let .Ok(raw) = b.finish_checked() else { assert false; return }
+    let .Ok(pack_view) = content.ContentPackView.open(raw.view_of()) else { assert false; return }
+    let start: u64 = pack_view.tab_off[content.TBL_ITEM].to_u64()
+    let stride: u64 = pack_view.tab_stride[content.TBL_ITEM].to_u64()
+    for i in 0..pack_view.count(content.TBL_ITEM) {
+        let r: std.bytes.Reader = std.bytes.Reader.new(raw[start + stride * i.to_u64()..])
+        if r.u64_le() != .Some(id_of("gtceu:brick_wooden_form")) { continue }
+        let .Some(entry) = pack_view.item_extras(raw.view_of(), i) else { assert false; return }
+        let extra: content.ItemExtras = pack_view.decode_item_extras(raw.view_of(), entry)
+        assert extra.craft_remainder == "gtceu:brick_wooden_form"
+        assert extra.flags & content.MITX_FLAG_KEEP_CRAFT_REMAINDER_COMPONENTS != 0
+        return
+    }
+    assert false
+}

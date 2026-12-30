@@ -18,6 +18,7 @@ pub struct FacePicture {
 }
 
 pub struct Faces {
+    pub screens: Vec<ScreenContent> = []
     pub ring: u32 = 0
     pub sent: Map<u32, u64> = Map.new()
     pub visible: Vec<FacePicture> = []
@@ -87,6 +88,7 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -
                 let m: view Machine = p.machines[i.to_u64()]
                 if m.away { continue }
                 if b.len() > 30000 { return b.into_vec() }
+                if p.rig(i).role == .Monitor && m.multi.formed && m.work.status == .Working { b.push_bytes(m.current.grid.wall.pictures) }
                 if p.rig(i).role == .Fusion { p.ring(i, mut b) }
                 if p.rig(i).store.screen() {
                     let s: Stack = m.stock_key()
@@ -123,14 +125,25 @@ pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
 pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     f.visible.clear()
-    for _ in 0..bytes.len() / 26 {
+    f.screens.clear()
+    let left: u64 = bytes.len()
+    while left >= 26 {
+        left -= 26
         let cell: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
         let side: u64 = small(mut r)?.to_u64()
         if side >= 6 { fail BadSave {} }
         let layer: u8 = small(mut r)?
         let item: u64 = long(mut r)?
         let count: u32 = word(mut r)?
-        if layer is 2 | FACADE_LAYER | FUSION_LAYER {
+        if layer is SCREEN_TEXT | SCREEN_IMAGE {
+            if count == 0 || count > 512 || count.to_u64() > left { fail BadSave {} }
+            let data: [u8] = r.take(count.to_u64()) ?? fail BadSave {}
+            left -= count.to_u64()
+            let path: str = std.text.from_utf8_lossy(data)
+            if layer == SCREEN_IMAGE && !local_sprite(path) { fail BadSave {} }
+            f.visible.push(FacePicture { cell, side, layer, sprite: item, count: f.screens.len().to_u32() })
+            f.screens.push(screen_content(data, if layer == SCREEN_IMAGE { id_of(path) } else { 0 }))
+        } else if layer is 2 | FACADE_LAYER | FUSION_LAYER {
             f.visible.push(FacePicture { cell, side, layer, sprite: item, count })
         } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
             f.visible.push(FacePicture { cell, side, sprite: pair.0 })
@@ -145,6 +158,9 @@ pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
         f.read(bytes) catch { _ => f.visible.clear() }
+        for content in f.screens {
+            if content.sprite != 0 { let _ = marrow.Ui.sprite_require(std.text.from_utf8_lossy(content.text)) }
+        }
         if !f.registered {
             for path in f.art.paths.values_view() { let _ = marrow.Ui.sprite_require(path) }
             f.registered = true
@@ -152,7 +168,7 @@ pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
     }
 }
 
-priv fn Faces.mesh(mut f: Faces, sprite: u64) -> u32 needs { marrow.Gpu } {
+pub fn Faces.mesh(mut f: Faces, sprite: u64) -> u32 needs { marrow.Gpu } {
     if f.meshes.lookup(sprite) is .Some(pair) { return pair.0 }
     let texture: u32 = marrow.Gpu.texture_from_sprite(sprite, marrow.TEX_FLAG_NEAREST)
     if texture == 0 { return 0 }
@@ -191,6 +207,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead, marrow.Cor
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
     for k in 0..f.visible.len() {
         let pic: FacePicture = f.visible[k]
+        if pic.layer is SCREEN_TEXT | SCREEN_IMAGE { f.draw_screen(pic, camera); continue }
         if pic.layer == FUSION_LAYER { f.draw_ring(pic, camera); continue }
         let c: marrow.Vec3d = pic.cell.middle()
         let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[pic.side]

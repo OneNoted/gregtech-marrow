@@ -217,6 +217,13 @@ pub fn Plant.buffer_output(mut p: Plant, i: u32) -> bool needs { marrow.WorldRea
 
 pub fn Plant.valid_cells(p: Plant, i: u32, s: storage.ContainerSession) -> bool {
     let r: view Rig = p.rig(i)
+    if r.role == .Monitor {
+        for j in 0..4u16 {
+            let item: Stack = plain_stack(s.get_slot(j))
+            if !item.is_empty() && (item.count != 1 || !module_item(item.item)) { return false }
+        }
+        return true
+    }
     if r.role == .Holder {
         for j in 0..2u64 {
             let item: Stack = plain_stack(s.get_slot(j.to_u16()))

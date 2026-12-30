@@ -4,6 +4,7 @@ priv const COILS: [str; 8] = ["cupronickel", "kanthal", "nichrome", "rtm_alloy",
 priv const COIL_HEAT: [u32; 8] = [1800, 2700, 3600, 4500, 5400, 7200, 9001, 10800]
 
 pub struct Grid {
+    pub wall: Wall = Wall {}
     pub computer: Computer = Computer {}
     pub bank: Bank = Bank {}
     pub holder: Option<u32> = .None
@@ -69,7 +70,7 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
         p.machines[i.to_u64()].current.grid = move grid
         return true
     }
-    if p.rig(i).role is .Cleanroom | .Quarry | .Well {
+    if p.rig(i).role is .Monitor | .Cleanroom | .Quarry | .Well {
         grid.tier = voltage_tier(grid.voltage)
         if volts(grid.tier) > grid.voltage { grid.tier -= 1 }
         p.machines[i.to_u64()].current.grid = move grid

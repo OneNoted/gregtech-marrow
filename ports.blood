@@ -29,7 +29,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
     if p.rig(i).role == .Parallel && steam is .None { return false }
     if (p.rig(i).role is .Turbine | .Engine) && !p.connect_generator(i, parts) { return false }
     if (p.rig(i).role is .Substation | .ActiveTransformer) && !p.connect_bank(i, parts, blocks, plan) { return false }
-    if (p.rig(i).job == .Grid || (p.rig(i).role is .Cleanroom | .Quarry | .Well | .Station | .Array | .Switch | .DataBank)) && !p.connect_grid(i, parts, blocks, plan) { return false }
+    if (p.rig(i).job == .Grid || (p.rig(i).role is .Monitor | .Cleanroom | .Quarry | .Well | .Station | .Array | .Switch | .DataBank)) && !p.connect_grid(i, parts, blocks, plan) { return false }
     if parts != p.machines[n].multi.parts {
         p.unlink(i, false)
         for part in parts {

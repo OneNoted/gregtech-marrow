@@ -1,0 +1,235 @@
+namespace gregtech
+
+priv const MODULE_DATA: str = "gtceu:monitor"
+priv const MODULE_SCALE: str = "gtceu:monitor_scale"
+priv const SCREEN_TEXT: u8 = 5
+priv const SCREEN_IMAGE: u8 = 6
+
+pub struct Wall {
+    pub width: u32 = 0
+    pub height: u32 = 0
+    pub cells: Vec<u32> = []
+    pub pictures: Vec<u8> = []
+}
+
+priv fn module_item(item: u64) -> bool {
+    item == pattern_id("text_module") || item == pattern_id("image_module")
+}
+
+priv fn Plant.monitor_block(mut p: Plant, dim: i32, c: Cell, k: u64) -> bool needs { marrow.WorldRead } {
+    let block: u64 = p.identify(marrow.WorldRead.get_block(dim, c.x, c.y, c.z))
+    for key in p.rigs.patterns[k].legend[0] {
+        if p.rigs.patterns[k].choices[key.to_u64()].blocks.contains(block) { return true }
+    }
+    false
+}
+
+priv fn Plant.measure_wall(mut p: Plant, s: Place, k: u64, right: u64, up: u64) -> (Cell, u32, u32) needs { marrow.WorldRead } {
+    let first: Cell = s.cell
+    let width: u32 = 1
+    for side in [opposite(right), right] {
+        let c: Cell = s.cell.step(side, 1)
+        while p.monitor_block(s.dim, c, k) {
+            if side != right { first = c }
+            width += 1
+            c = c.step(side, 1)
+        }
+    }
+    let top: Cell = first
+    let height: u32 = 1
+    for side in [up, opposite(up)] {
+        let row: Cell = first.step(side, 1)
+        while true {
+            let count: u32 = 0
+            while count < width && p.monitor_block(s.dim, row.step(right, count.to_i32()), k) { count += 1 }
+            if count != width { break }
+            if side == up { top = row }
+            height += 1
+            row = row.step(side, 1)
+        }
+    }
+    (top, width, height)
+}
+
+pub fn Plant.check_monitor(mut p: Plant, i: u32, k: u64) needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let s: Place = p.machines[n].spot
+    let d: [u64; 3] = directions("LUF", p.machines[n].facing.to_u64(), p.machines[n].roll.to_u64(), false)
+    let (top, width, height): (Cell, u32, u32) = p.measure_wall(s, k, d[0], d[1])
+    let last: Cell = top.step(d[0], width.to_i32() - 1).step(d[1], 1 - height.to_i32())
+    p.machines[n].multi.bounds = .Some(Bounds.between(top.step(d[0], -1).step(d[1], 1), last.step(d[0], 1).step(d[1], -1)))
+    if width < 2 || height < 2 { p.unlink(i, true); return }
+    let plan: Plan = Plan { bounds: Bounds.between(top, last) }
+    let (blocks, states): (Vec<u64>, Vec<u32>) = p.read_box(s.dim, plan.bounds)
+    for y in 0..height {
+        for x in 0..width {
+            let c: Cell = top.step(d[0], x.to_i32()).step(d[1], -y.to_i32())
+            plan.checks.push(Check { index: plan.bounds.index(c), letter: if c == s.cell { 1 } else { 0 } })
+        }
+    }
+    plan.ends.push(plan.checks.len())
+    if p.rigs.patterns[k].check(plan, blocks) != .Formed || !p.attach(i, plan, blocks, states) { p.unlink(i, true); return }
+    let wall: Wall = Wall { width, height }
+    p.machines[n].multi.required.clear()
+    for c in plan.checks {
+        let cell: Cell = plan.bounds.cell(c.index)
+        p.machines[n].multi.required.push(cell)
+        if p.find(Place { dim: s.dim, cell }) is .Some(h) && p.rig(h).role == .Display { wall.cells.push(h) } else { wall.cells.push(std.u32.MAX) }
+    }
+    p.machines[n].current.grid.wall = move wall
+    p.machines[n].multi.formed = true
+    p.machines[n].work.dirty = true
+    p.wake(i)
+}
+
+pub fn Plant.monitor_numbers(p: Plant, i: u32) -> Vec<i32> {
+    let wall: view Wall = p.machines[i.to_u64()].current.grid.wall
+    let out: Vec<i32> = [wall.width.to_i32(), wall.height.to_i32()]
+    for h in wall.cells {
+        if out.len() >= 202 { break }
+        out.push(if h == std.u32.MAX { -1 } else { p.machines[h.to_u64()].multi.limit.to_i32() })
+    }
+    move out
+}
+
+priv fn local_sprite(path: str) -> bool {
+    if path.contains("..") || !path.ends_with(".png") || !path.contains(":textures/") { return false }
+    for j in 0..path.len() {
+        let c: u8 = path.byte(j)
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c is '/' | ':' | '_' | '-' | '.') { return false }
+    }
+    true
+}
+
+pub fn Plant.edit_module(mut p: Plant, i: u32, bytes: [u8]) needs { marrow.WorldWrite } {
+    if bytes.len() < 2 || bytes.len() > 514 || bytes[1] < 10 || bytes[1] > 17 { return }
+    let n: u64 = i.to_u64()
+    let slot: u64 = (bytes[1].to_u64() - 10) % 4
+    let item: Stack = p.machines[n].items[slot]
+    if !module_item(item.item) { return }
+    if item.item == pattern_id("image_module") && bytes.len() > 2 && !local_sprite(std.text.from_utf8_lossy(bytes[2..])) { return }
+    if bytes[1] >= 14 {
+        let scale: u32 = std.num.parse_u32(std.text.from_utf8_lossy(bytes[2..])) catch { _ => return }
+        if item.item != pattern_id("text_module") || !item.note(MODULE_SCALE, std.num.clamp(scale, 1, 1000).to_i64()) { return }
+    } else if !item.mark(MODULE_DATA, std.slice.to_vec(bytes[2..])) { return }
+    p.machines[n].items[slot] = item
+    p.machines[n].work.dirty = true
+    p.wake(i)
+}
+
+pub fn Plant.choose_group(mut p: Plant, i: u32, cell: u64) {
+    let n: u64 = i.to_u64()
+    if !p.machines[n].multi.formed || cell >= p.machines[n].current.grid.wall.cells.len() { return }
+    let h: u32 = p.machines[n].current.grid.wall.cells[cell]
+    if h == std.u32.MAX { return }
+    p.machines[h.to_u64()].multi.limit = (p.machines[h.to_u64()].multi.limit + 1) % 4
+    p.machines[n].work.dirty = true
+    p.wake(i)
+}
+
+pub fn Plant.monitor_tick(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status == .Paused { return false }
+    let tier: u8 = p.machines[n].current.grid.tier
+    let cost: i64 = volts(tier) * 15 / 16
+    let interval: u32 = std.num.max(1, 160u32 >> (std.num.max(1, tier) - 1).to_u32())
+    p.machines[n].work.eu = cost
+    if !p.draw_grid(i, cost) {
+        p.machines[n].work.status = .Waiting
+        p.machines[n].work.progress = std.num.max(3, p.machines[n].work.progress) - 2
+        return false
+    }
+    p.machines[n].work.status = .Working
+    p.machines[n].work.progress = (p.machines[n].work.progress + 1) % interval
+    if p.machines[n].work.progress == 0 || p.machines[n].work.dirty {
+        let pixels: Vec<u8> = p.monitor_pictures(i)
+        p.machines[n].current.grid.wall.pictures = move pixels
+        p.machines[n].work.dirty = false
+    }
+    true
+}
+
+priv fn display_scale(s: Stack) -> u64 needs { marrow.WorldRead } {
+    std.num.clamp(noted(s.meta, MODULE_SCALE) ?? 100, 1, 1000).to_u64()
+}
+
+priv fn Plant.monitor_text(p: Plant, i: u32, data: [u8]) -> Vec<u8> {
+    let (energy, capacity): (i64, i64) = (0, 0)
+    for h in p.machines[i.to_u64()].current.grid.hatches {
+        energy += p.machines[h.to_u64()].energy
+        capacity += p.rig(h).power.capacity
+    }
+    let text: str = std.text.from_utf8_lossy(data).replace("\\n", "\n").replace("{block}", "█")
+        .replace("{tick}", "${p.clock}").replace("{energy}", "$energy").replace("{energyCapacity}", "$capacity")
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_str(text)
+    bytes.into_vec()
+}
+
+priv fn Plant.monitor_pictures(p: Plant, i: u32) -> Vec<u8> needs { marrow.WorldRead } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let wall: view Wall = m.current.grid.wall
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for slot in 0..4u64 {
+        let item: Stack = m.items[slot]
+        if !module_item(item.item) { continue }
+        let data: Vec<u8> = component_bytes(item.meta, MODULE_DATA)
+        if data.is_empty() || data.len() > 512 { continue }
+        let image: bool = item.item == pattern_id("image_module")
+        if image && !local_sprite(std.text.from_utf8_lossy(data)) { continue }
+        if !image {
+            data = p.monitor_text(i, data)
+            if data.len() > 512 { continue }
+        }
+        let (left, top, right, bottom, count): (u32, u32, u32, u32, u32) = (wall.width, wall.height, 0, 0, 0)
+        for j in 0..wall.cells.len() {
+            let h: u32 = wall.cells[j]
+            if h == std.u32.MAX || p.machines[h.to_u64()].multi.limit.to_u64() != slot { continue }
+            let (x, y): (u32, u32) = (j.to_u32() % wall.width, j.to_u32() / wall.width)
+            left = std.num.min(left, x)
+            top = std.num.min(top, y)
+            right = std.num.max(right, x)
+            bottom = std.num.max(bottom, y)
+            count += 1
+        }
+        if count == 0 { continue }
+        let (width, height): (u32, u32) = (right - left + 1, bottom - top + 1)
+        if width * height != count { continue }
+        let h: u32 = wall.cells[(top * wall.width + left).to_u64()]
+        let shape: u64 = width.to_u64() | height.to_u64() << 16 | m.roll.to_u64() << 32 | display_scale(item) << 34
+        put_picture(mut b, FacePicture { cell: p.machines[h.to_u64()].spot.cell, side: m.facing.to_u64(), layer: if image { SCREEN_IMAGE } else { SCREEN_TEXT }, sprite: shape, count: data.len().to_u32() })
+        b.push_bytes(data)
+    }
+    b.into_vec()
+}
+
+pub fn Window.monitor_panel(mut w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    let v: view Vec<i32> = w.view.numbers
+    write_text("gt.title", localized("block.gtceu.central_monitor"), x + 7.0, y + 6.0, 0.9, INK)
+    frame("base/background_inverse", (x + 7.0, y + 19.0), (89.0, 88.0))
+    if w.view.formed && v.len() >= 2 && v[0] > 0 && v[1] > 0 {
+        let step: f32 = std.num.min(18.0, 82.0 / std.num.max(v[0], v[1]).to_f32())
+        for j in 2..v.len() {
+            if v[j] < 0 { continue }
+            let col: f32 = ((j - 2) % v[0].to_u64()).to_f32()
+            let row: f32 = ((j - 2) / v[0].to_u64()).to_f32()
+            let rect: marrow.Rect = marrow.rect(x + 10.0 + col * step, y + 22.0 + row * step, step, step)
+            solid(rect, [0x235562ffu32, 0x753649ff, 0x4c6037ff, 0x523e80ff][v[j].to_u64() % 4])
+            let name: str = filled(localized("gtceu.gui.central_monitor.group_default_name"), ["${v[j] + 1}"])
+            write_text("gt.group.$j", "${v[j] + 1}", rect.x + step * 0.25, rect.y + step * 0.25, step / 20.0, WHITE_INK)
+            if marrow.Ui.sense("gt.screen.$j", marrow.UiRole.Button, name, rect).clicked { w.asks.push([ASK_PANEL, 48 + j.to_u8()]) }
+        }
+        write_text("gt.usage", "${w.view.eu} EU/t", x + 8.0, y + 109.0, 0.8, INK)
+        w.control(x + 221.0, y + 104.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
+    } else { write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 9.0, y + 32.0, 0.65, WHITE_INK) }
+    for j in 0..w.view.items.len() {
+        let s: Stack = w.view.items[j]
+        let top: f32 = y + 20.0 + j.to_f32() * 23.0
+        let label: str = filled(localized("gtceu.gui.central_monitor.group_default_name"), ["${j + 1}"])
+        if module_item(s.item) {
+            let text: bool = s.item == pattern_id("text_module")
+            w.setting(x + 122.0, top, if text { 85.0 } else { 120.0 }, 10 + j.to_u8(), std.text.from_utf8_lossy(component_bytes(s.meta, MODULE_DATA)), label)
+            if text { w.setting(x + 209.0, top, 33.0, 14 + j.to_u8(), "${display_scale(s)}", localized("gtceu.gui.central_monitor.text_scale")) }
+        } else { write_text("gt.name.$j", label, x + 125.0, top + 5.0, 0.85, INK) }
+    }
+}

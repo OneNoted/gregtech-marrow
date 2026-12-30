@@ -1,0 +1,65 @@
+namespace gregtech
+
+priv fn set_module(mut p: Plant, slot: u8, name: str, value: str) needs { marrow.WorldWrite } {
+    p.machines[0].items[slot.to_u64()] = Stack { item: pattern_id(name), count: 1 }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(ASK_COVER)
+    b.push_byte(10 + slot)
+    b.push_str(value)
+    p.edit_module(0, b.view_of())
+}
+
+test "monitor measures a wall, groups text and local images, stops drawing on loss of power and saves the groups" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = plant_at(mut p, "central_monitor", BASE)
+        for (state, name) in [(500u32, "central_monitor"), (501, "lv_energy_input_hatch"), (502, "monitor"), (503, "advanced_monitor"), (504, "frostproof_machine_casing")] {
+            p.structures.names.insert(state, pattern_id(name))
+        }
+        for y in 0..2i32 {
+            for x in 0..4i32 {
+                let state: u32 = if y == 1 { if x == 3 { 503 } else { 502 } } else if x < 2 { 500 + x.to_u32() } else { 504 }
+                marrow.WorldWrite.set_block(0, BASE.x - x, BASE.y + y, BASE.z, state)
+            }
+        }
+        p.inspect_changes()
+        assert p.machines[0].multi.formed
+        let v: Vec<i32> = p.monitor_numbers(i)
+        assert v[0] == 4 && v[1] == 2 && v[2] == 0 && v[6] == -1
+        let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        p.machines[h].energy = 60
+        set_module(mut p, 0, "text_module", "Fusion")
+        let path: str = "gtceu:textures/item/data_orb.png"
+        set_module(mut p, 1, "image_module", path)
+        assert !local_sprite("file:///etc/hosts") && !local_sprite("gtceu:textures/../x.png")
+        p.control(i, 53)
+        assert p.run_multi(i) && p.machines[h].energy == 30
+        let f: Faces = Faces {}
+        f.read(p.pictures(0, BASE.middle(), Buckets {}))?
+        assert f.visible.len() == 2 && f.visible[0].sprite & 0xffffffff == 65539 && f.visible[1].sprite & 0xffffffff == 65537
+        assert std.text.from_utf8_lossy(f.screens[0].text) == "Fusion" && f.screens[1].sprite == id_of(path)
+        set_module(mut p, 0, "text_module", "EU\\n{energy}/{energyCapacity}")
+        p.edit_module(i, [ASK_COVER, 14, 56, 48])
+        assert display_scale(p.machines[0].items[0]) == 80
+        p.machines[h].energy = 60
+        assert p.run_multi(i)
+        f.read(p.pictures(0, BASE.middle(), Buckets {}))?
+        assert std.text.from_utf8_lossy(f.screens[0].text) == "EU\n30/1024"
+        let meta: Vec<(u32, Vec<u8>)> = []
+        for s in p.machines[0].items { if s.meta != 0 && patch_of(s.meta) is .Some(bytes) { meta.push((s.meta, bytes)) } }
+        let bytes: Vec<u8> = p.save(meta)
+        let names: Map<u32, u64> = std.mem.replace(mut p.structures.names, Map.new())
+        p.forget()
+        p.structures.names = move names
+        p.load(bytes, { data => marrow.WorldWrite.component_merge(0, data) })?
+        p.inspect_changes()
+        assert p.run_multi(i) && p.monitor_numbers(i)[5] == 1
+        assert !p.pictures(0, BASE.middle(), Buckets {}).is_empty()
+        assert !p.run_multi(i) && p.pictures(0, BASE.middle(), Buckets {}).is_empty()
+        p.changed(p.machines[h].spot, true)
+        assert !p.machines[0].multi.formed
+    }
+}

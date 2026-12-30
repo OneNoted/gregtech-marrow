@@ -1,0 +1,73 @@
+namespace gregtech
+
+pub struct ScreenContent {
+    pub sprite: u64 = 0
+    pub text: Vec<u8> = []
+    pub lines: Vec<(u32, u16)> = []
+    pub longest: u32 = 1
+}
+
+pub fn screen_content(data: [u8], sprite: u64) -> ScreenContent {
+    let content: ScreenContent = ScreenContent { text: std.slice.to_vec(data), sprite }
+    let start: u64 = 0
+    for j in 0..=data.len() {
+        if j != data.len() && data[j] != 10 { continue }
+        content.lines.push((start.to_u32(), (j - start).to_u16()))
+        content.longest = std.num.max(content.longest, (j - start).to_u32())
+        start = j + 1
+    }
+    move content
+}
+
+priv fn screen_quat(side: u64, roll: u64) -> [f32; 4] {
+    let q: [f32; 4] = ORIENT[side]
+    let c: f32 = [1.0f32, QUARTER_TURN, 0.0, -QUARTER_TURN][roll]
+    let s: f32 = [0.0f32, QUARTER_TURN, 1.0, QUARTER_TURN][roll]
+    [q[0] * c + q[1] * s, q[1] * c - q[0] * s, q[2] * c + q[3] * s, q[3] * c - q[2] * s]
+}
+
+pub fn Faces.draw_screen(mut f: Faces, pic: FacePicture, camera: marrow.CameraPose) needs { marrow.Gpu } {
+    let width: f64 = (pic.sprite & 65535).to_f64()
+    let height: f64 = ((pic.sprite >> 16) & 65535).to_f64()
+    let roll: u64 = (pic.sprite >> 32) & 3
+    let axes: [u64; 3] = directions("LUF", pic.side, roll, false)
+    let cell: marrow.Vec3d = pic.cell.middle()
+    let pos: [f64; 3] = [cell.x, cell.y, cell.z]
+    for j in 0..3u64 {
+        let offset: f64 = [(width - 1.0) * 0.5, (1.0 - height) * 0.5, 0.508][j]
+        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[axes[j]]
+        pos[0] += dx.to_f64() * offset
+        pos[1] += dy.to_f64() * offset
+        pos[2] += dz.to_f64() * offset
+    }
+    let quat: [f32; 4] = screen_quat(pic.side, roll)
+    let index: u64 = pic.count.to_u64()
+    if pic.layer == SCREEN_TEXT {
+        let content: view ScreenContent = f.screens[index]
+        let rows: f32 = content.lines.len().to_f32()
+        let fit: f32 = std.num.min(height.to_f32() / (12.0 * rows), width.to_f32() / (7.0 * content.longest.to_f32()))
+        let scale: f32 = std.num.min(64.0, fit * (pic.sprite >> 34).to_f32() / 100.0)
+        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[axes[1]]
+        for j in 0..content.lines.len() {
+            let (start, length): (u32, u16) = content.lines[j]
+            if length == 0 { continue }
+            let y: f64 = ((rows - 1.0 - 2.0 * j.to_f32()) * 5.0 * scale).to_f64()
+            let cmd: marrow.WorldTextCmd = marrow.WorldTextCmd {
+                pos: [pos[0] + dx.to_f64() * y, pos[1] + dy.to_f64() * y, pos[2] + dz.to_f64() * y]
+                quat, scale, rgba: WHITE_INK, bg_rgba: 0, text_off: start, text_len: length
+                block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_CENTER | marrow.WORLD_TEXT_FLAG_VCENTER | marrow.WORLD_TEXT_FLAG_FULLBRIGHT, pad: 0
+            }
+            let _ = marrow.Gpu.world_text_draw([cmd], content.text.view_of())
+        }
+    } else {
+        let key: u64 = f.screens[index].sprite
+        let mesh: u32 = f.mesh(key)
+        if mesh == 0 { return }
+        let instance: marrow.MeshInstance = marrow.MeshInstance {
+            rel_pos_sx: [(pos[0] - camera.x).to_f32(), (pos[1] - camera.y).to_f32(), (pos[2] - camera.z).to_f32(), width.to_f32()]
+            quat, scale_yz: [height.to_f32(), 1.0], uv_rect: [0, 0, 65535, 65535]
+            rgba_le: 0xffffffff, light_mat: [240, 240, 32, 255], meta: [0; 4]
+        }
+        marrow.Gpu.mesh_draw_instanced(mesh, [instance])
+    }
+}

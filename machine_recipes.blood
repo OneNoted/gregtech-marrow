@@ -1,0 +1,146 @@
+namespace gregtech
+
+pub const MACHINE_FILE: str = "data/gtceu/machine_recipes.bin"
+pub const ITEM: u8 = 1
+pub const ITEM_TAG: u8 = 2
+pub const CIRCUIT: u8 = 3
+pub const FLUID: u8 = 4
+pub const FLUID_TAG: u8 = 5
+pub const CLEANROOM: u8 = 6
+pub const DIMENSION: u8 = 7
+pub const ADJACENT_FLUID: u8 = 8
+pub const RESEARCH: u8 = 9
+pub const HAZARD: u8 = 10
+
+@derive(Copy)
+pub struct Stuff {
+    pub kind: u8
+    pub what: u64
+    pub data: u64 = 0
+    pub amount: u32 = 1
+    pub chance: u16 = 10000
+    pub max_chance: u16 = 10000
+    pub boost: i16 = 0
+}
+
+@derive(Copy)
+pub struct MachineRecipe {
+    pub id: u64
+    pub kind: u64
+    pub category: u64
+    pub ticks: u32
+    pub eu: i64
+    pub ebf_temp: u32 = 0
+    pub eu_to_start: u32 = 0
+    pub cwu: u32 = 0
+    pub solder_multiplier: u8 = 1
+    pub duration_is_total_cwu: bool = false
+    pub hide_duration: bool = false
+    pub scan_for_research: bool = false
+    pub disable_distillery: bool = false
+    pub start: u64
+    pub outputs: u64
+    pub conditions: u64
+    pub end: u64
+}
+
+pub struct MachineTable {
+    pub recipes: Vec<MachineRecipe> = []
+    pub stuff: Vec<Stuff> = []
+}
+
+pub struct BadRecipeFile {}
+
+priv const RECIPE_MAGIC: u32 = 0x31525447
+priv const MAX_INPUTS: u64 = 16
+
+pub fn MachineTable.encode(t: MachineTable, rules: u64) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(24 + t.recipes.len() * 52 + t.stuff.len() * 27)
+    b.push_u32_le(RECIPE_MAGIC)
+    b.push_u32_le(t.recipes.len().to_u32())
+    b.push_u32_le(rules.to_u32())
+    b.push_u32_le(t.stuff.len().to_u32())
+    for r in t.recipes {
+        b.push_u64_le(r.id)
+        b.push_u64_le(r.kind)
+        b.push_u64_le(r.category)
+        b.push_u32_le(r.ticks)
+        b.push_u64_le(r.eu.to_u64())
+        b.push_u32_le(r.ebf_temp)
+        b.push_u32_le(r.eu_to_start)
+        b.push_u32_le(r.cwu)
+        assert r.outputs - r.start <= MAX_INPUTS && r.end - r.outputs <= 255
+        b.push_byte((r.outputs - r.start).to_u8())
+        b.push_byte((r.conditions - r.outputs).to_u8())
+        b.push_byte((r.end - r.conditions).to_u8())
+        let flags: u8 = r.solder_multiplier << 4
+        if r.duration_is_total_cwu { flags |= 1 }
+        if r.hide_duration { flags |= 2 }
+        if r.scan_for_research { flags |= 4 }
+        if r.disable_distillery { flags |= 8 }
+        b.push_byte(flags)
+    }
+    for s in t.stuff {
+        b.push_u64_le(s.what)
+        b.push_u64_le(s.data)
+        b.push_u32_le(s.amount)
+        b.push_u16_le(s.chance)
+        b.push_u16_le(s.max_chance)
+        b.push_u16_le(s.boost.to_u16())
+        b.push_byte(s.kind)
+    }
+    let sum: u64 = std.hash.xxh64(b.view_of(), 0)
+    b.push_u64_le(sum)
+    b.into_vec()
+}
+
+pub fn MachineTable.decode(bytes: [u8]) -> MachineTable fails { BadRecipeFile } {
+    let b: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    if (b.u32_le() ?? 0) != RECIPE_MAGIC { fail BadRecipeFile {} }
+    let count: u64 = (b.u32_le() ?? 0).to_u64()
+    let rules: u64 = (b.u32_le() ?? 0).to_u64()
+    let size: u64 = (b.u32_le() ?? 0).to_u64()
+    if rules > count || bytes.len() != 24 + count * 52 + size * 27 { fail BadRecipeFile {} }
+    let tail: std.bytes.Reader = std.bytes.Reader.new(bytes[bytes.len() - 8..])
+    if (tail.u64_le() ?? 0) != std.hash.xxh64(bytes[..bytes.len() - 8], 0) { fail BadRecipeFile {} }
+    let recipes: Vec<MachineRecipe> = Vec.with_capacity(count)
+    let start: u64 = 0
+    for _ in 0..count {
+        let id: u64 = b.u64_le() ?? 0
+        let kind: u64 = b.u64_le() ?? 0
+        let category: u64 = b.u64_le() ?? 0
+        let ticks: u32 = b.u32_le() ?? 0
+        let eu: i64 = (b.u64_le() ?? 0).to_i64()
+        let temp: u32 = b.u32_le() ?? 0
+        let energy: u32 = b.u32_le() ?? 0
+        let cwu: u32 = b.u32_le() ?? 0
+        let outputs: u64 = start + (b.u8() ?? 0).to_u64()
+        let conditions: u64 = outputs + (b.u8() ?? 0).to_u64()
+        let end: u64 = conditions + (b.u8() ?? 0).to_u64()
+        let flags: u8 = b.u8() ?? 0
+        if outputs == start || outputs - start > MAX_INPUTS || end > size { fail BadRecipeFile {} }
+        recipes.push(MachineRecipe {
+            id, kind, category, ticks, eu, cwu, start, outputs, conditions, end
+            ebf_temp: temp, eu_to_start: energy, solder_multiplier: flags >> 4
+            duration_is_total_cwu: flags & 1 != 0, hide_duration: flags & 2 != 0
+            scan_for_research: flags & 4 != 0, disable_distillery: flags & 8 != 0
+        })
+        start = end
+    }
+    if start != size { fail BadRecipeFile {} }
+    let stuff: Vec<Stuff> = Vec.with_capacity(size)
+    for _ in 0..size {
+        let s: Stuff = Stuff {
+            what: b.u64_le() ?? 0
+            data: b.u64_le() ?? 0
+            amount: b.u32_le() ?? 0
+            chance: b.u16_le() ?? 0
+            max_chance: b.u16_le() ?? 0
+            boost: (b.u16_le() ?? 0).to_i16()
+            kind: b.u8() ?? 0
+        }
+        if s.kind < ITEM || s.kind > HAZARD || s.amount == 0 || s.max_chance == 0 { fail BadRecipeFile {} }
+        stuff.push(s)
+    }
+    MachineTable { recipes: move recipes, stuff: move stuff }
+}

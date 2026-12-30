@@ -1,0 +1,18 @@
+namespace gregtech
+
+test "the binary rejects cuts, changed bytes and trailing junk" {
+    let table: MachineTable = MachineTable {
+        recipes: [MachineRecipe { id: 1, kind: 2, category: 3, ticks: 4, eu: -32, start: 0, outputs: 1, conditions: 2, end: 2 }]
+        stuff: [Stuff { kind: ITEM, what: 10 }, Stuff { kind: ITEM, what: 11, chance: 3333, max_chance: 9999, boost: -10 }]
+    }
+    let bytes: Vec<u8> = table.encode(0)
+    for i in 0..bytes.len() { assert (try MachineTable.decode(bytes.view_of()[..i])).is_err() }
+    let book: RecipeBook = RecipeBook.index(MachineTable.decode(bytes)?, RecipeTags {})
+    assert book.find(2, [RecipeSlot { what: 10, amount: 1 }], [], .None) == .Some(0)
+    assert book.table.recipes[0].eu == -32 && book.table.stuff[1].boost == -10
+    bytes[70] ^= 1
+    assert (try MachineTable.decode(bytes)).is_err()
+    bytes[70] ^= 1
+    bytes.push(0)
+    assert (try MachineTable.decode(bytes)).is_err()
+}

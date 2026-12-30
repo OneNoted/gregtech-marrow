@@ -170,6 +170,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
         .Pipe => p.flow(i),
         .Cable => p.cool(i),
+        .Electric => p.drive(i),
         .Drum => p.pour_out(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
@@ -222,6 +223,7 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if holds.amount > 0 { return holds.fluid == fluid }
     let wanted: str = match p.rig(i).job {
         .Steam => "c:steam",
+        .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
         .Nothing | .Pipe | .Cable | .Crate => return false,
@@ -241,6 +243,7 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
+    if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
     let .Some(i) = p.proxy(part) else { return 0 }
     for t in 0..p.machines[i.to_u64()].tanks.len() {
@@ -253,6 +256,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
+    if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
     let .Some(i) = p.proxy(part) else { return 0 }
     let n: u64 = i.to_u64()
@@ -280,5 +284,5 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
-    match p.rig(i).job { .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
+    match p.rig(i).job { .Electric => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
 }

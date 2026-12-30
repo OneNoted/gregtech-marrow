@@ -9,6 +9,7 @@ pub enum Job {
     SolarBoiler
     Pipe
     Cable
+    Electric
     Drum
     Crate
 }
@@ -46,6 +47,7 @@ pub struct Rig {
     pub recipes: Vec<u64>
     pub items_in: u64 = 0
     pub items_out: u64 = 0
+    pub fluids_in: u64 = 0
     pub tanks: Vec<u32> = []
     pub bears: Bearing
 }
@@ -192,6 +194,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
             .LiquidBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK, STEAM_TANK],
             _ => {},
         }
+        configure_drive(mut rig, m, rigs)
         configure_part(mut rig, m)
         if rig.role == .Reservoir { rig.stock(materials) }
         rigs.push(move rig)

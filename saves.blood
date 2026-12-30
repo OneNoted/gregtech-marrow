@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 4
+priv const SAVE_VERSION: u16 = 5
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -49,6 +49,10 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
     put_assembly(mut b, m, clock)
     b.push_byte(m.current.mode)
     b.push_u32_le(m.wiring.kelvin + m.wiring.heat)
+    b.push_byte(m.current.automatic)
+    b.push_byte(m.current.allow)
+    b.push_byte(m.current.circuit ?? 255)
+    b.push_u32_le(m.work.parallel)
 }
 
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
@@ -154,6 +158,13 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         }
         if version >= 4 {
             p.machines[i].wiring.kelvin = std.num.clamp(word(mut r)?, 293, 3000)
+        }
+        if version >= 5 {
+            p.machines[i].current.automatic = small(mut r)? & 3
+            p.machines[i].current.allow = small(mut r)? & 3
+            let c: u8 = small(mut r)?
+            if c <= 32 { p.machines[i].current.circuit = .Some(c) }
+            p.machines[i].work.parallel = std.num.clamp(word(mut r)?, 1, 65536)
         }
         if rig is .None { p.remove(i.to_u32()) }
     }

@@ -4,7 +4,7 @@ priv const PAGE: u64 = 64
 priv const MOST_MOVED: i64 = 2147483647
 
 priv fn Rig.trades(r: Rig) -> bool {
-    r.items_in + r.items_out > 0 || r.freight.rate > 0 || r.role is .Valve | .CokeHatch
+    r.items_in + r.items_out > 0 || r.freight.rate > 0 || r.role is .ItemEnd | .CokeHatch
 }
 
 pub fn Plant.hang_doors(mut p: Plant) needs { marrow.WorldWrite } {

@@ -167,11 +167,16 @@ pub fn Plant.push_items(mut p: Plant, source: u32, dest: Place, face: u64, s: St
     }
     let moved: u32 = 0
     let tried: Vec<(u64, u32)> = []
+    let promised: Map<Place, u32> = Map.new()
     for stop in paths.stops {
         if stop.last == 0 && stop.face == opposite(face) { continue }
         let limit: u32 = p.path_limit(paths, stop, s.of(s.count - moved))
         if limit == 0 { continue }
-        let sent: u32 = p.deliver(source, stop.place, stop.face, s.of(limit), preview)
+        let body: Place = if p.find(stop.place) is .Some(at) { p.machines[(p.proxy(at) ?? at).to_u64()].spot } else { stop.place }
+        let before: u32 = if preview { promised.lookup(body) ?? 0 } else { 0 }
+        let sent: u32 = p.deliver(source, stop.place, stop.face, s.of(limit + before), preview)
+        sent -= std.num.min(sent, before)
+        if preview && sent > 0 { promised.insert(body, before + sent) }
         if sent > 0 { p.record_delivery(paths, stop.last, sent) }
         if preview && sent > 0 { tried.push((stop.last, sent)) }
         moved += sent

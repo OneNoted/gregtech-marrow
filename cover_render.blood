@@ -30,6 +30,7 @@ pub struct FacePicture {
 pub struct Faces {
     pub screens: Vec<ScreenContent> = []
     pub lines: Vec<marrow.WorldTextCmd> = []
+    batch: Vec<marrow.MeshInstance> = []
     pub ring: u32 = 0
     pub brews: Map<u64, u32> = Map.new()
     pub plates: Map<u64, u32> = Map.new()
@@ -229,7 +230,8 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
         f.epoch = epoch
     }
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
-    let run: Vec<marrow.MeshInstance> = []
+    let run: Vec<marrow.MeshInstance> = std.mem.replace(mut f.batch, [])
+    run.clear()
     let (sprite, mesh): (u64, u32) = (0, 0)
     for k in 0..f.visible.len() {
         let pic: FacePicture = f.visible[k]
@@ -258,6 +260,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
         })
     }
     if !run.is_empty() { marrow.Gpu.mesh_draw_instanced(mesh, run) }
+    f.batch = move run
 }
 
 pub fn away_from(camera: marrow.CameraPose, at: marrow.Vec3d, side: u64) -> bool {

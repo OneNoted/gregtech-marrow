@@ -69,3 +69,26 @@ test "hazard progression caps stages and stops idle healing at twice the limit" 
     h.treat(false)
     assert h == (Health {})
 }
+
+test "a deadly illness ends with the death" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let id: (u64, u64) = patient(7)
+        let sick: Health = Health {}
+        sick.levels[11] = 4000
+        m.plant.patients.insert(id, sick)
+        m.plant.clock = 3
+        m.plant.expose(7, Exposure {})
+        marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+            st.players[0].hp = 20.0
+        })
+        m.plant.clock = 13
+        m.plant.expose(7, Exposure {})
+        let hp: f32 = if marrow.WorldRead.player_vitals(7) is .Some(v) { v.health } else { 0.0 }
+        assert hp > 0.0 && m.plant.patients.lookup(id) is .None
+    }
+}

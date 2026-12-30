@@ -102,3 +102,13 @@ test "pollution lets a scrubber run circuit one for 200 ticks at 15 EU and scale
         assert !p.air.zones.contains((0, 0, 0)) && p.air.zones.lookup((0, 1, 1)) == .Some(20000)
     }
 }
+
+test "fading pollution allocates nothing" {
+    let p: Plant = hammer_plant(10000)
+    p.air.enabled = true
+    for x in 0..100i32 { p.air.zones.insert((0, x, 0), 500) }
+    p.spread_pollution()
+    let before: u64 = std.perf.heap_allocs()
+    for _ in 0..20 { p.spread_pollution() }
+    assert std.perf.heap_allocs() == before
+}

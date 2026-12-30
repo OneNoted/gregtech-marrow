@@ -60,6 +60,13 @@ pub fn fluid_in(meta: u32) -> (u64, u32) needs { marrow.WorldRead } {
     (r.u64_le() ?? 0, r.u32_le() ?? 0)
 }
 
+pub fn Mod.fluid_held(m: Mod, s: Stack) -> u64 needs { marrow.WorldRead } {
+    if s.is_empty() { return 0 }
+    if m.plant.rigs.buckets.full.lookup(s.item) is .Some(fluid) { return fluid }
+    let (fluid, amount): (u64, u32) = fluid_in(s.meta)
+    if amount > 0 { fluid } else { potion_in(s) ?? 0 }
+}
+
 pub fn Vessel.takes(v: Vessel, fluid: u64, facts: Map<u64, FluidFact>) -> bool {
     let .Some(f) = facts.lookup(fluid) else { return false }
     v.bears.holds(f) && (v.only.is_empty() || v.only.contains(fluid))

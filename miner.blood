@@ -205,7 +205,7 @@ pub fn Plant.mine(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         if p.machines[n].drill.pipe == 0 { p.machines[n].drill.pipe = y }
         p.machines[n].drill.begun = true
     }
-    let fuel: bool = if large { p.machines[n].drill.full || p.feed_quarry(i) } else { p.fuelled(i, kind) }
+    let fuel: bool = if large { p.feed_quarry(i, p.machines[n].drill.full) } else { p.fuelled(i, kind) }
     if !fuel {
         p.machines[n].work.status = .Idle
         return exports || p.machines[n].vent

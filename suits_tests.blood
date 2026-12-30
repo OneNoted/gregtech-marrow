@@ -128,3 +128,19 @@ test "nano armour takes the look of an advanced chestplate and gives it back" {
         assert worn_look(legs).is_empty()
     }
 }
+
+test "the last drops of fuel do not keep a jetpack flying" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let jet_id: u64 = id_of("gtceu:liquid_fuel_jetpack")
+        let oil: u64 = pattern_id("oil_medium")
+        let jet: Stack = m.plant.rigs.vessels.filled(Stack { item: jet_id, count: 1 }, oil, 40) ?? Stack {}
+        assert fluid_in(jet.meta) == (oil, 40)
+        let .Some(suit) = m.wardrobe.suits.lookup(jet_id) else { assert false; return }
+        assert m.fuel_of(oil, 40) is .None
+        assert !m.jet_ready(jet, suit)
+    }
+}

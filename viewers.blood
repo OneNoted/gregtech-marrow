@@ -30,6 +30,7 @@ pub struct Viewer {
     pub place: Place
     pub carried: Stack = Stack {}
     pub sent: u64 = 0
+    pub stands: Option<Place> = .None
 }
 
 pub fn from_handle(h: marrow.StackHandle) -> Stack {
@@ -69,8 +70,17 @@ priv fn Mod.reachable(m: Mod, v: Viewer) -> bool needs { marrow.WorldRead, marro
     x * x + y * y + z * z <= REACH
 }
 
-pub fn give(player: u32, s: Stack) needs { marrow.WorldWrite } {
-    if !s.is_empty() { let _ = marrow.WorldWrite.player_give(player, s.item, s.meta, s.count) }
+pub fn standing(player: u32) -> Place needs { marrow.WorldRead } {
+    let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+    Place { dim: marrow.WorldRead.player_dim(player), cell: Cell { x: std.f64.floor(at.x).to_i32(), y: std.f64.floor(at.y).to_i32(), z: std.f64.floor(at.z).to_i32() } }
+}
+
+priv fn give_beside(player: u32, s: Stack, beside: Place) needs { marrow.WorldWrite } {
+    if !s.is_empty() && !marrow.WorldWrite.player_give(player, s.item, s.meta, s.count) { drop_at(beside, s) }
+}
+
+pub fn give(player: u32, s: Stack) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !s.is_empty() { give_beside(player, s, standing(player)) }
 }
 
 pub fn Mod.open(mut m: Mod, player: u32, place: Place) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Net } {
@@ -84,7 +94,7 @@ pub fn Mod.open(mut m: Mod, player: u32, place: Place) -> bool needs { marrow.Wo
 
 pub fn Mod.close(mut m: Mod, player: u32) needs { marrow.WorldWrite } {
     let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
-    give(player, m.viewers[at].carried)
+    give_beside(player, m.viewers[at].carried, m.viewers[at].stands ?? m.viewers[at].place)
     let _ = m.viewers.swap_remove(at) catch { _ => return }
 }
 
@@ -114,7 +124,9 @@ pub fn Mod.serve_viewers(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite
     let at: u64 = 0
     while at < m.viewers.len() {
         let player: u32 = m.viewers[at].player
-        if !m.plant.still_open(m.viewers[at]) || !m.reachable(m.viewers[at]) {
+        let alive: bool = if marrow.WorldRead.player_vitals(player) is .Some(v) { v.health > 0.0 } else { false }
+        if alive { m.viewers[at].stands = .Some(standing(player)) }
+        if !alive || !m.plant.still_open(m.viewers[at]) || !m.reachable(m.viewers[at]) {
             m.close(player)
             let _ = marrow.WorldWrite.close_screen(player)
             continue
@@ -151,7 +163,7 @@ priv fn Mod.session(m: Mod, v: Viewer, i: Option<u32>) -> storage.ContainerSessi
     move s
 }
 
-priv fn Mod.keep(mut m: Mod, at: u64, i: Option<u32>, s: storage.ContainerSession) needs { marrow.WorldWrite } {
+priv fn Mod.keep(mut m: Mod, at: u64, i: Option<u32>, s: storage.ContainerSession) needs { marrow.WorldRead, marrow.WorldWrite } {
     let own: u64 = if i is .Some(one) { m.plant.visible_items(one, m.viewers[at].face).len() } else { 0 }
     let player: u32 = m.viewers[at].player
     for id in s.dirty_slots {
@@ -214,6 +226,7 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     }
     if bytes[0] == ASK_PANEL && bytes.len() == 2 {
         if bytes[1] == 5 { return m.repair(i, player, creative) }
+        if m.plant.rig(i).role == .Quarry && bytes[1] is 1 | 2 { return m.plant.quarry_mode(i, bytes[1]) }
         return m.plant.control(i, bytes[1])
     }
     if bytes[0] == ASK_TANK && bytes.len() == 2 { return m.on_tank(at, i, player, bytes[1].to_u64()) }
@@ -262,9 +275,9 @@ pub fn Mod.hear_myself(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite }
 }
 
 pub fn Mod.hear_players(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
-    let bytes: [u8; 512] = [0; 512]
+    let bytes: [u8; 1024] = [0; 1024]
     for _ in 0..MOST_ASKS {
         let .Some((player, size)) = marrow.Net.recv(id_of(TO_SERVER), mut bytes) else { return }
-        if size <= 512 { m.on_ask(player, bytes[..size.to_u64()]) }
+        if size <= 1024 { m.on_ask(player, bytes[..size.to_u64()]) }
     }
 }

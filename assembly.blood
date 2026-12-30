@@ -412,7 +412,10 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             if e.state != marrow.BLOCK_UNLOADED {
                 p.structures.lines.changed(s, p.identify(e.state))
             }
-            if p.structures.own.remove(s) != .Some(e.state) { p.changed(s, false) }
+            if p.structures.own.remove(s) != .Some(e.state) {
+                p.changed(s, false)
+                for side in 0..6u64 { if p.find(neighbour(s, side)) is .Some(near) { p.queue(near) } }
+            }
             if p.find(s) is .Some(i) {
                 if p.identify(e.state) == p.rig(i).id {
                     if p.rig(i).pattern is .Some(_) || p.rig(i).role != .None {

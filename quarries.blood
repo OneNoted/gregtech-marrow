@@ -20,7 +20,7 @@ pub fn Plant.drill_fluid(p: Plant, i: u32) -> u32 {
     (13 - tier.to_u32()) * (std.num.max(tier + 1, voltage) - tier).to_u32()
 }
 
-pub fn Plant.feed_quarry(mut p: Plant, i: u32) -> bool {
+pub fn Plant.feed_quarry(mut p: Plant, i: u32, preview: bool) -> bool {
     let n: u64 = i.to_u64()
     let amount: u32 = p.drill_fluid(i)
     p.machines[n].drill.dry = true
@@ -31,6 +31,7 @@ pub fn Plant.feed_quarry(mut p: Plant, i: u32) -> bool {
         if t.fluid != pattern_id("drilling_fluid") || t.amount < amount { return false }
         p.machines[n].drill.dry = false
         let eu: i64 = volts(p.drill_tier(i)) * 15 / 16
+        if preview { return p.grid_has(i, eu) }
         if !p.draw_grid(i, eu) { return false }
         let _ = p.machines[h.to_u64()].tanks[0].drain(amount)
         return true
@@ -58,13 +59,14 @@ pub fn Plant.mill(mut p: Plant, i: u32, block: u64) -> Option<Vec<Stack>> needs 
     .Some(move drops)
 }
 
-pub fn Plant.quarry_mode(mut p: Plant, i: u32, action: u8) {
+pub fn Plant.quarry_mode(mut p: Plant, i: u32, action: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     if !p.machines[n].multi.formed || p.machines[n].work.status == .Working { return }
     if action == 1 { p.machines[n].drill.silk = !p.machines[n].drill.silk }
     if action == 2 {
+        p.pull_up_pipe(i)
         let d: view Drill = p.machines[n].drill
-        p.machines[n].drill = Drill { radius: d.radius, silk: d.silk, chunks: !d.chunks, pipe: d.pipe }
+        p.machines[n].drill = Drill { radius: d.radius, silk: d.silk, chunks: !d.chunks }
     }
     p.wake(i)
 }

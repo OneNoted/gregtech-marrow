@@ -14,12 +14,12 @@ test "quarries have three radii and consume drilling fluid only with power" {
             let h: u64 = part_of(p, 0, .Input)
             let power: u64 = p.machines[0].current.grid.hatches[0].to_u64()
             p.machines[h].tanks[0] = fuel_tank("drilling_fluid", 100)
-            assert !p.feed_quarry(0) && p.machines[h].tanks[0].amount == 100
+            assert !p.feed_quarry(0, false) && p.machines[h].tanks[0].amount == 100
             p.machines[power].energy = 200000
             p.machines[h].tanks[0].fluid = id_of("minecraft:water")
-            assert !p.feed_quarry(0) && p.machines[power].energy == 200000
+            assert !p.feed_quarry(0, false) && p.machines[power].energy == 200000
             p.machines[h].tanks[0].fluid = pattern_id("drilling_fluid")
-            assert p.feed_quarry(0) && p.machines[power].energy == 200000 - kind.eu
+            assert p.feed_quarry(0, false) && p.machines[power].energy == 200000 - kind.eu
             assert p.machines[h].tanks[0].amount == 100 - cost
             p.machines[0].current.grid.voltage = volts(p.rig(0).tier + 2)
             assert p.drill_fluid(0) == cost * 2 && p.drill_tier(0) == p.rig(0).tier + 1
@@ -48,11 +48,11 @@ test "quarries macerate lead into a bus and can stop, change modes and resume fr
         assert marrow.WorldRead.get_block(0, 3, 63, -4) == COBBLE
         let made: Stack = p.machines[output].items[0]
         assert made.item == pattern_id("crushed_lead_ore") && made.count >= 2 && made.count <= 12
-        p.control(0, 1)
+        p.quarry_mode(0, 1)
         assert !p.machines[0].drill.silk
         p.control(0, 4)
-        p.control(0, 1)
-        p.control(0, 2)
+        p.quarry_mode(0, 1)
+        p.quarry_mode(0, 2)
         assert p.machines[0].drill.chunks && p.machines[0].drill.silk
         let u: User = owner(sim)
         assert p.resize_area(0, u, false) && p.machines[0].drill.radius == 8
@@ -66,5 +66,65 @@ test "quarries macerate lead into a bus and can stop, change modes and resume fr
         let c: Cell = p.machines[power].spot.cell
         p.changed(Place { dim: 0, cell: c }, true)
         assert !p.run_multi(0)
+    }
+}
+
+test "a large miner pays before it mines again after a full bus" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    for x in -2i32..=2 { for z in -2i32..=2 { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) } }
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "ev_large_miner", [])
+        p.ores.blocks.insert(id_of(LEAD))
+        let power: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        let input: u64 = part_of(p, 0, .Input)
+        let output: u64 = part_of(p, 0, .Output)
+        p.machines[input].tanks[0] = fuel_tank("drilling_fluid", 1000)
+        p.machines[power].energy = 100000
+        p.machines[0].offset = 0
+        for k in 0..p.machines[output].items.len() { p.machines[output].items[k] = Stack { item: id_of("minecraft:stone"), count: 64 } }
+        marrow.WorldWrite.set_block(0, 3, 63, -4, ORE)
+        p.clock = 16
+        assert p.run_multi(0) && p.machines[0].drill.full
+        p.machines[power].energy = 0
+        p.machines[input].tanks[0].amount = 0
+        for k in 0..p.machines[output].items.len() { p.machines[output].items[k] = Stack {} }
+        p.clock = 32
+        let _ = p.run_multi(0)
+        assert marrow.WorldRead.get_block(0, 3, 63, -4) == ORE
+    }
+}
+
+test "changing the mode of a large miner starts it again" {
+    let p: Plant = production_plant()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    for x in -2i32..=2 { for z in -2i32..=2 { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) } }
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "ev_large_miner", [])
+        let center: Cell = p.drill_center(0).cell
+        marrow.WorldWrite.set_block(0, center.x, center.y - 1, center.z, state_of(MINER_PIPE))
+        marrow.WorldWrite.set_block(0, center.x, center.y - 2, center.z, state_of(MINER_PIPE))
+        p.machines[0].offset = 0
+        p.machines[0].drill.begun = true
+        p.machines[0].drill.pipe = 0
+        p.machines[0].drill.level = 0
+        p.machines[0].work.status = .Paused
+        p.quarry_mode(0, 2)
+        p.control(0, 4)
+        let power: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        let input: u64 = part_of(p, 0, .Input)
+        p.machines[input].tanks[0] = fuel_tank("drilling_fluid", 1000)
+        p.machines[power].energy = 100000
+        marrow.WorldWrite.set_block(0, 3, 62, -4, ORE)
+        p.ores.blocks.insert(id_of(LEAD))
+        p.clock = 16
+        let _ = p.run_multi(0)
+        p.clock = 17
+        let _ = p.run_multi(0)
+        assert !p.machines[0].drill.done
     }
 }

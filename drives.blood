@@ -65,7 +65,8 @@ pub fn Plant.drive(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marro
     }
     let charging: bool = p.rig(i).batteries > 0 && p.balance(i)
     let active: bool = if p.rig(i).job == .Field { p.operate(i) } else { p.run_batch(i) }
-    if active || charging || pump && p.machines[n].tanks[0].amount > 0 { return true }
+    if active || charging { return true }
+    if pump && p.machines[n].tanks[0].amount > 0 { return p.find(neighbour(p.machines[n].spot, p.machines[n].facing.to_u64())) is .Some(_) }
     let r: view Rig = p.rig(i)
     let h: view Machine = p.machines[n]
     if auto & 1 != 0 {

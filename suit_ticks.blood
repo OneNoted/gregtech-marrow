@@ -280,7 +280,7 @@ priv fn Mod.land(mut m: Mod, player: u32, chest: Option<(Stack, Suit)>) -> bool 
     }
     let .Some((s, suit)) = chest else { return false }
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return false }
-    let full: bool = if s.item == id_of("gtceu:liquid_fuel_jetpack") { m.fuel_of(fluid_in(s.meta).0, fluid_in(s.meta).1) is .Some(_) } else { charge_of(s.meta) >= suit.use_eu }
+    let full: bool = m.jet_ready(s, suit)
     if !m.wardrobe.jets.contains(s.item) || !full || depth < v.health + SAFE_FALL { return false }
     if s.mark(SUIT, [suit_flags(s.meta) & (255 ^ ENGINE_OFF) | HOVER]) { wear_again(player, CHEST_SLOT, s) }
     tell_suit(player, "metaarmor.jetpack.emergency_hover_mode")

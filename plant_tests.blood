@@ -328,3 +328,42 @@ test "stopping after a cycle suspends on the next power failure" {
         assert p.machines[i].work.status == .Paused && !p.machines[i].work.stop_after
     }
 }
+
+test "hatches, pumps and drums without work sleep" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("lv_item_passthrough_hatch", 0)
+        let pump: u64 = p.place("lv_pump", 2)
+        p.machines[pump].energy = 1000
+        p.machines[pump].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 16000, size: 16000 }
+        let drum: u64 = p.place("steel_drum", 4)
+        p.machines[drum].pours = true
+        p.machines[drum].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 1000, size: 32000 }
+        for _ in 0..40 { p.tick() }
+        assert p.awake.is_empty()
+    }
+}
+
+test "a sleeping bus wakes when a chest is put in front of it" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let iron: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 5 }
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_register_block_state(sim, 940, "minecraft:chest", true, marrow.BLOCK_KNOWN, 3.0, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    provide { marrow.SimHost(sim) } {
+        let bus: u64 = p.place("lv_input_bus", 0)
+        p.machines[bus].facing = 5
+        for _ in 0..10 { p.tick() }
+        assert p.awake.is_empty()
+    }
+    marrow.sim_set_container(sim, 0, 1, 64, 0, 1, 0, "")
+    marrow.sim_set_container_slot(sim, 0, 1, 64, 0, 0, to_handle(iron), "", 64, true, true)
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 1, 64, 0, 940)
+        for _ in 0..10 { p.tick() }
+        assert p.machines[0].items[0] == iron
+    }
+}

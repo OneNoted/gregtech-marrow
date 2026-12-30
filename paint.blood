@@ -13,6 +13,7 @@ priv const PLAIN: str = "stained_glass=glass stained_glass_pane=glass_pane terra
 
 @derive(Copy, Eq, Hash)
 pub struct Coat {
+    pub dim: i32
     pub cell: Cell
     pub rgb: u32
     pub rig: u16
@@ -104,13 +105,14 @@ pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     let count: u64 = 0
     let (cx, cz): (i32, i32) = (std.f64.floor(at.x).to_i32() >> 4, std.f64.floor(at.z).to_i32() >> 4)
-    for chunk in p.by_chunk.keys() {
+    for chunk in p.by_chunk.keys_view() {
         if chunk.0 != dim || std.num.max(chunk.1 - cx, cx - chunk.1) > EYESIGHT || std.num.max(chunk.2 - cz, cz - chunk.2) > EYESIGHT { continue }
         let .Some(here) = p.by_chunk.get_view(chunk) else { continue }
         for i in here {
             let m: view Machine = p.machines[i.to_u64()]
             if m.paint == 0 && m.multi.owners.is_empty() { continue }
             if count == MOST_PAINTED { return b.into_vec() }
+            if count == 0 { b.push_u32_le(dim.to_u32()) }
             for v in [m.spot.cell.x, m.spot.cell.y, m.spot.cell.z] { b.push_u32_le(v.to_u32()) }
             let (boss, look): (u16, u32) = p.outfit(m)
             b.push_u32_le(m.paint | look | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
@@ -130,10 +132,10 @@ pub fn Mod.serve_eyes(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     }
 }
 
-priv fn Coat.put(c: Coat, dim: i32, rgba: u32) needs { marrow.Gpu } {
+priv fn Coat.put(c: Coat, rgba: u32) needs { marrow.Gpu } {
     if c.rgb & PAINTED == 0 { return }
     let at: [i32; 3] = [c.cell.x, c.cell.y, c.cell.z]
-    let _ = if c.rgb & ONE_COLOUR != 0 { marrow.Gpu.set_block_tint_batch(dim, rgba, at) } else { marrow.Gpu.set_block_tint_layer_batch(dim, PAINT_LAYER, rgba, at) }
+    let _ = if c.rgb & ONE_COLOUR != 0 { marrow.Gpu.set_block_tint_batch(c.dim, rgba, at) } else { marrow.Gpu.set_block_tint_layer_batch(c.dim, PAINT_LAYER, rgba, at) }
 }
 
 pub fn Mod.see_paint(mut m: Mod) needs { marrow.Gpu, marrow.Net, marrow.WorldRead } {
@@ -143,20 +145,20 @@ pub fn Mod.see_paint(mut m: Mod) needs { marrow.Gpu, marrow.Net, marrow.WorldRea
         let _ = marrow.Net.recv(id_of(TO_EYES), mut bytes.view_of_mut())
         let now: Set<Coat> = Set.new()
         let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+        let dim: i32 = r.i32_le() ?? 0
         while r.i32_le() is .Some(x) {
             let (.Some(y), .Some(z), .Some(rgb), .Some(rig), .Some(boss)) = (r.i32_le(), r.i32_le(), r.u32_le(), r.u16_le(), r.u16_le()) else { break }
-            let _ = now.insert(Coat { cell: Cell { x, y, z }, rgb, rig, boss })
+            let _ = now.insert(Coat { dim, cell: Cell { x, y, z }, rgb, rig, boss })
         }
-        let dim: i32 = marrow.WorldRead.player_dim(m.window.me)
         for old in m.coats.items_view() {
             if now.contains(old) { continue }
-            old.put(dim, 0)
-            if old.boss != 0 { old.undress(dim) }
+            old.put(0)
+            if old.boss != 0 { old.undress() }
         }
         for new in now.items_view() {
             if m.coats.contains(new) { continue }
-            new.put(dim, new.rgb << 8 | 0xff)
-            if new.boss != 0 { new.dress(dim, m.plant.rigs) }
+            new.put(new.rgb << 8 | 0xff)
+            if new.boss != 0 { new.dress(m.plant.rigs) }
         }
         m.coats = move now
     }

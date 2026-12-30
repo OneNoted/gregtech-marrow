@@ -99,7 +99,7 @@ pub fn Mod.store_ask(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { marrow.Wo
         return
     }
     if bytes[0] == ASK_TANK {
-        if kind == .CreativeTank { m.plant.sample_fluid(i, m.plant.rigs.buckets.full.lookup(held.item) ?? 0) }
+        if kind == .CreativeTank { m.plant.sample_fluid(i, m.fluid_held(held)) }
         else { m.on_tank(at, i, m.viewers[at].player, bytes[1].to_u64()); m.plant.machines[n].remember() }
         return
     }
@@ -148,7 +148,8 @@ pub fn Mod.store_front(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool need
     match kind {
         .CreativeChest => m.plant.machines[n].items[0] = s.of(1),
         .CreativeTank => {
-            let .Some(fluid) = m.plant.rigs.buckets.full.lookup(s.item) else { return false }
+            let fluid: u64 = m.fluid_held(s)
+            if fluid == 0 { return false }
             m.plant.sample_fluid(i, fluid)
         },
         .Chest => {

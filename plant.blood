@@ -363,13 +363,14 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
     if (p.clock + p.machines[n].offset.to_u64()) % 5 != 0 { return true }
     let s: Place = p.machines[n].spot
     if !p.allows(i, DOWN, Stack { item: t.fluid, count: 1 }, true, false) { return true }
-    let moved: u32 = p.offer_fluid(Place { dim: s.dim, cell: s.cell.step(DOWN, 1) }, UP, t.fluid, t.amount)
+    let below: Place = neighbour(s, DOWN)
+    let moved: u32 = p.offer_fluid(below, UP, t.fluid, t.amount)
     let _ = p.machines[n].tanks[0].drain(moved)
-    true
+    p.find(below) is .Some(_)
 }
 
 pub fn Plant.yields(p: Plant, i: u32, tank: u64) -> bool {
-    p.gives_away(i, tank) || p.rig(i).job is .Pipe | .Drum | .Crate
+    p.gives_away(i, tank) || p.rig(i).job is .Pipe | .Drum | .Crate || p.rig(i).role == .Through
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {

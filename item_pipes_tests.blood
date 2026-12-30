@@ -132,3 +132,60 @@ test "pipes put nothing into rotor holders and single samples into object holder
         assert moved_rotor == 0 && moved_holder <= 1
     }
 }
+
+test "a pipe on two sides of a crate counts its room once" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let stone: u64 = id_of("minecraft:stone")
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_container(sim, 0, 0, 64, 0, 1, 0, "")
+    marrow.sim_set_container_slot(sim, 0, 0, 64, 0, 0, to_handle(Stack { item: stone, count: 8 }), "", 64, false, true)
+    provide { marrow.SimHost(sim) } {
+        let p1: u32 = p.add(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 0 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let p2: u32 = p.add(Place { dim: 0, cell: Cell { x: 2, y: 64, z: 0 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let p3: u32 = p.add(Place { dim: 0, cell: Cell { x: 2, y: 64, z: 1 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let dst: u64 = p.add(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 1 } }, p.rigs.by_block.lookup(id_of("gtceu:wood_crate")) ?? 0, 2).to_u64()
+        p.join(p1, 4, true)
+        p.join(p1, 3, true)
+        p.join(p1, 5, true)
+        p.join(p2, 3, true)
+        p.join(p3, 4, true)
+        for k in 0..p.machines[dst].items.len() { p.machines[dst].items[k] = Stack { item: stone, count: 64 } }
+        p.machines[dst].items[0] = Stack { item: stone, count: 60 }
+        assert p.mount(p1, 4, Stack { item: id_of("gtceu:lv_conveyor_module"), count: 1 })
+        p.machines[p1.to_u64()].covers[0].inward = true
+        for _ in 0..25 { p.tick() }
+        let src_left: u32 = from_handle(marrow.WorldRead.container_slot_get(0, 0, 64, 0, 0)).count
+        let dst_added: u32 = p.machines[dst].items[0].count - 60
+        assert dst_added == 4
+        assert src_left + dst_added == 8
+    }
+}
+
+test "an exact batch waits when a pipe reaches one crate twice" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let stone: u64 = id_of("minecraft:stone")
+    provide { marrow.SimHost(sim) } {
+        let src: u64 = p.add(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 0 } }, p.rigs.by_block.lookup(id_of("gtceu:wood_crate")) ?? 0, 2).to_u64()
+        let p1: u32 = p.add(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 0 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let p2: u32 = p.add(Place { dim: 0, cell: Cell { x: 2, y: 64, z: 0 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let p3: u32 = p.add(Place { dim: 0, cell: Cell { x: 2, y: 64, z: 1 } }, p.rigs.by_block.lookup(id_of("gtceu:tin_normal_item_pipe")) ?? 0, 2)
+        let dst: u64 = p.add(Place { dim: 0, cell: Cell { x: 1, y: 64, z: 1 } }, p.rigs.by_block.lookup(id_of("gtceu:wood_crate")) ?? 0, 2).to_u64()
+        p.join(p1, 4, true)
+        p.join(p1, 3, true)
+        p.join(p1, 5, true)
+        p.join(p2, 3, true)
+        p.join(p3, 4, true)
+        p.machines[src].items[0] = Stack { item: stone, count: 16 }
+        for k in 0..p.machines[dst].items.len() { p.machines[dst].items[k] = Stack { item: stone, count: 64 } }
+        p.machines[dst].items[0] = Stack { item: stone, count: 60 }
+        assert p.mount(src.to_u32(), 5, Stack { item: id_of("gtceu:lv_robot_arm"), count: 1 })
+        p.machines[src].covers[0].mode = 1
+        p.machines[src].covers[0].amount = 8
+        for _ in 0..25 { p.tick() }
+        assert p.machines[dst].items[0].count == 60
+    }
+}

@@ -26,6 +26,7 @@ pub struct Target {
     gaze: Gaze = Gaze {}
     since: u64 = 0
     cells: Vec<(Cell, Option<u32>)> = []
+    lines: Vec<marrow.BeamSegment> = []
     names: Vec<(str, str)> = block_names()
 }
 
@@ -142,16 +143,16 @@ priv fn from_camera(cam: marrow.CameraPose, x: f64, y: f64, z: f64) -> [f32; 3] 
     [(x - cam.x).to_f32(), (y - cam.y).to_f32(), (z - cam.z).to_f32()]
 }
 
-priv fn Mod.draw_outlines(m: Mod, cam: marrow.CameraPose) -> bool needs { marrow.Gpu, marrow.WorldRead } {
+priv fn Mod.draw_outlines(mut m: Mod, cam: marrow.CameraPose) -> bool needs { marrow.Gpu, marrow.WorldRead } {
     if m.target.cells.len() == 1 && m.target.cells[0].1 is .None { return false }
-    let lines: Vec<marrow.BeamSegment> = []
+    m.target.lines.clear()
     let boxes: [f32; 192] = [0.0; 192]
     for (c, colour) in m.target.cells {
         let count: u64 = std.num.min(marrow.WorldRead.block_outline_boxes(cam.dim, c.x, c.y, c.z, mut boxes).to_u64(), 32)
-        edges(boxes[..count * 6], from_camera(cam, c.x.to_f64(), c.y.to_f64(), c.z.to_f64()), (colour ?? 0) << 8 | SEE_THROUGH, mut lines)
+        edges(boxes[..count * 6], from_camera(cam, c.x.to_f64(), c.y.to_f64(), c.z.to_f64()), (colour ?? 0) << 8 | SEE_THROUGH, mut m.target.lines)
     }
-    if lines.is_empty() { return false }
-    marrow.Gpu.line_draw(lines, false)
+    if m.target.lines.is_empty() { return false }
+    marrow.Gpu.line_draw(m.target.lines, false)
     true
 }
 

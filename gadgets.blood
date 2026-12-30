@@ -131,7 +131,7 @@ pub fn food_of(id: str) -> Option<(u16, f32)> {
     .None
 }
 
-pub fn Mod.digested(mut m: Mod, ev: marrow.EventContext) needs { marrow.WorldWrite } {
+pub fn Mod.digested(mut m: Mod, ev: marrow.EventContext) needs { marrow.WorldRead, marrow.WorldWrite } {
     for c in rows(FOODS) {
         if content.id_hash(NS, c[0]) != ev.item_hash { continue }
         for one in c[4].split(",") {

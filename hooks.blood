@@ -257,6 +257,15 @@ pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.Net, marrow.Wor
     with_mod { m => if m.on_use(ev) { marrow.Core.cancel_event() } }
 }
 
+pub fn on_living_death() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(ev) = marrow.WorldRead.living_death_event() else { return }
+    if ev.kind != marrow.LIVING_DEATH_EV_DEATH || ev.player_id == 0 { return }
+    with_mod { m =>
+        m.close(ev.player_id)
+        let _ = m.plant.patients.remove(patient(ev.player_id))
+    }
+}
+
 pub fn on_port_io() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(q) = marrow.WorldWrite.port_io_request() else { return }
     with_mod { m => m.plant.trade(q) }
@@ -320,6 +329,7 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.ore_names = OreNames {}
     m.faces.visible.clear()
     m.window.open = false
+    m.coats.clear()
     m.ears = Ears {}
     m.plant.forget()
 }

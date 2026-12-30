@@ -92,3 +92,17 @@ test "a super chest shows and gives all it holds" {
     assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 1, s.of(5000), false)) == 5000
     assert p.machines[0].items[0].count == 95000
 }
+
+test "an item pipeline has a port and a tank valve has none" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("long_distance_item_pipeline_endpoint", 0)
+        let _ = p.place("iron_tank_valve", 2)
+        p.tick()
+        let ep_key: marrow.PortEndpointKey = marrow.port_endpoint_key(0, 0, 64, 0, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM)
+        let valve_key: marrow.PortEndpointKey = marrow.port_endpoint_key(0, 2, 64, 0, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM)
+        assert marrow.sim_port_get(sim, ep_key) is .Some(_) && marrow.sim_port_get(sim, valve_key) is .None
+    }
+}

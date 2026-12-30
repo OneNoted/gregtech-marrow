@@ -124,7 +124,7 @@ pub fn Plant.run_computer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead
     powered || p.machines[n].multi.temperature > 3200
 }
 
-priv fn Plant.grid_has(p: Plant, i: u32, cost: i64) -> bool {
+pub fn Plant.grid_has(p: Plant, i: u32, cost: i64) -> bool {
     let left: i64 = cost
     for h in p.machines[i.to_u64()].current.grid.hatches {
         left -= p.machines[h.to_u64()].energy

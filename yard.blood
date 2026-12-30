@@ -23,6 +23,10 @@ pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wo
     for side in 0..6u64 { for s in p.take_board(i, side) { drop_at(m.spot, s) } }
     let carried: bool = if m.packed is .Some(when) { p.clock <= when + 1 } else { false }
     if carried || p.rig(i).store.creative() { p.remove(i); return }
+    if p.rig(i).store == .Chest {
+        let meta: u32 = m.packed_meta(p.rig(i).id, 0)
+        if meta != 0 { drop_at(m.spot, Stack { item: p.rig(i).id, count: 1, meta }); p.remove(i); return }
+    }
     for s in m.items {
         if !s.is_empty() { let _ = marrow.WorldWrite.drop_item_ex(m.spot.dim, m.spot.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10) }
     }

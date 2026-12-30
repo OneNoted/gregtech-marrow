@@ -206,7 +206,7 @@ pub fn Plant.operate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
         .Pump => {
             let tick: u64 = p.clock + p.machines[n].offset.to_u64()
             pump_cycle(mut p.machines[n], r, tick)
-            true
+            p.machines[n].tanks[0].amount < p.machines[n].tanks[0].size
         },
         .None => false,
     }

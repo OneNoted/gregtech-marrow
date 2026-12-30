@@ -66,7 +66,6 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
     if role == .Monitor && action >= 50 { return p.choose_group(i, action.to_u64() - 50) }
-    if role == .Quarry && (action == 1 || action == 2) { p.quarry_mode(i, action); return }
     if role == .ParallelHatch {
         let old: u32 = parallel_limit(p.rig(i), p.machines[n])
         let step: i32 = match action { 1 => -1, 2 => 1, 46 => -16, 47 => 16, _ => return }

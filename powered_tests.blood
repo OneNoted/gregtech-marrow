@@ -115,3 +115,35 @@ test "only tools, prospectors, magnets and scanners take over a battery's size" 
         assert b.capacity == 6400000
     }
 }
+
+test "a new tool head takes no charge from armour or the bag" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let old_drill: Stack = charged("lv_iron_drill", 0)
+        let new_head: Stack = Stack { item: id_of("gtceu:steel_drill_head"), count: 1 }
+        let orb: Stack = charged("lapotronic_energy_orb", 100000000)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+            st.world_ops.crafting_active = true
+            marrow.sim_set_server_menu(mut st, marrow.SimServerMenu {
+                player_id: 7
+                player_can_mutate: true
+                info: marrow.ServerMenuInfo { container_id: 0, state_id: 1, slot_count: 46, flags: 0, menu_type_hash: 0 }
+                texts: ["", "", ""]
+                slots: Vec.filled(46, marrow.server_menu_slot_empty())
+                may_place_deny: []
+            })
+            marrow.sim_set_server_menu_slot_stack(mut st, 7, 0, 1, to_handle(old_drill))
+            marrow.sim_set_server_menu_slot_stack(mut st, 7, 0, 2, to_handle(new_head))
+            marrow.sim_set_server_menu_slot_stack(mut st, 7, 0, 9, to_handle(orb))
+        })
+        let result: u64 = id_of("gtceu:lv_steel_drill")
+        let ev: marrow.EventContext = marrow.EventContext { player_id: 7, item_hash: result, flags: marrow.EV_FLAG_ITEM_CRAFTED, ..marrow.event_context_empty() }
+        m.on_crafted(ev)
+        let meta: u32 = marrow.sim_last_crafted_meta(sim) ?? 0
+        assert charge_of(meta) == 0
+    }
+}

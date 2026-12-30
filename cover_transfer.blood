@@ -34,7 +34,7 @@ priv fn Plant.count_at(p: Plant, dest: Place, s: Stack, fluid: bool) -> u64 need
 }
 
 priv fn output_range(r: Rig) -> (u64, u64) {
-    if r.job == .Crate { (0, r.items_in) } else { (r.items_in, r.items_in + r.items_out) }
+    if r.job == .Crate || r.role == .Through { (0, r.items_in) } else { (r.items_in, r.items_in + r.items_out) }
 }
 
 pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -105,7 +105,8 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
             }
             p.wake(j)
         } else if sent < want {
-            let _ = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), slot, s.item, s.meta, (want - sent).to_i64(), 0, false)
+            let back: i64 = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), slot, s.item, s.meta, (want - sent).to_i64(), 0, false).moved
+            drop_at(own, s.of(want - sent - std.num.max(0, back).to_u32()))
         }
         if c.mode == 1 && sent > 0 { break }
     }

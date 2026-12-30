@@ -152,7 +152,7 @@ pub fn Mod.change_cover(mut m: Mod, at: u64, mut c: Cover, bytes: [u8]) -> bool 
         15 if c.filter.item == pattern_id("item_tag_filter") || c.filter.item == pattern_id("fluid_tag_filter") => { c.set_expression(bytes[2..]); m.plant.covers.changed = true },
         j if j >= 20 && j < 29 => {
             let s: Stack = m.viewers[at].carried
-            if c.fluid() && !s.is_empty() { s = Stack { item: m.plant.rigs.buckets.full.lookup(s.item) ?? 0, count: BUCKET } }
+            if c.fluid() && !s.is_empty() { s = Stack { item: m.fluid_held(s), count: BUCKET } }
             c.samples[(j - 20).to_u64()] = s
         },
         _ => return false,

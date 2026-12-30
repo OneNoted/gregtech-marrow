@@ -46,7 +46,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
 
 pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let a: u64 = source.to_u64()
-    let (from, end): (u64, u64) = if p.rig(source).role == .Through { (0, p.machines[a].items.len()) } else { output_range(p.rig(source)) }
+    let (from, end): (u64, u64) = output_range(p.rig(source))
     let busy: bool = false
     for j in from..end {
         let s: Stack = p.machines[a].items[j]
@@ -78,13 +78,18 @@ priv fn Plant.pull_items(mut p: Plant, i: u32, src: Place, face: u8) -> bool nee
 pub fn Plant.send_liquid(mut p: Plant, source: u32, dest: Place, face: u8) {
     for j in 0..p.machines[source.to_u64()].tanks.len() {
         let t: Tank = p.machines[source.to_u64()].tanks[j]
-        if t.amount == 0 || !p.yields(source, j) && !(p.rig(source).role is .Reservoir | .Through) { continue }
+        if t.amount == 0 || !p.yields(source, j) && p.rig(source).role != .Reservoir { continue }
         if !p.allows(source, opposite(face.to_u64()), Stack { item: t.fluid, count: 1 }, true, false) { continue }
         let moved: u32 = p.offer_fluid(dest, face.to_u64(), t.fluid, t.amount)
         if moved == 0 { continue }
         if p.rig(source).store != .CreativeTank { let _ = p.machines[source.to_u64()].tanks[j].drain(moved) }
         p.wake(source)
     }
+}
+
+pub fn container_at(s: Place) -> bool needs { marrow.WorldRead } {
+    let text: [u8; 0] = []
+    marrow.WorldRead.container_info(s.dim, s.cell.x, s.cell.y, s.cell.z, 0, mut text) is .Some(_)
 }
 
 pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -116,7 +121,7 @@ pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
         } else if has_items { let _ = p.pull_items(i, other, face) }
         let dest: Place = neighbour(s, opposite(side))
         if has_items { let _ = p.send_items(i, dest, side.to_u8()) } else { p.send_liquid(i, dest, side.to_u8()) }
-        return neighbor is .Some(_) || p.find(dest) is .Some(_) || has_items
+        return neighbor is .Some(_) || p.find(dest) is .Some(_) || has_items && (container_at(other) || container_at(dest))
     }
     if neighbor is .None && !has_items { return false }
     if (p.clock + p.machines[i.to_u64()].offset.to_u64()) % 5 != 0 { return true }

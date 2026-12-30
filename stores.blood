@@ -172,7 +172,7 @@ pub fn Plant.run_store(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             if !kind.creative() { let _ = p.machines[n].tanks[k].drain(sent) }
         }
     }
-    busy
+    busy && (p.find(dest) is .Some(_) || auto & 1 != 0 && container_at(dest))
 }
 
 pub fn Store.write(s: Store, mut b: std.bytes.Bytes) {

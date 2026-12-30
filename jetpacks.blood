@@ -16,7 +16,7 @@ priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {
 
 priv fn Mod.fly(mut m: Mod) needs { marrow.Assets, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
     let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
-    m.window.me = me
+    if m.window.me != me { m.window.me = me; m.coats.clear(); m.faces.visible.clear() }
     let .Some(body) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
     m.flight.lines = m.suit_lines(me)
     let (yaw, _): (f32, f32) = marrow.Input.view_angles()
@@ -47,7 +47,7 @@ priv fn Mod.fly(mut m: Mod) needs { marrow.Assets, marrow.Input, marrow.InputWri
 }
 
 pub fn Mod.jet_ready(m: Mod, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead } {
-    if s.item == id_of("gtceu:liquid_fuel_jetpack") { fluid_in(s.meta).1 > 0 } else { charge_of(s.meta) >= suit.use_eu }
+    if s.item == id_of("gtceu:liquid_fuel_jetpack") { let (fluid, amount): (u64, u32) = fluid_in(s.meta); m.fuel_of(fluid, amount) is .Some(_) } else { charge_of(s.meta) >= suit.use_eu }
 }
 
 pub fn push_ahead(mut v: marrow.Vec3d, side: f64, ahead: f64, yaw: f32) {

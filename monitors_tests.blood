@@ -63,3 +63,23 @@ test "monitor measures a wall, groups text and local images, stops drawing on lo
         assert !p.machines[0].multi.formed
     }
 }
+
+test "a server hears the longest text of a monitor" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let place: Place = Place { dim: 0, cell: Cell { x: 0, y: 64, z: 0 } }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let mon: u64 = m.plant.place("central_monitor", 0)
+        m.plant.machines[mon].items[0] = Stack { item: pattern_id("text_module"), count: 1 }
+        assert m.open(7, place)
+        let pkt: Vec<u8> = Vec.filled(514, 97u8)
+        pkt[0] = ASK_COVER
+        pkt[1] = 10
+        marrow.sim_push_packet(sim, id_of(TO_SERVER), 7, pkt)
+        m.hear_players()
+        assert component_bytes(m.plant.machines[mon].items[0].meta, MODULE_DATA).len() == 512
+    }
+}

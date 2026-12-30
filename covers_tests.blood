@@ -518,3 +518,50 @@ test "conveyors and pumps empty a coke oven through its hatch" {
         assert p.machines[crate.to_u64()].items[0].count == 8 && p.machines[drum.to_u64()].tanks[0].amount == 1000
     }
 }
+
+test "hoppers and conveyors take from an item passthrough hatch" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let hatch: u64 = p.place("lv_item_passthrough_hatch", 0)
+        let dst: u64 = p.place("wood_crate", 1)
+        let diamond: Stack = Stack { item: id_of("minecraft:diamond"), count: 8 }
+        p.machines[hatch].items[0] = diamond
+        let got_port: i64 = traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 3, diamond.of(1), false))
+        assert p.mount(hatch.to_u32(), 5, Stack { item: id_of("gtceu:lv_conveyor_module"), count: 1 })
+        for _ in 0..25 { p.tick() }
+        assert got_port + p.machines[dst].items[0].count.to_i64() == 8
+    }
+}
+
+test "pumps take from a fluid passthrough hatch" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let hatch: u64 = p.place("lv_fluid_passthrough_hatch", 0)
+        let drum: u64 = p.place("steel_drum", 1)
+        p.machines[hatch].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 4000, size: 8000 }
+        assert p.mount(hatch.to_u32(), 5, Stack { item: id_of("gtceu:lv_electric_pump"), count: 1 })
+        for _ in 0..25 { p.tick() }
+        assert p.machines[drum].tanks[0].amount > 0
+    }
+}
+
+test "a fluid filter learns from a filled cell" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let water: u64 = id_of("minecraft:water")
+        let cell: Stack = m.plant.rigs.vessels.filled(Stack { item: id_of("gtceu:fluid_cell"), count: 1 }, water, BUCKET) ?? Stack {}
+        let drum: u64 = m.plant.place("steel_drum", 0)
+        assert m.plant.mount(drum.to_u32(), 2, Stack { item: pattern_id("fluid_filter"), count: 1 })
+        m.viewers.push(Viewer { player: 7, place: m.plant.machines[drum].spot, face: 2, carried: cell })
+        m.on_ask(7, [ASK_COVER, 20])
+        assert m.plant.machines[drum].covers[0].samples[0].item == water
+    }
+}

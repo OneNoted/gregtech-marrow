@@ -104,3 +104,63 @@ test "the steam window explains a starved batch and clears the warning on recove
     p.pass(62)
     assert p.machines[i].work.status == .Working && p.view(0, Stack {}).issue.is_empty()
 }
+
+test "a stack on the cursor drops beside a player who dies" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let place: Place = Place { dim: 0, cell: Cell { x: 5, y: 64, z: 5 } }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 3.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:lp_steam_solid_boiler")) ?? 0
+        let _ = m.plant.add(place, rig, 2)
+        let coal: u64 = id_of("minecraft:coal")
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(Stack { item: coal, count: 40 }))
+        assert m.open(7, place)
+        m.on_ask(7, click(29, 0, 0))
+        assert m.viewers.len() == 1 && m.viewers[0].carried.count == 40
+        marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 0.0, flags: marrow.PLAYER_FLAG_DEAD, ..marrow.player_vitals_empty() }))
+        m.on_ask(7, [ASK_CLOSE])
+        let recovered: u32 = 0
+        for slot in 0..36u16 {
+            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(7, slot))
+            if s.item == coal { recovered += s.count }
+        }
+        for d in marrow.sim_dropped_items_ex(sim) {
+            if d.stack.key.bits == coal { recovered += d.stack.amount.to_u32() }
+        }
+        for d in marrow.sim_player_give_drops(sim) {
+            if d.item_hash == coal { recovered += d.count }
+        }
+        assert recovered == 40
+    }
+}
+
+test "a stack on the cursor drops where a player was who leaves" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let place: Place = Place { dim: 0, cell: Cell { x: 5, y: 64, z: 5 } }
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 3.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:lp_steam_solid_boiler")) ?? 0
+        let _ = m.plant.add(place, rig, 2)
+        let coal: u64 = id_of("minecraft:coal")
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(Stack { item: coal, count: 40 }))
+        assert m.open(7, place)
+        m.on_ask(7, click(29, 0, 0))
+        assert m.viewers.len() == 1 && m.viewers[0].carried.count == 40
+        assert marrow.sim_disconnect_player(sim, 7)
+        m.close(7)
+        let recovered: u32 = 0
+        for d in marrow.sim_dropped_items_ex(sim) {
+            if d.stack.key.bits == coal { recovered += d.stack.amount.to_u32() }
+        }
+        for d in marrow.sim_player_give_drops(sim) {
+            if d.item_hash == coal { recovered += d.count }
+        }
+        assert recovered == 40
+    }
+}

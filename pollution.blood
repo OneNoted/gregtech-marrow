@@ -1,5 +1,7 @@
 namespace gregtech
 
+priv const SPREADS: u32 = 1000000
+
 pub struct Air {
     pub enabled: bool = false
     pub zones: Map<(i32, i32, i32), u32> = Map.new()
@@ -21,15 +23,20 @@ pub fn Plant.pollute(mut p: Plant, chunk: (i32, i32, i32), amount: u32) {
 
 pub fn Plant.spread_pollution(mut p: Plant) {
     if !p.air.enabled || p.air.zones.is_empty() { return }
-    let large: Vec<(i32, i32, i32)> = []
-    for key in p.air.zones.keys() {
-        let left: u32 = (p.air.zones.lookup(key) ?? 1) - 1
-        if left == 0 { let _ = p.air.zones.remove(key) } else { p.air.zones.insert(key, left) }
-        if left > 1000000 { large.push(key) }
+    let (gone, spreads): (bool, bool) = (false, false)
+    let amounts: [u32] = p.air.zones.values_view_mut()
+    for k in 0..amounts.len() {
+        amounts[k] -= 1
+        if amounts[k] == 0 { gone = true }
+        if amounts[k] > SPREADS { spreads = true }
     }
+    if gone { p.air.zones.retain({ _, amount => amount > 0 }) }
+    if !spreads { return }
+    let large: Vec<(i32, i32, i32)> = []
+    for key in p.air.zones.keys_view() { if (p.air.zones.lookup(key) ?? 0) > SPREADS { large.push(key) } }
     for key in large {
         let (dim, x, z): (i32, i32, i32) = key
-        p.air.zones.insert(key, (p.air.zones.lookup(key) ?? 1000000) - 80000)
+        p.air.zones.insert(key, (p.air.zones.lookup(key) ?? SPREADS) - 80000)
         for dest in [(dim, x - 1, z), (dim, x + 1, z), (dim, x, z - 1), (dim, x, z + 1)] {
             p.pollute(dest, 20000)
         }

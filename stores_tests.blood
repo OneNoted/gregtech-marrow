@@ -180,3 +180,36 @@ test "a window keeps the data of a locked item" {
         assert decoded.store.key.meta == 42
     }
 }
+
+test "a super chest broken by hand keeps what it holds" {
+    let p: Plant = hammer_plant(10000)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let gravel: Stack = Stack { item: id_of("minecraft:cobblestone"), count: 50000 }
+    provide { marrow.SimHost(sim) } {
+        let chest: u64 = p.place("lv_super_chest", 0)
+        p.machines[chest].items[0] = gravel
+        p.clear_out(chest.to_u32())
+        let drops: Vec<marrow.SimDroppedItemEx> = marrow.sim_dropped_items_ex(sim)
+        assert drops.len() == 1 && drops[0].stack.key.bits == id_of("gtceu:lv_super_chest") && drops[0].stack.amount == 1
+        let again: u64 = p.place("lv_super_chest", 1)
+        p.unpack(again.to_u32(), from_handle(drops[0].stack).meta)
+        assert p.machines[again].items[0] == gravel
+    }
+}
+
+test "a creative tank learns from a filled cell" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 2.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let water: u64 = id_of("minecraft:water")
+        let cell: Stack = m.plant.rigs.vessels.filled(Stack { item: id_of("gtceu:fluid_cell"), count: 1 }, water, BUCKET) ?? Stack {}
+        let tank: u64 = m.plant.place("creative_tank", 2)
+        m.viewers.push(Viewer { player: 7, place: m.plant.machines[tank].spot, face: 6, carried: cell })
+        m.on_ask(7, [ASK_TANK, 0])
+        assert m.plant.machines[tank].tanks[0].fluid == water
+    }
+}

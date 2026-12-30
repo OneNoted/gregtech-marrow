@@ -28,11 +28,43 @@ test "paint runs along joined pipes, stops at sixteen and is saved" {
         assert u.uses(512) == 507 && m.plant.machines[4].paint == 0x1993333 && m.plant.machines[5].paint == 0
         assert m.spray(u, Cell { x: 8, y: 64, z: 0 }, can, false) && u.uses(512) == 506
         let near: Vec<u8> = m.plant.coats_near(0, marrow.Vec3d { x: 0.0, y: 64.0, z: 0.0 })
-        assert near.len() == 6 * 20
+        assert near.len() == 4 + 6 * 20
         let saved: Vec<u8> = m.plant.save([])
         m.plant.forget()
         m.plant.load(saved, { _ => 0 })?
         assert m.plant.machines[0].paint == 0x1993333
         assert u.use_up(0, "gtceu:empty_spray_can") && u.held().item == id_of("gtceu:empty_spray_can")
     }
+}
+
+test "paint from another dimension is wiped off" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    let m: Mod = Mod.load()?
+    m.window.me = 7
+    provide { marrow.SimHost(sim) } {
+        let machine: u64 = m.plant.place("lv_forge_hammer", 0)
+        m.plant.machines[machine].paint = PAINTED | PAINTS[14]
+        let near0: Vec<u8> = m.plant.coats_near(0, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+        marrow.sim_push_packet(sim, id_of("gtceu:paint"), 0, near0)
+        m.see_paint()
+        assert marrow.sim_block_tint_layer_at(sim, 0, 0, 64, 0, PAINT_LAYER) is .Some(_)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+            st.players[0].dim = -1
+        })
+        marrow.sim_push_packet(sim, id_of("gtceu:paint"), 0, [])
+        m.see_paint()
+        assert marrow.sim_block_tint_layer_at(sim, 0, 0, 64, 0, PAINT_LAYER) is .None
+    }
+}
+
+test "looking for painted machines allocates nothing" {
+    let p: Plant = hammer_plant(10000)
+    let rig: u16 = p.rigs.by_block.lookup(id_of("gtceu:lv_forge_hammer")) ?? 0
+    for cx in 0..50i32 { let _ = p.add(Place { dim: 0, cell: Cell { x: cx * 16, y: 64, z: 0 } }, rig, 2) }
+    let _ = p.coats_near(-1, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 })
+    let before: u64 = std.perf.heap_allocs()
+    for _ in 0..20 { let _ = p.coats_near(-1, marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 }) }
+    assert std.perf.heap_allocs() == before
 }

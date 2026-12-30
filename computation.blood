@@ -142,6 +142,17 @@ priv fn Plant.supply_from(p: Plant, i: u32, bridged: bool) -> (u32, i64) {
 }
 
 pub fn Plant.compute(mut p: Plant, i: u32, need: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.machines[i.to_u64()].current.grid.computer.receivers.len() == 1 {
+        let h: u32 = p.machines[i.to_u64()].current.grid.computer.receivers[0]
+        let .Some(source) = p.source_of(h) else { return 0 }
+        if p.rig(source).role != .Switch {
+            if p.rig(source).role == .Array && p.machines[source.to_u64()].multi.formed { let _ = p.run_computer(source) }
+            let (amount, cost): (u32, i64) = p.supply_from(source, p.rig(i).role == .Switch)
+            if amount < need { return 0 }
+            p.allocate(source, amount, cost)
+            return amount
+        }
+    }
     let pending: Vec<u32> = [i]
     let available: Vec<(u32, u32, i64)> = []
     let total: u32 = 0
@@ -168,13 +179,15 @@ pub fn Plant.compute(mut p: Plant, i: u32, need: u32) -> u32 needs { marrow.Worl
         }
     }
     if total < need { return 0 }
-    for (source, amount, cost) in available {
-        if p.rig(source).role == .Provider { continue }
-        let _ = p.draw_grid(source, cost)
-        p.machines[source.to_u64()].current.grid.computer.load += amount
-        p.machines[source.to_u64()].work.eu += cost
-    }
+    for (source, amount, cost) in available { p.allocate(source, amount, cost) }
     total
+}
+
+priv fn Plant.allocate(mut p: Plant, source: u32, amount: u32, cost: i64) {
+    if p.rig(source).role == .Provider { return }
+    let _ = p.draw_grid(source, cost)
+    p.machines[source.to_u64()].current.grid.computer.load += amount
+    p.machines[source.to_u64()].work.eu += cost
 }
 
 pub fn Plant.research(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {

@@ -30,10 +30,14 @@ test "computation station locks its sample and writes an orb through an optical 
         assert p.run_multi(i) && p.machines[1].work.progress == 0 && p.machines[h].energy == 30720000
         p.machines[source.to_u64()].multi.limit = 16
         assert !p.locked(holder)
+        p.clock += 1
+        assert p.run_multi(i)
+        let allocs: u64 = std.perf.heap_allocs()
         let start: u64 = std.perf.now_ns()
-        for _ in 0..500 { p.clock += 1; assert p.run_multi(i) }
+        for _ in 0..499 { p.clock += 1; assert p.run_multi(i) }
         let elapsed: u64 = std.perf.now_ns() - start
-        let _ = dbg("Research station, ns per working tick ${elapsed / 500}")
+        assert std.perf.heap_allocs() == allocs
+        let _ = dbg("Research station, ns per working tick ${elapsed / 499}")
         assert p.machines[1].work.progress == 8000 && p.locked(holder)
         let bytes: Vec<u8> = p.save([])
         let names: Map<u32, u64> = std.mem.replace(mut p.structures.names, Map.new())

@@ -78,7 +78,7 @@ pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
         .Inlet if front && m.work.status != .Paused => (v, e.amps),
         .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },
         .Diode if !front => (v, 1 << m.current.mode.to_i64()),
-        .Buffer if !front => (v, e.amps * 2),
+        .Buffer if !front && m.work.status != .Paused => (v, e.amps * 2),
         .Charger => (v, e.amps * 4),
         .Hull if !front => (v, 1),
         _ => (0, 0),
@@ -103,7 +103,11 @@ pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64
     let e: Power = p.rig(i).power
     let (limit, amps): (i64, i64) = e.input(p.machines[n], side)
     let used: i64 = if p.machines[n].current.tick == p.clock { p.machines[n].current.received } else { 0 }
-    let take: i64 = std.num.min(offered, amps - used)
+    if amps == 0 { return 0 }
+    let cells: bool = e.kind is .Buffer | .Charger
+    let count: i64 = if cells { p.cell_limit(i, true) } else { 0 }
+    let left: i64 = (if cells { count * (if e.kind == .Buffer { 2 } else { 4 }) } else { amps }) - used
+    let take: i64 = std.num.min(offered, left)
     if take <= 0 { return 0 }
     let room: i64 = e.capacity - p.machines[n].energy
     if voltage > limit {
@@ -114,10 +118,17 @@ pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64
         let _ = marrow.WorldWrite.explode(s.dim, c.x, c.y, c.z, (voltage_tier(voltage) + 1).to_f32(), 0, ai.EntityId.null())
         return take
     }
-    let cells: bool = e.kind is .Buffer | .Charger
-    let accepted: i64 = if cells { p.cell_transfer(i, voltage, take, true, true) } else { std.num.min(take, room / voltage) }
-    if accepted <= 0 { return 0 }
-    if !cells { p.machines[n].energy += accepted * voltage }
+    let accepted: i64 = if cells {
+        let reserve: i64 = std.num.clamp(p.machines[n].energy / voltage, 0, left)
+        let incoming: i64 = std.num.min(take, left - reserve)
+        p.share_charge(i, count, incoming, voltage, true)
+        incoming
+    } else {
+        let incoming: i64 = std.num.min(take, room / voltage)
+        if incoming <= 0 { return 0 }
+        p.machines[n].energy += incoming * voltage
+        incoming
+    }
     p.machines[n].current.tick = p.clock
     p.machines[n].current.received = used + accepted
     if !p.machines[n].awake || e.kind == .Inlet { p.wake(i) }
@@ -180,7 +191,7 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
         .Consumer if (m.plant.rig(i).job is .Accelerator | .Field) && tool.name == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
         .Transformer if tool.name is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
         .Diode if tool.name == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
-        .Inlet | .Outlet | .Consumer | .Generator if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },
+        .Inlet | .Outlet | .Consumer | .Generator | .Buffer if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },
         .None if tool.name == "wire_cutter" && m.plant.rig(i).job == .Cable && ev.face < 6 => {
             let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
             let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)

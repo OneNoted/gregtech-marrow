@@ -10,7 +10,7 @@ In 7.5.3, CableBlockEntity.incrementAmperage uses the current tick's sum for ove
 
 The stock recipe types use ChanceBoostFunction.NONE. A tier change speeds up the recipe but leaves the recorded chance unchanged. Single machines use standard non-perfect overclocking. The LV and MV macerators keep one result, HV keeps three and higher tiers keep four. The scanner's first recorded research recipe needs 480 EU/t, beyond LV and MV.
 
-ElectricItem.charge and discharge both require the supplied tier to reach the item's tier. Combined with the machine's discharge test, a battery in the machine slot supplies power only at the same tier. Lower tiers can be recharged. Charge lives in the stack's gtceu:charge component. The buffer and charger transfer whole packets that fit in individual items. The Java buffer also keeps a signed internal remainder and can split energy across items.
+ElectricItem.charge and discharge both require the supplied tier to reach the item's tier. Combined with the machine's discharge test, a battery in the machine slot supplies power only at the same tier. Lower tiers can be recharged. Charge lives in the stack's gtceu:charge component. The buffer and charger share incoming packets equally among eligible cells. They keep unspent energy and rounding differences in a signed internal store. A buffer can draw one outgoing packet per nonempty external cell, less the whole packets still owed to the store. Its comparator uses only installed charge and capacity.
 
 ## Field machines
 

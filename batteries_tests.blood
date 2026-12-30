@@ -37,3 +37,24 @@ test "electric EU a battery carries charge between an LV buffer, machine and cha
         assert p.machines[c].current.signal == 0
     }
 }
+
+test "electric EU a buffer shares a packet and carries the remainder into the next tick" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_battery_buffer_4x", 0)
+    let item: Stack = Stack { item: id_of("gtceu:lv_lithium_battery"), count: 1 }
+    let .Some(cell) = p.rigs.cells.lookup(item.item) else { assert false; return }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        assert p.receive(0, 4, 128, 1) == 0 && p.machines[n].alive
+        for j in 0..3u64 { p.machines[n].items[j] = item }
+        assert p.receive(0, 4, 32, 1) == 1
+        for j in 0..3u64 { assert cell.charge(p.machines[n].items[j]) == 10 }
+        assert p.machines[n].energy == 2
+        let _ = p.place("lv_forge_hammer", 1)
+        p.machines[n].facing = 5
+        p.tick()
+        assert p.machines[1].energy == 32 && p.machines[n].energy == 0
+        for j in 0..3u64 { assert cell.charge(p.machines[n].items[j]) == 0 }
+    }
+}

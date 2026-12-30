@@ -198,7 +198,7 @@ pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i6
         if r.end == 0 && r.side == opposite(side) { continue }
         let dest: view Machine = p.machines[r.target.to_u64()]
         let e: Power = p.rig(r.target).power
-        if dest.energy >= e.capacity || e.input(dest, r.side).0 == 0 { continue }
+        if (dest.energy >= e.capacity && e.kind != .Buffer && e.kind != .Charger) || e.input(dest, r.side).0 == 0 { continue }
         let last: Link = p.machines[n].wiring.links[r.end]
         if last.loss >= voltage { continue }
         if voltage > last.limit {

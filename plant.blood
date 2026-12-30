@@ -54,6 +54,7 @@ pub struct Machine {
     pub boiler: Boiler = Boiler {}
     pub multi: Assembly = Assembly {}
     pub energy: i64 = 0
+    pub current: Current = Current {}
     pub open: u8 = 0
     pub shut: u8 = 0
     pub came: u8 = 0
@@ -168,6 +169,10 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Drum => p.pour_out(i),
         .Crate => false,
         .Nothing => p.run_multi(i),
+    }
+    if p.rig(i).power.kind != .None {
+        busy = p.emit(i) || busy
+        p.indicate(i)
     }
     if p.machines[i.to_u64()].alive { p.show(i) }
     busy

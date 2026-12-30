@@ -1,0 +1,59 @@
+namespace gregtech
+
+test "electric EU whole packets share the same limit on all sides and active machines draw extra below half" {
+    let p: Plant = hammer_plant(10000)
+    let i: u64 = p.place("lv_forge_hammer", 0)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        assert p.receive(0, 0, 32, 4) == 1
+        assert p.receive(0, 1, 33, 1) == 0
+        p.clock += 1
+        p.machines[i].work.status = .Working
+        assert p.receive(0, 2, 31, 1) == 1 && p.receive(0, 3, 32, 3) == 1
+        assert p.machines[i].energy == 95
+        p.clock += 1
+        p.machines[i].energy = 1024
+        assert p.receive(0, 4, 32, 2) == 1
+        p.clock += 1
+        p.machines[i].energy = 2020
+        assert p.receive(0, 5, 32, 1) == 0
+        assert p.receive(0, 5, 33, 3) == 1 && !p.machines[i].alive
+    }
+}
+
+test "electric EU a transformer accepts high voltage at the front then sends low voltage elsewhere and reverses" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("lv_transformer_1a", 0)
+    let b: u64 = p.place("lv_diode", 1)
+    p.machines[b].current.mode = 2
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        assert p.receive(0, 4, 128, 1) == 0
+        assert p.receive(0, 2, 128, 3) == 1
+        assert !p.emit(0)
+        assert p.machines[b].energy == 128 && p.machines[a].energy == 0
+        p.machines[a].current.mode = 1
+        p.clock += 1
+        assert p.receive(0, 2, 32, 1) == 0 && p.receive(0, 4, 32, 5) == 4
+        let q: Plant = hammer_plant(10000)
+        q.load(p.save([]), { _ => 0 })?
+        assert q.machines[a].energy == 128 && q.machines[a].current.mode == 1 && q.machines[b].current.mode == 2
+    }
+}
+
+test "electric EU energy hatches accept only on the front and generators send only through the front" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("lv_steam_turbine", 0)
+    let b: u64 = p.place("lv_energy_input_hatch", 1)
+    p.machines[a].energy = 128
+    p.pass(1)
+    assert p.machines[b].energy == 0 && p.rig(1).power.capacity == 1024
+    p.machines[a].facing = 5
+    p.pass(1)
+    assert p.machines[b].energy == 0
+    p.machines[b].facing = 4
+    p.pass(2)
+    assert p.machines[b].energy == 64 && p.machines[a].energy == 64
+}

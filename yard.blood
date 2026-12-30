@@ -126,6 +126,7 @@ pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs {
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     if sneaks && m.swap_bus(ev) { return true }
     let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return false }
+    if m.electric_tool(i, ev) { return true }
     if m.use_tool(i, ev) { return true }
     if sneaks { return false }
     if m.part_click(i, ev) is .Some(done) { return done }

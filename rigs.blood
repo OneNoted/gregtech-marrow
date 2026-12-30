@@ -27,6 +27,7 @@ pub struct RecipeKind {
 }
 
 pub struct Rig {
+    pub power: Power = Power {}
     pub id: u64
     pub name: str
     pub title: str
@@ -162,6 +163,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
             name: m.id.clone()
             title: m.title.clone()
             job: job_of(m.kind)
+            power: power_of(m)
             tier: m.tier
             steel: m.steel
             turn: m.turn

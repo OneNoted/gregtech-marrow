@@ -30,7 +30,7 @@ priv fn status_of(n: u8) -> Status {
     match n { 1 => .Working, 2 => .Waiting, 3 => .Paused, _ => .Idle }
 }
 
-priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64) {
+priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, clock: u64) {
     b.push_u64_le(rig)
     b.push_u32_le(m.spot.dim.to_u32())
     b.push_u32_le(m.spot.cell.x.to_u32())
@@ -45,7 +45,7 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64) {
     b.push_u64_le(m.boiler.burns)
     put_stacks(mut b, m.items)
     put_tanks(mut b, m.tanks)
-    put_assembly(mut b, m)
+    put_assembly(mut b, m, clock)
 }
 
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
@@ -74,7 +74,7 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
     for m in p.machines {
         if !m.alive { continue }
         let recipe: u64 = if m.work.recipe is .Some(r) { p.book.table.recipes[r].id } else { 0 }
-        put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe)
+        put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe, p.clock)
     }
     b.into_vec()
 }
@@ -141,7 +141,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         p.machines[i].energy = energy
         p.machines[i].read_rest(mut r, metas)?
         if version >= 2 {
-            read_assembly(mut p.machines[i], mut r)?
+            read_assembly(mut p.machines[i], mut r, p.clock)?
             p.machines[i].work.cooked.meta = metas.lookup(p.machines[i].work.cooked.meta) ?? 0
         }
         if rig is .None { p.remove(i.to_u32()) }

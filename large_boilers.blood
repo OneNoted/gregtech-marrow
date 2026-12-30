@@ -60,12 +60,13 @@ pub fn Plant.service_boiler(mut p: Plant, i: u32) needs { marrow.WorldRead, marr
         }
         if p.rig(part).role != .Maintenance || !manual(p.rig(part)) { continue }
         let duration: u32 = p.machines[n].multi.duration
-        let factor: u32 = if duration < 100 { 2100 - 20 * duration } else { 900 - 8 * duration }
+        let factor: u32 = wear_rate(duration)
         p.machines[n].multi.service += 1
         if p.machines[n].multi.service * factor < 100000 { continue }
         p.machines[n].multi.service = 0
         if p.dice.next_u64() % 6000 == 0 {
             p.machines[n].multi.fixed &= 63 ^ (1u8 << (p.dice.next_u64() % 6).to_u8())
+            p.queue(part)
             p.machines[i.to_u64()].work.dirty = true
         }
     }
@@ -136,6 +137,7 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     if p.rig(i).pattern is .Some(_) && !p.machines[n].multi.formed { return false }
     match role {
         .Input | .Output | .Valve | .CokeHatch | .SteamHatch => p.transfer(i),
+        .Maintenance => p.auto_repair(i),
         .Pump => p.pump(i),
         .Pile => p.charcoal(i),
         .Coke | .Furnace => {
@@ -160,16 +162,51 @@ pub fn Mod.part_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> Option<boo
             let held: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
             if held.is_empty() || !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(held.of(held.count - 1))) { return .Some(false) }
             m.plant.machines[n].multi.fixed = 63
-        } else if m.tools.lookup(ev.item_hash) is .Some(t) {
-            let bit: u8 = match m.kinds[t.kind].name {
-                "wrench" => 1, "screwdriver" => 2, "mallet" => 4, "hammer" => 8, "wire_cutter" => 16, "crowbar" => 32, _ => 0,
-            }
-            if bit & fixed != 0 || bit == 0 { return .None }
-            let _ = u.wear(1)
-            m.plant.machines[n].multi.fixed |= bit
         } else { return .None }
         m.plant.wake(i)
         return .Some(true)
     }
     .None
+}
+
+priv fn wear_rate(duration: u32) -> u32 {
+    if duration < 100 { 2100 - 20 * duration } else { 900 - 8 * duration }
+}
+
+priv fn Plant.auto_repair(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    if !manual(p.rig(i)) || p.machines[n].multi.fixed == 63 { return false }
+    let tape: Stack = p.machines[n].items[0]
+    if tape.is_empty() || tape.item != id_of("gtceu:duct_tape") { return false }
+    if (p.clock + p.machines[n].offset.to_u64()) % 20 != 0 { return true }
+    p.machines[n].items[0] = tape.of(tape.count - 1)
+    p.machines[n].multi.fixed = 63
+    p.wake(i)
+    false
+}
+
+pub fn Mod.repair(mut m: Mod, i: u32, player: u32, creative: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if !manual(m.plant.rig(i)) || m.plant.machines[n].multi.fixed == 63 { return }
+    let fixed: u8 = if creative { 63 } else { m.plant.machines[n].multi.fixed }
+    for tape in [true, false] {
+        for j in 0..36u16 {
+            if fixed == 63 { break }
+            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(player, j))
+            if s.is_empty() { continue }
+            if tape {
+                if s.item == id_of("gtceu:duct_tape") && marrow.WorldWrite.set_player_slot(player, j, to_handle(s.of(s.count - 1))) { fixed = 63 }
+                continue
+            }
+            let .Some(t) = m.tools.lookup(s.item) else { continue }
+            let bit: u8 = match m.kinds[t.kind].name {
+                "wrench" => 1, "screwdriver" => 2, "mallet" => 4, "hammer" => 8, "wire_cutter" => 16, "crowbar" => 32, _ => 0,
+            }
+            if bit & fixed != 0 || bit == 0 { continue }
+            let _ = marrow.WorldWrite.damage_player_item(player, j, 1)
+            fixed |= bit
+        }
+    }
+    m.plant.machines[n].multi.fixed = fixed
+    m.plant.wake(i)
 }

@@ -30,6 +30,8 @@ pub struct Assembly {
     pub pending: bool = false
     pub fault: Option<(Cell, str)> = .None
     pub steam: Option<u32> = .None
+    pub exhaust: Option<Cell> = .None
+    pub search: bool = true
     pub throttle: u32 = 100
     pub rate: u32 = 0
     pub biome: i32 = 0
@@ -75,6 +77,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         .SteamHatch => r.tanks = [64000],
         .Reservoir => r.tanks = [if m.id.starts_with("wooden") { 250000 } else if m.id.starts_with("bronze") { 500000 } else { 1000000 }],
         .Muffler => r.items_out = size * size,
+        .Maintenance => if manual(r) { r.items_in = 1 },
         .Input | .Output => {
             let slots: u64 = 0
             if m.kind == "PumpHatchPart" {
@@ -156,6 +159,7 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     p.machines[n].multi.required.clear()
     p.machines[n].multi.parts.clear()
     p.machines[n].multi.steam = .None
+    p.machines[n].multi.exhaust = .None
     p.machines[n].multi.formed = false
     if reset {
         p.machines[n].work = Work {}
@@ -190,7 +194,12 @@ pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
         let i: u32 = p.structures.controllers[j]
         let m: view Machine = p.machines[i.to_u64()]
         if m.spot.dim != s.dim { continue }
-        if m.multi.bounds is .Some(b) { if !b.contains(s.cell) { continue } }
+        if m.multi.bounds is .Some(b) {
+            if !b.contains(s.cell) {
+                if m.multi.exhaust == .Some(s.cell) { p.queue(i) }
+                continue
+            }
+        }
         if broken && m.multi.formed && m.multi.required.contains(s.cell) { p.unlink(i, true) }
         p.recheck(i)
     }
@@ -202,7 +211,10 @@ pub fn Plant.check_chunk(mut p: Plant, dim: i32, x: i32, z: i32) {
         let m: view Machine = p.machines[i.to_u64()]
         if m.spot.dim != dim { continue }
         if m.multi.bounds is .Some(b) {
-            if x < b.low.x >> 4 || x > b.high.x >> 4 || z < b.low.z >> 4 || z > b.high.z >> 4 { continue }
+            if x < b.low.x >> 4 || x > b.high.x >> 4 || z < b.low.z >> 4 || z > b.high.z >> 4 {
+                if m.multi.exhaust is .Some(c) { if chunk_of(c) == (x, z) { p.queue(i) } }
+                continue
+            }
         }
         p.recheck(i)
     }
@@ -325,7 +337,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
 }
 
-priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
+priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
     b.push_u64_le(m.work.cooked.item)
     b.push_u32_le(m.work.cooked.count)
     b.push_u32_le(m.work.cooked.meta)
@@ -337,7 +349,7 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
     b.push_byte(if m.multi.automatic { 1 } else { 0 })
     b.push_u32_le(m.multi.service)
     b.push_u32_le(m.multi.rate)
-    b.push_byte(m.offset)
+    b.push_byte(((clock + m.offset.to_u64()) % 20).to_u8())
     b.push_byte(m.work.chances.len().to_u8())
     for pair in m.work.chances {
         b.push_u64_le(pair.0)
@@ -345,7 +357,7 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
     }
 }
 
-priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader) fails { BadSave } {
+priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails { BadSave } {
     m.work.cooked = Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }
     m.work.parallel = std.num.clamp(small(mut r)?.to_u32(), 1, 8)
     m.multi.throttle = std.num.clamp(small(mut r)?.to_u32(), 25, 100)
@@ -355,6 +367,6 @@ priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader) fails { BadSave }
     m.multi.automatic = small(mut r)? != 0
     m.multi.service = word(mut r)?
     m.multi.rate = word(mut r)?
-    m.offset = small(mut r)?
+    m.offset = ((small(mut r)?.to_u64() + 20 - clock % 20) % 20).to_u8()
     for _ in 0..small(mut r)? { m.work.chances.push((long(mut r)?, word(mut r)?.to_i32())) }
 }

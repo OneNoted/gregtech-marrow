@@ -133,6 +133,7 @@ pub fn Plant.wake(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.queue(mut p: Plant, i: u32) {
+    p.machines[i.to_u64()].multi.search = true
     if p.machines[i.to_u64()].awake { return }
     p.machines[i.to_u64()].awake = true
     p.awake.push(i)

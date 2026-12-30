@@ -180,6 +180,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
     if p.machines[n].work.status == .Paused { return false }
+    if p.machines[n].work.status == .Idle && !p.machines[n].multi.search { return false }
     if p.machines[n].work.status != .Idle {
         if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1; return true }
         if p.machines[n].multi.steam is .Some(part) {
@@ -220,7 +221,8 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         p.machines[n].work.attempts = 0
         if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
     }
-    if role == .Large && !p.ready_boiler(i) { return true }
+    p.machines[n].multi.search = false
+    if role == .Large && !p.ready_boiler(i) { return false }
     let .Some(batch) = p.batch(i) else { return p.rig(i).name == "steam_oven" && p.smelt(i) }
     p.consume_batch(i, batch)
     true

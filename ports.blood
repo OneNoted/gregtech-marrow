@@ -4,6 +4,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
     let n: u64 = i.to_u64()
     let parts: Vec<u32> = []
     let steam: Option<u32> = .None
+    let exhaust: Option<Cell> = .None
     for c in plan.checks {
         let block: u64 = blocks[c.index.to_u64()]
         let .Some(r) = p.rigs.by_block.lookup(block) else { continue }
@@ -20,6 +21,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
             return false
         }
         if role == .SteamHatch { steam = .Some(part) }
+        if role == .Muffler { exhaust = .Some(s.cell.step(m.facing.to_u64(), 1)) }
         parts.push(part)
     }
     if p.rig(i).role == .Parallel && steam is .None { return false }
@@ -32,6 +34,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
         p.machines[n].multi.parts = move parts
         p.machines[n].multi.steam = steam
     }
+    p.machines[n].multi.exhaust = exhaust
     true
 }
 
@@ -49,6 +52,7 @@ priv fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bo
             let .Some(b) = p.proxy(target) else { continue }
             if b == source { continue }
             let count: u64 = p.rig(b).items_in
+            if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { continue }
             let slots: [Stack] = p.machines[b.to_u64()].items.view_of_mut()
             left = put_stack(mut slots[..count], s, FULL_STACK)
             if left.count != s.count { p.wake(b) }

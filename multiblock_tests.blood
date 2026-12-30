@@ -89,7 +89,10 @@ priv fn part_of(p: Plant, i: u32, role: Role) -> u64 {
 priv fn restore(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } fails { BadSave } {
     let bytes: Vec<u8> = p.save([])
     let names: Map<u32, u64> = std.mem.replace(mut p.structures.names, Map.new())
+    let walls: Set<u64> = std.mem.replace(mut p.structures.walls, Set.new())
     p.forget()
+    p.clock = 0
+    p.structures.walls = move walls
     p.structures.names = move names
     p.load(bytes, { _ => 0 })?
     p.inspect_changes()
@@ -157,8 +160,22 @@ test "multiblock timings for the largest structure and full steam oven" {
         let cost: u64 = std.perf.now_ns() - start
         assert std.perf.heap_allocs() == allocations
         assert p.machines[0].work.progress == 1000
-        let _ = dbg("Steam oven, ns per recipe tick: ${cost / 1000}")
+        dbg("Steam oven, ns per recipe tick: ${cost / 1000}")
+        p.machines[h].tanks[0].amount = 64000
+        let tick_start: u64 = std.perf.now_ns()
+        for _ in 0..1000 { p.tick() }
+        let tick_time: u64 = std.perf.now_ns() - tick_start
+        assert p.machines[0].work.progress == 2000
+        let _ = dbg("Steam oven, ns per plant tick: ${tick_time / 1000}")
     }
+}
+
+priv fn production_plant() -> Plant fails { BadMaterial, BadRecipeFile } {
+    let source: Book = Book.load()?
+    let entries: RecipeTags = tags()
+    entries.items.add(id_of("c:gems/coal"), id_of("minecraft:coal"))
+    entries.items.add(id_of("c:ingots/iron"), id_of("minecraft:iron_ingot"))
+    Plant.new(Rigs.load(), RecipeBook.index(MachineTable.decode(source.machine_file()?)?, move entries))
 }
 
 test "multiblock coke and blast furnace finish, lose progress on break and retain outputs" {
@@ -166,26 +183,24 @@ test "multiblock coke and blast furnace finish, lose progress on break and retai
     defer marrow.sim_close(move sim)
     marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
     provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
         for coke in [true, false] {
+            p.forget()
             let name: str = if coke { "coke_oven" } else { "primitive_blast_furnace" }
             let ticks: u32 = if coke { 900 } else { 1800 }
-            let data: Vec<Stuff> = if coke {
-                [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED }, Stuff { kind: FLUID, what: id_of("gtceu:creosote"), amount: 500 }]
-            } else {
-                [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: 13, amount: 2 }, Stuff { kind: ITEM, what: HAMMERED }, Stuff { kind: ITEM, what: 14, amount: 2 }]
-            }
-            let p: Plant = sample_plant(name, ticks, 0, data, if coke { 1 } else { 2 })
+            let input: u64 = id_of(if coke { "minecraft:coal" } else { "minecraft:iron_ingot" })
+            let output: u64 = id_of(if coke { "gtceu:coke_gem" } else { "gtceu:steel_ingot" })
             let i: u32 = if coke { build(mut p, name, [(0, "coke_oven_hatch")]) } else { build(mut p, name, []) }
-            p.machines[0].items[0] = Stack { item: RAW, count: 2 }
-            if !coke { p.machines[0].items[1] = Stack { item: 13, count: 4 } }
+            p.machines[0].items[0] = Stack { item: input, count: 2 }
+            if !coke { p.machines[0].items[1] = Stack { item: id_of("minecraft:coal"), count: 4 } }
             for _ in 0..201 { p.tick() }
             assert p.machines[0].work.progress == 200
             restore(mut p)?
             for _ in 200..ticks { p.tick() }
-            assert p.machines[0].items[p.rig(i).items_in] == Stack { item: HAMMERED, count: 1 }
+            assert p.machines[0].items[p.rig(i).items_in] == Stack { item: output, count: 1 }
             if coke {
                 assert p.machines[0].tanks[0].amount == 500 && p.proxy(1) == .Some(0)
-            } else { assert p.machines[0].items[4].count == 2 }
+            } else { assert p.machines[0].items[4] == Stack { item: id_of("gtceu:tiny_dark_ash_dust"), count: 2 } }
             assert p.machines[0].work.status == .Working
             p.changed(Place { dim: 0, cell: BASE.step(4, 1) }, true)
             assert p.machines[0].work.status == .Idle && p.machines[0].items[p.rig(i).items_in].count == 1
@@ -198,23 +213,28 @@ test "multiblock large boilers heat, throttle, consume water, produce steam and 
     defer marrow.sim_close(move sim)
     marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
     provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
         for name in ["bronze_large_boiler", "steel_large_boiler", "titanium_large_boiler", "tungstensteel_large_boiler"] {
-            let p: Plant = sample_plant("large_boiler", 400, 0, [Stuff { kind: ITEM, what: RAW }], 1)
+            p.forget()
             let i: u32 = build(mut p, name, [(0, "lv_input_hatch"), (1, "lv_muffler_hatch"), (2, "auto_maintenance_hatch"), (12, "lv_input_bus")])
             let (a, b): (u64, u64) = (part_of(p, i, .Input), part_of(p, i, .Output))
             p.machines[a].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: 16000, size: 16000 }
             for j in 0..p.machines.len() {
-                if p.rig(j.to_u32()).role == .Input && !p.machines[j].items.is_empty() { p.machines[j].items[0] = Stack { item: RAW, count: 1 } }
+                if p.rig(j.to_u32()).role == .Input && !p.machines[j].items.is_empty() { p.machines[j].items[0] = Stack { item: id_of("minecraft:coal"), count: 1 } }
                 if p.rig(j.to_u32()).role == .Muffler { p.machines[j].facing = 3 }
             }
+            p.clock = 0
             p.machines[0].offset = 0
             for _ in 0..100 { p.tick() }
             assert p.machines[0].boiler.heat == (if maximum(p.rig(i)) == 6400 { 201 } else { 101 })
+            let water: u32 = if maximum(p.rig(i)) == 6400 { 46 } else { 3 }
+            assert p.machines[b].tanks[0].amount == water * 160 && p.machines[a].tanks[0].amount == 16000 - water
             for _ in 0..10 { p.throttle(i, false) }
             assert p.machines[0].work.ticks == 800 && p.machines[0].work.progress == 197
+            p.tick()
             restore(mut p)?
-            assert p.machines[0].multi.throttle == 50
-            for _ in 0..603 { p.tick() }
+            assert p.machines[0].multi.throttle == 50 && p.machines[0].offset == 1
+            for _ in 0..602 { p.tick() }
             assert p.machines[0].work.status == .Idle
             assert p.machines[b].tanks[0].amount > 0 && p.machines[a].tanks[0].amount < 16000
             p.machines[a].tanks[0] = Tank { size: 16000 }
@@ -316,6 +336,7 @@ test "multiblock pile checks every wall, burns one log in 489 ticks, and pauses 
         assert p.light_pile(i, u, id_of("minecraft:flint_and_steel"))
         assert p.machines[0].work.ticks == 489
         for _ in 0..200 { p.tick() }
+        restore(mut p)?
         p.machines[0].away = true
         p.recheck(i)
         p.tick()
@@ -426,5 +447,51 @@ test "multiblock rectangular pile scans the longer walls and requires a solid co
         p.recheck(i)
         p.tick()
         assert !p.machines[0].multi.formed && p.machines[0].multi.fault is .Some(_)
+    }
+}
+
+test "multiblock grinder pays for eight sandstone across buses and waits for output space" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = production_plant()?
+        let i: u32 = build(mut p, "steam_grinder", [(1, "steam_input_bus"), (2, "steam_input_bus"), (3, "steam_output_bus")])
+        let (b, h): (u64, u64) = (part_of(p, i, .Output), part_of(p, i, .SteamHatch))
+        for j in 0..p.machines.len() {
+            if p.rig(j.to_u32()).role == .Input { p.machines[j].items[0] = Stack { item: id_of("minecraft:sandstone"), count: 4 } }
+        }
+        for s in mut p.machines[b].items { s = Stack { item: RAW, count: 64 } }
+        p.machines[h].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 64000, size: 64000 }
+        p.tick()
+        assert p.machines[0].work.status == .Idle
+        p.machines[b].items[0] = Stack {}
+        p.wake(b.to_u32())
+        p.tick()
+        assert p.machines[0].work.parallel == 8 && p.machines[0].work.ticks == 30
+        for _ in 0..30 { p.tick() }
+        assert p.machines[b].items[0] == Stack { item: id_of("gtceu:quartz_sand_dust"), count: 8 }
+        assert p.machines[h].tanks[0].amount == 63160
+    }
+}
+
+test "multiblock maintenance consumes one tape and a blocked muffler prevents ignition" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = sample_plant("large_boiler", 400, 0, [Stuff { kind: ITEM, what: RAW }], 1)
+        let i: u32 = build(mut p, "bronze_large_boiler", [(0, "lv_input_hatch"), (1, "lv_muffler_hatch"), (2, "configurable_maintenance_hatch"), (12, "lv_input_bus")])
+        let h: u64 = part_of(p, i, .Maintenance)
+        let exhaust: u64 = part_of(p, i, .Muffler)
+        assert !p.ready_boiler(i)
+        p.machines[h].items[0] = Stack { item: id_of("gtceu:duct_tape"), count: 2 }
+        p.control(h.to_u32(), 1)
+        for _ in 0..20 { p.tick() }
+        assert p.machines[h].multi.fixed == 63 && p.machines[h].items[0].count == 1
+        assert p.base_burn(i, 400) == 396 && wear_rate(99) == 120
+        assert !p.ready_boiler(i)
+        p.machines[exhaust].facing = 3
+        assert p.ready_boiler(i)
     }
 }

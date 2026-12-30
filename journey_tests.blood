@@ -12,6 +12,9 @@ zpm|uv|darmstadtium|yttrium_barium_cuprate|silicone
 
 priv const JOURNEY_STEPS: str = """
 lv_wiremill|wiremill/mill_copper_wire
+lv_wiremill|wiremill/mill_copper_wire_2
+lv_extractor|extractor/extract_rubber_plate
+mv_polarizer|polarizer/polarize_iron_rod
 lv_bender|bender/bend_steel_to_plate
 lv_wiremill|wiremill/mill_steel_wire_fine
 lv_wiremill|wiremill/mill_cupronickel_wire_2
@@ -47,49 +50,77 @@ lv_extractor|extractor/extract_glass_dust
 lv_assembler|assembler/diode_glass
 lv_assembler|assembler/coil_cupronickel
 lv_chemical_reactor|chemical_reactor/polyethylene_from_air
+mv_mixer|mixer/vanadiumsteel
+lv_bender|bender/bend_vanadium_steel_to_plate
+mv_cutter|cutter/cut_silicon_boule_water
+mv_laser_engraver|laser_engraver/engrave_ulpic_silicon
+mv_cutter|cutter/cut_ulpic_water
+mv_assembler|assembler/voltage_coil_mv
+mv_assembler|assembler/energy_hatch_mv
 mv_mixer|mixer/stainless_steel_from_elements
-mv_circuit_assembler|circuit_assembler/integrated_circuit_lv
-mv_circuit_assembler|circuit_assembler/integrated_circuit_mv
-mv_circuit_assembler|circuit_assembler/integrated_circuit_hv
+mv_laser_engraver|laser_engraver/engrave_ilc_silicon
+mv_laser_engraver|laser_engraver/engrave_ram_silicon
+mv_cutter|cutter/cut_ilc_water
+mv_cutter|cutter/cut_ram_water
+lv_circuit_assembler|circuit_assembler/integrated_circuit_lv
+lv_circuit_assembler|circuit_assembler/integrated_circuit_mv
+lv_circuit_assembler|circuit_assembler/integrated_circuit_hv
 mv_mixer|mixer/kanthal
 mv_assembler|assembler/coil_kanthal
-hv_circuit_assembler|circuit_assembler/processor_mv
-hv_circuit_assembler|circuit_assembler/processor_assembly_hv
-hv_circuit_assembler|circuit_assembler/workstation_ev
+mv_circuit_assembler|circuit_assembler/processor_mv
+mv_circuit_assembler|circuit_assembler/processor_assembly_hv
+mv_circuit_assembler|circuit_assembler/workstation_ev
+lv_chemical_reactor|chemical_reactor/sodium_potassium
+mv_laser_engraver|laser_engraver/engrave_lpic_silicon
+hv_cutter|cutter/cut_lpic_water
+hv_assembler|assembler/voltage_coil_hv
+hv_assembler|assembler/energy_hatch_hv
+hv_cutter|cutter/cut_phosphorus_boule_water
+hv_laser_engraver|laser_engraver/engrave_pic_phosphorus
 hv_mixer|mixer/nichrome
 hv_assembler|assembler/coil_nichrome
 hv_chemical_reactor|chemical_reactor/ptfe_from_air
+ev_cutter|cutter/cut_pic_water
+ev_assembler|assembler/voltage_coil_ev
+ev_assembler|assembler/energy_hatch_ev
 ev_mixer|mixer/tungstensteel
-ev_circuit_assembler|circuit_assembler/mainframe_iv
+hv_circuit_assembler|circuit_assembler/mainframe_iv
 ev_mixer|mixer/rtm_alloy
 ev_assembler|assembler/coil_rtm_alloy
 iv_mixer|mixer/hssg
 iv_mixer|mixer/hsse
 iv_mixer|mixer/hsss
 iv_mixer|mixer/ruridit
+iv_chemical_reactor|chemical_reactor/hpic_wafer
+iv_cutter|cutter/cut_hpic_water
+iv_assembler|assembler/voltage_coil_iv
 iv_assembler|assembler/energy_hatch_iv
 iv_assembler|assembler/coil_hssg
 iv_mixer|mixer/niobium_titanium
 iv_mixer|mixer/rhodium_plated_palladium
-iv_circuit_assembler|circuit_assembler/nano_processor_hv
-iv_circuit_assembler|circuit_assembler/nano_processor_assembly_ev
-iv_circuit_assembler|circuit_assembler/nano_computer_iv
-iv_circuit_assembler|circuit_assembler/nano_mainframe_luv
+ev_circuit_assembler|circuit_assembler/nano_processor_hv
+ev_circuit_assembler|circuit_assembler/nano_processor_assembly_ev
+ev_circuit_assembler|circuit_assembler/nano_computer_iv
+ev_circuit_assembler|circuit_assembler/nano_mainframe_luv
 iv_chemical_reactor|chemical_reactor/polybenzimidazole
+luv_chemical_reactor|chemical_reactor/uhpic_wafer
+luv_cutter|cutter/cut_uhpic_water
+luv_assembler|assembler/voltage_coil_luv
 luv_mixer|mixer/vanadium_gallium
 luv_mixer|mixer/indium_tin_barium_titanium_cuprate
 luv_mixer|mixer/osmiridium
 luv_mixer|mixer/naquadah_alloy
 luv_assembler|assembler/coil_naquadah
-luv_circuit_assembler|circuit_assembler/quantum_processor_ev
-luv_circuit_assembler|circuit_assembler/quantum_assembly_iv
-luv_circuit_assembler|circuit_assembler/quantum_computer_luv
-luv_circuit_assembler|circuit_assembler/quantum_mainframe_zpm
+iv_circuit_assembler|circuit_assembler/quantum_processor_ev
+iv_circuit_assembler|circuit_assembler/quantum_assembly_iv
+iv_circuit_assembler|circuit_assembler/quantum_computer_luv
+iv_circuit_assembler|circuit_assembler/quantum_mainframe_zpm
 luv_assembler|assembler/superconducting_coil_luv
 luv_circuit_assembler|circuit_assembler/crystal_processor_iv
 luv_circuit_assembler|circuit_assembler/crystal_assembly_luv
 luv_circuit_assembler|circuit_assembler/crystal_computer_zpm
 luv_assembler|assembler/fusion_casing
+zpm_assembler|assembler/voltage_coil_zpm
 zpm_assembler|assembler/coil_trinium
 zpm_mixer|mixer/uranium_rhodium_dinaquadide
 zpm_wiremill|wiremill/mill_uranium_rhodium_dinaquadide_wire
@@ -150,18 +181,23 @@ priv fn run_step(mut p: Plant, machine: str, path: str, samples: Map<(u8, u64), 
     verify_site(mut p, k)
 }
 
-test "journey: the bronze alloy smelter makes all three alloys before the first mixer" {
+test "journey: bronze machines supply the furnace alloys and turn aluminium nuggets into ingots" {
     let samples: Map<(u8, u64), u64> = Map.new()
     let p: Plant = journey_book(mut samples)?
     let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     small_world(sim)
     provide { marrow.SimHost(sim) } {
-        for path in ["copper_ingot_and_nickel_ingot_into_cupronickel", "iron_ingot_and_nickel_ingot_into_invar", "iron_ingot_and_tin_ingot_into_tin_alloy"] {
-            let k: u64 = journey_recipe(p, "alloy_smelter/$path")
+        for (machine, path) in [
+            ("lp_steam_alloy_smelter", "alloy_smelter/copper_ingot_and_nickel_ingot_into_cupronickel"),
+            ("lp_steam_alloy_smelter", "alloy_smelter/iron_ingot_and_nickel_ingot_into_invar"),
+            ("lp_steam_alloy_smelter", "alloy_smelter/iron_ingot_and_tin_ingot_into_tin_alloy"),
+            ("lp_steam_compressor", "compressor/compress_aluminium_nugget_to_ingot"),
+        ] {
+            let k: u64 = journey_recipe(p, path)
             let r: MachineRecipe = p.book.table.recipes[k]
             p.forget()
-            let _ = plant_at(mut p, "lp_steam_alloy_smelter", BASE.step(DOWN, 2))
+            let _ = plant_at(mut p, machine, BASE.step(DOWN, 2))
             stock_site(mut p, r, samples)
             p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
             assert p.work(0)
@@ -195,6 +231,9 @@ test "journey: from low voltage to ultimate each hull and its parts finish on ea
 priv const FURNACE_STEPS: str = """
 lv|cupronickel|aluminium_from_sapphire_gem
 lv|cupronickel|blast_aluminium
+lv|cupronickel|blast_vanadium_steel
+lv|cupronickel|silicon_boule
+mv|kanthal|phosphorus_boule
 mv|cupronickel|blast_stainless_steel
 hv|kanthal|titanium_from_tetrachloride
 ev|nichrome|blast_tungsten_steel

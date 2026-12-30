@@ -141,7 +141,10 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 pub fn Plant.remove(mut p: Plant, i: u32) {
     p.connections_changed(i)
     p.detach(i)
-    if !p.machines[i.to_u64()].covers.is_empty() { p.covers.active.retain({ pair => pair.0 != i }) }
+    if !p.machines[i.to_u64()].covers.is_empty() {
+        p.covers.active.retain({ pair => pair.0 != i })
+        if !p.covers.rules.is_empty() { p.covers.changed = true }
+    }
     let s: Place = p.machines[i.to_u64()].spot
     p.at.remove(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []

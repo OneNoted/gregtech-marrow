@@ -29,7 +29,9 @@ test "covers move real items and water at every tier in both directions" {
                 p.machines[d].covers[0].mode = 1
                 p.machines[d].covers[0].amount = 999
             }
-            p.pass(5)
+            p.pass(4)
+            assert p.machines[b].items[0].is_empty() && p.machines[e].tanks[0].amount == 0
+            p.pass(1)
             let count: u32 = if arm { 7 } else { std.num.min(64, 2 << (2 * t.to_u32())) }
             let amount: u32 = if arm { 999 } else { std.num.min(64000, 320 << (2 * t.to_u32())) }
             assert p.machines[b].items[0] == s.of(count)
@@ -389,6 +391,9 @@ test "covers resolve tag expressions, wildcard names, untagged items and reloads
         assert compile_tags(marrow.TAG_KIND_ITEM, "$").matches(id_of("minecraft:diamond"))
         assert !compile_tags(marrow.TAG_KIND_ITEM, "$").matches(iron.item)
         assert !compile_tags(marrow.TAG_KIND_ITEM, "!(ingots/*").matches(iron.item)
+        q.remove(0)
+        q.refresh_rules()
+        assert q.covers.rules.len() == 1 && q.allows(1, 5, Stack { item: water }, true, true)
     }
 }
 
@@ -409,4 +414,23 @@ test "covers retain regulator bucket settings and charge the rate per tick" {
     p.load(m.plant.save([]), { _ => 0 })?
     let c: Cover = p.machines[n].covers[0]
     assert c.buckets && c.batch_buckets && c.rate == 20000 && c.amount == 3000
+}
+
+test "covers measure visible snapshots separately from idle simulation" {
+    let p: Plant = hammer_plant(10000)
+    let rig: u16 = p.rigs.by_block.lookup(pattern_id("wood_crate")) ?? 0
+    for i in 0..1000i32 {
+        let spot: Place = Place { dim: 0, cell: Cell { x: i % 32, y: 64, z: i / 32 } }
+        let j: u32 = p.add(spot, rig, 2)
+        fit(mut p, j.to_u64(), 4, "shutter_module_cover")
+    }
+    let at: marrow.Vec3d = p.machines[0].spot.cell.middle()
+    let buckets: Buckets = Buckets {}
+    let start: u64 = std.perf.now_ns()
+    for _ in 0..100 {
+        let bytes: Vec<u8> = p.pictures(0, at, buckets)
+        assert bytes.len() == 26000
+        assert std.hash.xxh64(bytes, 1) != 0
+    }
+    let _ = dbg("1000 covers, ns per nearby player snapshot and hash ${(std.perf.now_ns() - start) / 100}")
 }

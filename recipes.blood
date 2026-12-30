@@ -182,6 +182,9 @@ pub fn Rule.expand(rule: Rule, book: Book, s: Scene, mut out: Vec<Recipe>) fails
         },
         "shapeless" => out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:crafting_shapeless\",\"category\":\"misc\",\"ingredients\":[${std.text.join(list, ",")}],\"result\":$result}" }),
         "smelting" => out.push(Recipe { id: move id, json: cooking("smelting", 200, list[0], result, rule.milli_xp) }),
+        "campfire" => out.push(Recipe { id: move id, json: cooking("campfire_cooking", 100, list[0], result, rule.milli_xp) }),
+        "smoking" => out.push(Recipe { id: move id, json: cooking("smoking", 100, list[0], result, rule.milli_xp) }),
+        "smithing" => out.push(Recipe { id: move id, json: "{\"type\":\"minecraft:smithing_transform\",\"template\":${list[0]},\"base\":${list[1]},\"addition\":${list[2]},\"result\":$result}" }),
         _ => {
             out.push(Recipe { id: "smelting/$id", json: cooking("smelting", 200, list[0], result, rule.milli_xp) })
             out.push(Recipe { id: "blasting/$id", json: cooking("blasting", 100, list[0], result, rule.milli_xp) })
@@ -190,7 +193,7 @@ pub fn Rule.expand(rule: Rule, book: Book, s: Scene, mut out: Vec<Recipe>) fails
 }
 
 pub fn cooking(kind: str, ticks: u32, input: str, result: str, milli_xp: u32) -> str {
-    "{\"type\":\"minecraft:$kind\",\"category\":\"misc\",\"ingredient\":$input,\"result\":$result,\"experience\":${milli_xp / 1000}.${(milli_xp % 1000) / 100},\"cookingtime\":$ticks}"
+    "{\"type\":\"minecraft:$kind\",\"category\":\"misc\",\"ingredient\":$input,\"result\":$result,\"experience\":${milli_xp / 1000}.${milli_xp % 1000 / 100}${milli_xp % 100 / 10},\"cookingtime\":$ticks}"
 }
 
 priv fn Book.rules(book: Book) -> Vec<Rule> fails { BadMaterial } {

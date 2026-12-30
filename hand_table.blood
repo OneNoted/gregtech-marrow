@@ -1,0 +1,588 @@
+namespace gregtech
+
+pub const TIER_PARTS: str = """
+casing_screw|lv..hv|#c:screws/*|steel aluminium stainless_steel
+plate|ulv..uhv|#c:plates/*|wrought_iron steel aluminium stainless_steel titanium tungsten_steel rhodium_plated_palladium naquadah_alloy darmstadtium neutronium
+small_gear|lv..uv|#c:small_gears/*|steel aluminium stainless_steel titanium tungsten_steel rhodium_plated_palladium naquadah_alloy darmstadtium
+motor_cable|mv..iv|gtceu:*_cable|copper_single silver_double aluminium_double tungsten_double
+motor_wire|mv..iv|gtceu:*_double_wire|cupronickel electrum kanthal graphene
+rod|lv..iv|#c:rods/*|steel aluminium stainless_steel titanium tungsten_steel
+magnet_rod|mv..iv|#c:rods/magnetic_*|steel steel neodymium neodymium
+module_cable|lv..iv|gtceu:*_single_cable|tin copper gold aluminium tungsten
+rotor_screw|lv..iv|#c:screws/*|tin bronze steel stainless_steel tungsten_steel
+rotor|lv..uv|#c:rotors/*|tin bronze steel stainless_steel tungsten_steel rhodium_plated_palladium naquadah_alloy darmstadtium
+pipe|lv..uv|gtceu:*_normal_fluid_pipe|bronze steel stainless_steel titanium tungsten_steel niobium_titanium iridium naquadah
+superconductor|lv..iv|gtceu:*_quadruple_wire|manganese_phosphide magnesium_diboride mercury_barium_calcium_cuprate uranium_triplatinum samarium_iron_arsenic_oxide
+field_plate|lv..iv|#c:*|plates/steel plates/aluminium plates/stainless_steel double_plates/titanium double_plates/tungsten_steel
+field_gem|lv..iv|*|#c:gems/ender_pearl #c:gems/ender_eye gtceu:quantum_eye #c:gems/nether_star gtceu:quantum_star
+emitter_rod|lv..iv|#c:rods/*|brass electrum chromium platinum iridium
+sensor_gem|lv..iv|*|#c:gems/quartzite #c:flawless_gems/emerald #c:gems/ender_eye gtceu:quantum_eye gtceu:quantum_star
+hull_plate|ulv..uhv|#c:plates/*|wood wrought_iron wrought_iron polyethylene polyethylene polytetrafluoroethylene polytetrafluoroethylene polybenzimidazole polybenzimidazole polybenzimidazole
+cable|ulv..uhv|gtceu:*_single_cable|red_alloy tin copper gold aluminium platinum niobium_titanium vanadium_gallium yttrium_barium_cuprate europium
+pipe_4x|ev..uhv|gtceu:*_quadruple_fluid_pipe|titanium tungsten_steel niobium_titanium iridium naquadah neutronium
+pipe_9x|ev..uhv|gtceu:*_nonuple_fluid_pipe|titanium tungsten_steel niobium_titanium iridium naquadah neutronium
+holder_gear|hv..uv|#c:gears/*|black_steel ultimet hssg ruthenium trinium tritanium
+gear|lv..hv|#c:gears/*|steel aluminium stainless_steel
+coil_4x|lv..uv|gtceu:*_quadruple_wire|copper cupronickel kanthal nichrome rtm_alloy hssg naquadah naquadah_alloy
+glass|lv..uv|*|#c:glass #c:glass gtceu:tempered_glass gtceu:tempered_glass gtceu:laminated_glass gtceu:laminated_glass gtceu:fusion_glass gtceu:fusion_glass
+saw|lv..uv|gtceu:*_buzz_saw_blade|cobalt_brass vanadium_steel red_steel ultimet tungsten_carbide hsse naquadah_alloy duranium
+coil_2x|lv..uv|gtceu:*_double_wire|copper cupronickel kanthal nichrome rtm_alloy hssg naquadah naquadah_alloy
+grinder|lv..uv|*|#c:gems/diamond #c:gems/diamond gtceu:diamond_grinding_head gtceu:diamond_grinding_head gtceu:tungsten_grinding_head gtceu:tungsten_grinding_head gtceu:tungsten_grinding_head gtceu:tungsten_grinding_head
+electrode|lv..uv|gtceu:*_single_wire|gold silver electrum platinum osmium osmium osmium osmium
+reactor_pipe|lv..uv|*|#c:glass #c:glass gtceu:polyethylene_normal_fluid_pipe gtceu:polyethylene_large_fluid_pipe gtceu:polyethylene_huge_fluid_pipe gtceu:polytetrafluoroethylene_normal_fluid_pipe gtceu:polytetrafluoroethylene_large_fluid_pipe gtceu:polytetrafluoroethylene_huge_fluid_pipe
+spring|lv..uv|#c:springs/*|copper cupronickel kanthal nichrome rtm_alloy hssg naquadah naquadah_alloy
+magnet_core|lv..uv|#c:rods/*|iron steel steel neodymium vanadium_gallium vanadium_gallium vanadium_gallium vanadium_gallium
+magnet_coil|lv..uv|gtceu:*_wire|tin_double copper_double silver_double steel_quadruple graphene_quadruple niobium_nitride_quadruple vanadium_gallium_octal yttrium_barium_cuprate_octal
+cable_4x|lv..uv|gtceu:*_quadruple_cable|tin copper gold aluminium platinum niobium_titanium vanadium_gallium yttrium_barium_cuprate
+better_circuit|lv..uv|#gtceu:circuits/*|mv hv ev iv luv zpm uv uhv
+large_pipe|lv..ev|gtceu:*_large_fluid_pipe|bronze steel stainless_steel titanium
+diode|lv..uv|*|#gtceu:diodes #gtceu:diodes gtceu:smd_diode gtceu:smd_diode gtceu:smd_diode gtceu:advanced_smd_diode gtceu:advanced_smd_diode gtceu:advanced_smd_diode
+power_chip|mv..ev|gtceu:*_chip|ulpic lpic mpic
+converter_cable|mv..ev|gtceu:*_single_cable|gold aluminium platinum
+wire_4x|ulv..uhv|gtceu:*_quadruple_wire|lead tin copper gold aluminium tungsten niobium_titanium vanadium_gallium yttrium_barium_cuprate europium
+wire_8x|ulv..uhv|gtceu:*_octal_wire|lead tin copper gold aluminium tungsten niobium_titanium vanadium_gallium yttrium_barium_cuprate europium
+wire_16x|ulv..uhv|gtceu:*_hex_wire|lead tin copper gold aluminium tungsten niobium_titanium vanadium_gallium yttrium_barium_cuprate europium
+muffler_pipe|lv..uv|gtceu:*_pipe|polyethylene_large_fluid polyvinyl_chloride_large_item polytetrafluoroethylene_large_fluid stainless_steel_large_fluid titanium_large_fluid tungsten_steel_large_fluid niobium_titanium_large_fluid naquadah_large_fluid
+dense_plate|iv..uhv|#c:*|dense_plates/tungsten_steel dense_plates/rhodium_plated_palladium dense_plates/naquadah_alloy dense_plates/darmstadtium plates/neutronium
+lower_field|iv..uhv|gtceu:*_field_generator|hv ev iv luv zpm
+pump|iv..uhv|gtceu:*_electric_pump|iv luv zpm uv uv
+low_circuit|lv..hv|#gtceu:circuits/*|lv lv lv
+"""
+
+pub const FAMILY_RECIPES: str = """
+lv..hv|shaped/%_power_unit_%_lithium_battery|shaped||S.d/GMG/PBP|M=gtceu:%_electric_motor S=<casing_screw> P=<plate> G=<small_gear> B=gtceu:%_lithium_battery|gtceu:%_power_unit
+lv..hv|shaped/%_power_unit_%_cadmium_battery|shaped||S.d/GMG/PBP|M=gtceu:%_electric_motor S=<casing_screw> P=<plate> G=<small_gear> B=gtceu:%_cadmium_battery|gtceu:%_power_unit
+lv..hv|shaped/%_power_unit_%_sodium_battery|shaped||S.d/GMG/PBP|M=gtceu:%_electric_motor S=<casing_screw> P=<plate> G=<small_gear> B=gtceu:%_sodium_battery|gtceu:%_power_unit
+ev..uhv|shaped/fluid_hatch_4x_output_to_input_%|shaped||d/B|B=gtceu:%_output_hatch_4x|gtceu:%_input_hatch_4x
+ev..uhv|shaped/fluid_hatch_4x_input_to_output_%|shaped||d/B|B=gtceu:%_input_hatch_4x|gtceu:%_output_hatch_4x
+ev..uhv|shaped/fluid_hatch_9x_output_to_input_%|shaped||d/B|B=gtceu:%_output_hatch_9x|gtceu:%_input_hatch_9x
+ev..uhv|shaped/fluid_hatch_9x_input_to_output_%|shaped||d/B|B=gtceu:%_input_hatch_9x|gtceu:%_output_hatch_9x
+luv..uhv|shaped/dual_hatch_output_to_input_%|shaped||d/B|B=gtceu:%_dual_output_hatch|gtceu:%_dual_input_hatch
+luv..uhv|shaped/dual_hatch_input_to_output_%|shaped||d/B|B=gtceu:%_dual_input_hatch|gtceu:%_dual_output_hatch
+mv..iv|shaped/electric_motor_%|shaped||CWR/WMW/RWC|C=<motor_cable> W=<motor_wire> R=<rod> M=<magnet_rod>|gtceu:%_electric_motor
+lv..iv|shaped/conveyor_module_%_styrene_butadiene_rubber|shaped||RRR/MCM/RRR|R=#c:plates/styrene_butadiene_rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_conveyor_module
+lv..iv|shaped/electric_pump_%_styrene_butadiene_rubber|shaped||SXR/dPw/RMC|S=<rotor_screw> X=<rotor> P=<pipe> R=#c:rings/styrene_butadiene_rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_electric_pump
+lv..iv|shaped/conveyor_module_%_silicone_rubber|shaped||RRR/MCM/RRR|R=#c:plates/silicone_rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_conveyor_module
+lv..iv|shaped/electric_pump_%_silicone_rubber|shaped||SXR/dPw/RMC|S=<rotor_screw> X=<rotor> P=<pipe> R=#c:rings/silicone_rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_electric_pump
+lv..ev|shaped/conveyor_module_%_rubber|shaped||RRR/MCM/RRR|R=#c:plates/rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_conveyor_module
+lv..ev|shaped/electric_pump_%_rubber|shaped||SXR/dPw/RMC|S=<rotor_screw> X=<rotor> P=<pipe> R=#c:rings/rubber C=<module_cable> M=gtceu:%_electric_motor|gtceu:%_electric_pump
+lv..iv|shaped/electric_piston_%|shaped||PPP/CRR/CMG|P=<plate> C=<module_cable> R=<rod> G=<small_gear> M=gtceu:%_electric_motor|gtceu:%_electric_piston
+lv..iv|shaped/robot_arm_%|shaped||CCC/MRM/PXR|C=<module_cable> R=<rod> M=gtceu:%_electric_motor P=gtceu:%_electric_piston X=#gtceu:circuits/%|gtceu:%_robot_arm
+lv..iv|shaped/field_generator_%|shaped||WPW/XGX/WPW|W=<superconductor> P=<field_plate> G=<field_gem> X=#gtceu:circuits/%|gtceu:%_field_generator
+lv..iv|shaped/sensor_%|shaped||P.G/PR./XPP|P=<plate> R=<emitter_rod> G=<sensor_gem> X=#gtceu:circuits/%|gtceu:%_sensor
+lv..iv|shaped/emitter_%|shaped||CRX/RGR/XRC|R=<emitter_rod> C=<module_cable> G=<sensor_gem> X=#gtceu:circuits/%|gtceu:%_emitter
+ulv..uhv|shaped/casing_%|shaped||PPP/PwP/PPP|P=<plate>|gtceu:%_machine_casing
+ulv..uhv|shaped/%_machine_hull|shaped||PLP/CHC|P=<hull_plate> L=<plate> C=<cable> H=gtceu:%_machine_casing|gtceu:%_machine_hull
+ev..uhv|shaped/fluid_import_hatch_4x_%|shaped||P/M|M=gtceu:%_input_hatch P=<pipe_4x>|gtceu:%_input_hatch_4x
+ev..uhv|shaped/fluid_export_hatch_4x_%|shaped||M/P|M=gtceu:%_output_hatch P=<pipe_4x>|gtceu:%_output_hatch_4x
+ev..uhv|shaped/fluid_import_hatch_9x_%|shaped||P/M|M=gtceu:%_input_hatch P=<pipe_9x>|gtceu:%_input_hatch_9x
+ev..uhv|shaped/fluid_export_hatch_9x_%|shaped||M/P|M=gtceu:%_output_hatch P=<pipe_9x>|gtceu:%_output_hatch_9x
+hv..uv|shaped/rotor_holder_%|shaped||SGS/GHG/SGS|H=gtceu:%_machine_hull G=<holder_gear> S=<small_gear>|gtceu:%_rotor_holder
+lv..hv|shaped/diesel_generator_%|shaped||PCP/EME/GWG|M=gtceu:%_machine_hull P=gtceu:%_electric_piston E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<module_cable> G=<gear>|gtceu:%_combustion
+lv..hv|shaped/gas_turbine_%|shaped||CRC/RMR/EWE|M=gtceu:%_machine_hull E=gtceu:%_electric_motor R=<rotor> C=#gtceu:circuits/% W=<module_cable>|gtceu:%_gas_turbine
+lv..hv|shaped/steam_turbine_%|shaped||PCP/RMR/EWE|M=gtceu:%_machine_hull E=gtceu:%_electric_motor R=<rotor> C=#gtceu:circuits/% W=<module_cable> P=<pipe>|gtceu:%_steam_turbine
+lv..uv|shaped/%_alloy_smelter|shaped||ECE/CMC/WCW|M=gtceu:%_machine_hull E=#gtceu:circuits/% W=<cable> C=<coil_4x>|gtceu:%_alloy_smelter
+lv..uv|shaped/%_assembler|shaped||ACA/VMV/WCW|M=gtceu:%_machine_hull V=gtceu:%_conveyor_module A=gtceu:%_robot_arm C=#gtceu:circuits/% W=<cable>|gtceu:%_assembler
+lv..uv|shaped/%_bender|shaped||PBP/CMC/EWE|M=gtceu:%_machine_hull E=gtceu:%_electric_motor P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable> B=<plate>|gtceu:%_bender
+lv..uv|shaped/%_canner|shaped||WPW/CMC/GGG|M=gtceu:%_machine_hull P=gtceu:%_electric_pump C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_canner
+lv..uv|shaped/%_compressor|shaped||.C./PMP/WCW|M=gtceu:%_machine_hull P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable>|gtceu:%_compressor
+lv..uv|shaped/%_cutter|shaped||WCG/VMB/CWE|M=gtceu:%_machine_hull E=gtceu:%_electric_motor V=gtceu:%_conveyor_module C=#gtceu:circuits/% W=<cable> G=<glass> B=<saw>|gtceu:%_cutter
+lv..uv|shaped/%_electric_furnace|shaped||ECE/CMC/WCW|M=gtceu:%_machine_hull E=#gtceu:circuits/% W=<cable> C=<coil_2x>|gtceu:%_electric_furnace
+lv..uv|shaped/%_extractor|shaped||GCG/EMP/WCW|M=gtceu:%_machine_hull E=gtceu:%_electric_piston P=gtceu:%_electric_pump C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_extractor
+lv..uv|shaped/%_extruder|shaped||CCE/XMP/CCE|M=gtceu:%_machine_hull X=gtceu:%_electric_piston E=#gtceu:circuits/% P=<pipe> C=<coil_4x>|gtceu:%_extruder
+lv..uv|shaped/%_lathe|shaped||WCW/EMD/CWP|M=gtceu:%_machine_hull E=gtceu:%_electric_motor P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable> D=<grinder>|gtceu:%_lathe
+lv..uv|shaped/%_macerator|shaped||PEG/WWM/CCW|M=gtceu:%_machine_hull E=gtceu:%_electric_motor P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable> G=<grinder>|gtceu:%_macerator
+lv..uv|shaped/%_wiremill|shaped||EWE/CMC/EWE|M=gtceu:%_machine_hull E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<cable>|gtceu:%_wiremill
+lv..uv|shaped/%_centrifuge|shaped||CEC/WMW/CEC|M=gtceu:%_machine_hull E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<cable>|gtceu:%_centrifuge
+lv..uv|shaped/%_electrolyzer|shaped||IGI/IMI/CWC|M=gtceu:%_machine_hull C=#gtceu:circuits/% W=<cable> I=<electrode> G=<glass>|gtceu:%_electrolyzer
+lv..uv|shaped/%_thermal_centrifuge|shaped||CEC/OMO/WEW|M=gtceu:%_machine_hull E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<cable> O=<coil_4x>|gtceu:%_thermal_centrifuge
+lv..uv|shaped/%_ore_washer|shaped||RGR/CEC/WMW|M=gtceu:%_machine_hull R=<rotor> E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_ore_washer
+lv..uv|shaped/%_chemical_reactor|shaped||GRG/WEW/CMC|M=gtceu:%_machine_hull R=<rotor> E=gtceu:%_electric_motor C=#gtceu:circuits/% W=<cable> G=<reactor_pipe>|gtceu:%_chemical_reactor
+lv..uv|shaped/%_packer|shaped||BCB/RMV/WCW|M=gtceu:%_machine_hull R=gtceu:%_robot_arm V=gtceu:%_conveyor_module C=#gtceu:circuits/% W=<cable> B=#c:chests/wooden|gtceu:%_packer
+lv..uv|shaped/%_brewery|shaped||GPG/WMW/CBC|M=gtceu:%_machine_hull P=gtceu:%_electric_pump B=<spring> C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_brewery
+lv..uv|shaped/%_fermenter|shaped||WPW/GMG/WCW|M=gtceu:%_machine_hull P=gtceu:%_electric_pump C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_fermenter
+lv..uv|shaped/%_distillery|shaped||GBG/CMC/WPW|M=gtceu:%_machine_hull P=gtceu:%_electric_pump B=<spring> C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_distillery
+lv..uv|shaped/%_fluid_solidifier|shaped||PGP/WMW/CBC|M=gtceu:%_machine_hull P=gtceu:%_electric_pump C=#gtceu:circuits/% W=<cable> G=<glass> B=#c:chests/wooden|gtceu:%_fluid_solidifier
+lv..uv|shaped/%_chemical_bath|shaped||VGW/PGV/CMC|M=gtceu:%_machine_hull P=gtceu:%_electric_pump V=gtceu:%_conveyor_module C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_chemical_bath
+lv..uv|shaped/%_polarizer|shaped||ZSZ/WMW/ZSZ|M=gtceu:%_machine_hull S=<magnet_core> Z=<magnet_coil> W=<cable>|gtceu:%_polarizer
+lv..uv|shaped/%_electromagnetic_separator|shaped||VWZ/WMS/CWZ|M=gtceu:%_machine_hull S=<magnet_core> Z=<magnet_coil> V=gtceu:%_conveyor_module C=#gtceu:circuits/% W=<cable>|gtceu:%_electromagnetic_separator
+lv..uv|shaped/%_autoclave|shaped||IGI/IMI/CPC|M=gtceu:%_machine_hull P=gtceu:%_electric_pump C=#gtceu:circuits/% I=<plate> G=<glass>|gtceu:%_autoclave
+lv..uv|shaped/%_mixer|shaped||GRG/GEG/CMC|M=gtceu:%_machine_hull E=gtceu:%_electric_motor R=<rotor> C=#gtceu:circuits/% G=<glass>|gtceu:%_mixer
+lv..uv|shaped/%_laser_engraver|shaped||PEP/CMC/WCW|M=gtceu:%_machine_hull E=gtceu:%_emitter P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable>|gtceu:%_laser_engraver
+lv..uv|shaped/%_forming_press|shaped||WPW/CMC/WPW|M=gtceu:%_machine_hull P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable>|gtceu:%_forming_press
+lv..uv|shaped/%_forge_hammer|shaped||WPW/CMC/WAW|M=gtceu:%_machine_hull P=gtceu:%_electric_piston C=#gtceu:circuits/% W=<cable> A=minecraft:anvil|gtceu:%_forge_hammer
+lv..uv|shaped/%_fluid_heater|shaped||OGO/PMP/WCW|M=gtceu:%_machine_hull P=gtceu:%_electric_pump O=<coil_4x> C=#gtceu:circuits/% W=<cable> G=<glass>|gtceu:%_fluid_heater
+lv..uv|shaped/%_sifter|shaped||WFW/PMP/CFC|M=gtceu:%_machine_hull P=gtceu:%_electric_piston F=gtceu:item_filter C=#gtceu:circuits/% W=<cable>|gtceu:%_sifter
+lv..uv|shaped/%_arc_furnace|shaped||WGW/CMC/PPP|M=gtceu:%_machine_hull P=<plate> C=#gtceu:circuits/% W=<cable_4x> G=#c:dusts/graphite|gtceu:%_arc_furnace
+lv..uv|shaped/%_circuit_assembler|shaped||RIE/CHC/WIW|R=gtceu:%_robot_arm I=<better_circuit> E=gtceu:%_emitter C=gtceu:%_conveyor_module H=gtceu:%_machine_hull W=<cable>|gtceu:%_circuit_assembler
+lv..uv|shaped/%_scanner|shaped||CEC/WHW/CSC|C=<better_circuit> E=gtceu:%_emitter W=<cable> H=gtceu:%_machine_hull S=gtceu:%_sensor|gtceu:%_scanner
+lv..uv|shaped/%_gas_collector|shaped||WFW/PHP/WCW|W=minecraft:iron_bars F=gtceu:fluid_filter P=gtceu:%_electric_pump H=gtceu:%_machine_hull C=#gtceu:circuits/%|gtceu:%_gas_collector
+lv..ev|shaped/%_air_scrubber|shaped||PFP/FHF/CFC|F=gtceu:fluid_filter P=gtceu:%_electric_pump H=gtceu:%_machine_hull C=#gtceu:circuits/%|gtceu:%_air_scrubber
+lv..uv|shaped/%_rock_crusher|shaped||PMW/CHC/GGG|P=gtceu:%_electric_piston M=gtceu:%_electric_motor W=<grinder> C=<cable> H=gtceu:%_machine_hull G=<glass>|gtceu:%_rock_crusher
+lv..ev|shaped/%_pump|shaped||WGW/GMG/TGT|M=gtceu:%_machine_hull W=#gtceu:circuits/% G=gtceu:%_electric_pump T=<large_pipe>|gtceu:%_pump
+lv..luv|shaped/%_fisher|shaped||WTW/PMP/TGT|M=gtceu:%_machine_hull W=#gtceu:circuits/% G=gtceu:%_electric_pump T=gtceu:%_electric_motor P=gtceu:%_electric_piston|gtceu:%_fisher
+lv..ev|shaped/%_item_collector|shaped||MRM/RHR/CWC|M=gtceu:%_electric_motor R=<rotor> H=gtceu:%_machine_hull C=#gtceu:circuits/% W=<module_cable>|gtceu:%_item_collector
+lv..uv|shaped/%_world_accelerator|shaped||FSF/EHE/FSF|F=gtceu:%_field_generator S=gtceu:%_sensor E=gtceu:%_emitter H=gtceu:%_machine_hull|gtceu:%_world_accelerator
+lv..ev|shaped/%_block_breaker|shaped||MGM/CHC/WSW|M=gtceu:%_electric_motor H=gtceu:%_machine_hull C=#gtceu:circuits/% W=<module_cable> S=#c:chests/wooden G=<grinder>|gtceu:%_block_breaker
+lv..hv|shaped/%_miner|shaped||MMM/WHW/CSC|M=gtceu:%_electric_motor W=<module_cable> H=gtceu:%_machine_hull C=#gtceu:circuits/% S=gtceu:%_sensor|gtceu:%_miner
+lv..uv|shaped/%_muffler_hatch|shaped||HM/PR|H=gtceu:%_machine_hull M=gtceu:%_electric_motor P=<pipe> R=<rotor>|gtceu:%_muffler_hatch
+lv..uv|shaped/%_diode|shaped||CDC/DHD/PDP|H=gtceu:%_machine_hull D=<diode> P=<plate> C=<cable_4x>|gtceu:%_diode
+mv..ev|shaped/%_transformer_1a|shaped||WCC/TH./WCC|W=<power_chip> C=<module_cable> T=<converter_cable> H=gtceu:%_machine_hull|gtceu:%_transformer_1a
+ulv..uhv|shaped/%_battery_buffer_4x|shaped||WTW/WMW|M=gtceu:%_machine_hull W=<wire_4x> T=#c:chests/wooden|gtceu:%_battery_buffer_4x
+ulv..uhv|shaped/%_battery_buffer_8x|shaped||WTW/WMW|M=gtceu:%_machine_hull W=<wire_8x> T=#c:chests/wooden|gtceu:%_battery_buffer_8x
+ulv..uhv|shaped/%_battery_buffer_16x|shaped||WTW/WMW|M=gtceu:%_machine_hull W=<wire_16x> T=#c:chests/wooden|gtceu:%_battery_buffer_16x
+ulv..uhv|shaped/%_charger_4x|shaped||WTW/WMW/BCB|M=gtceu:%_machine_hull W=<wire_4x> T=#c:chests/wooden B=<cable> C=#gtceu:circuits/%|gtceu:%_charger_4x
+lv..uv|shaped/hermetic_casing_%|shaped||PPP/PFP/PPP|P=<plate> F=<muffler_pipe>|gtceu:%_hermetic_casing
+iv..uhv|shaped/quantum_chest_%|shaped||CPC/PHP/CFC|C=#gtceu:circuits/% P=<dense_plate> F=<lower_field> H=gtceu:%_machine_hull|gtceu:%_quantum_chest
+iv..uhv|shaped/quantum_tank_%|shaped||CGC/PHP/CUC|C=#gtceu:circuits/% P=<dense_plate> U=<pump> G=<lower_field> H=gtceu:%_hermetic_casing|gtceu:%_quantum_tank
+lv..hv|shaped/%_buffer|shaped||HP/CV|H=gtceu:%_machine_hull P=gtceu:%_electric_pump V=gtceu:%_conveyor_module C=<low_circuit>|gtceu:%_buffer
+colours|shaped/%_glass_pane|shaped||sG|G=minecraft:%_stained_glass|minecraft:%_stained_glass_pane*2
+lv..ev|shapeless/super_chest_nbt_&|shapeless||A|A=gtceu:%_super_chest|gtceu:%_super_chest
+lv..ev|shapeless/super_tank_nbt_&|shapeless||A|A=gtceu:%_super_tank|gtceu:%_super_tank
+iv..uhv|shapeless/quantum_chest_nbt_&|shapeless||A|A=gtceu:%_quantum_chest|gtceu:%_quantum_chest
+iv..uhv|shapeless/quantum_tank_nbt_&|shapeless||A|A=gtceu:%_quantum_tank|gtceu:%_quantum_tank
+ulv..uhv|shaped/fluid_hatch_output_to_input_&|shaped||d/B|B=gtceu:%_output_hatch|gtceu:%_input_hatch
+ulv..uhv|shaped/fluid_hatch_input_to_output_&|shaped||d/B|B=gtceu:%_input_hatch|gtceu:%_output_hatch
+ulv..uhv|shaped/item_bus_output_to_input_&|shaped||d/B|B=gtceu:%_output_bus|gtceu:%_input_bus
+ulv..uhv|shaped/item_bus_input_to_output_&|shaped||d/B|B=gtceu:%_input_bus|gtceu:%_output_bus
+radioactive_hazard,bio_hazard,explosion_hazard,fire_hazard,acid_hazard,magic_hazard,frost_hazard,noise_hazard,generic_hazard,high_voltage_hazard,magnetic_hazard,antimatter_hazard,high_temperature_hazard,void_hazard,mob_spawner_hazard,laser_hazard,boss_hazard,gregification_hazard,causality_hazard,turret_hazard|shapeless/%_to_steel_solid_casing|shapeless||A|A=gtceu:%_sign_block|gtceu:solid_machine_casing
+scythe,hammer,pickaxe,shovel,axe,file,wire_cutter,mining_hammer,saw,screwdriver,spade,wrench,sword,knife,butchery_knife,crowbar,hoe|netherite_%_smithing_transform_from_diamond|smithing||TBA|T=minecraft:netherite_upgrade_smithing_template B=gtceu:diamond_% A=minecraft:netherite_ingot|gtceu:netherite_%
+oak,spruce,birch,jungle,acacia,dark_oak,bamboo,cherry,mangrove,crimson,warped|shaped/%_slab_saw|shaped||sS|S=minecraft:%_planks|minecraft:%_slab*2
+oak,spruce,birch,jungle,acacia,dark_oak,cherry,mangrove|shaped/%_planks_saw|shaped||s/L|L=#minecraft:%_logs|minecraft:%_planks*6
+oak,spruce,birch,jungle,acacia,dark_oak,cherry,mangrove|shapeless/%_chest_boat|shapeless||AB|A=minecraft:%_boat B=#c:chests/wooden|minecraft:%_chest_boat
+data_stick,data_orb,data_module,item_filter,fluid_filter,item_tag_filter,fluid_tag_filter|shapeless/%_nbt|shapeless||A|A=gtceu:%|gtceu:%
+wood,bronze,steel,aluminium,stainless_steel,gold,titanium|shapeless/drum_nbt_%|shapeless||A|A=gtceu:%_drum|gtceu:%_drum
+rubber,polyethylene,polytetrafluoroethylene,polybenzimidazole,silicone_rubber,styrene_butadiene_rubber|shaped/plunger_%|shaped||xPP/.SP/S.f|P=#c:plates/% S=#c:rods|gtceu:%_plunger
+rubber,polyethylene,polytetrafluoroethylene,polybenzimidazole,silicone_rubber,styrene_butadiene_rubber|shaped/soft_mallet_%|shaped||II./IIS/II.|I=#c:ingots/% S=minecraft:stick|gtceu:%_mallet
+bronze,steel,aluminium,stainless_steel,titanium|shaped/%_crate|shaped||RPR/PhP/RPR|P=#c:plates/% R=#c:rods/long/%|gtceu:%_crate
+bronze,steel,aluminium,stainless_steel,gold|shaped/%_drum|shaped||.h./PRP/PRP|P=#c:plates/% R=#c:rods/long/%|gtceu:%_drum
+steel,aluminium,stainless_steel,titanium|shapeless/cell_nbt_%|shapeless||A|A=gtceu:%_fluid_cell|gtceu:%_fluid_cell
+bronze,steel,stainless_steel,titanium|shaped/casing_%_gearbox|shaped||PhP/GFG/PwP|P=#c:plates/% F=#c:frames/% G=#c:gears/%|gtceu:%_gearbox*2
+hv_lithium_battery,hv_cadmium_battery,hv_sodium_battery,energy_crystal|shaped/hv_magnet_%|shaped||MwM/MBM/CPC|M=#c:rods/magnetic_neodymium P=#c:plates/stainless_steel C=gtceu:gold_single_cable B=gtceu:%|gtceu:hv_item_magnet
+hv_lithium_battery,hv_cadmium_battery,hv_sodium_battery,energy_crystal|shaped/prospector_hv_%|shaped||EPS/CDC/PBP|E=gtceu:hv_emitter P=#c:plates/stainless_steel S=gtceu:hv_sensor D=gtceu:computer_monitor_cover C=#gtceu:circuits/hv B=gtceu:%|gtceu:prospector.hv
+lapis,lazurite,sodalite|shaped/fluid_filter_%|shaped||XXX/XYX/XXX|X=#c:foils/zinc Y=#c:plates/%|gtceu:fluid_filter
+bronze,steel,titanium|shaped/casing_%_firebox|shaped||PSP/SFS/PSP|P=#c:plates/% F=#c:frames/% S=#c:rods/%|gtceu:%_firebox_casing*2
+bronze,steel,titanium|shaped/casing_%_pipe|shaped||PIP/IFI/PIP|P=#c:plates/% F=#c:frames/% I=gtceu:%_normal_fluid_pipe|gtceu:%_pipe_casing*2
+lv_lithium_battery,lv_cadmium_battery,lv_sodium_battery|shaped/lv_magnet_%|shaped||MwM/MBM/CPC|M=#c:rods/magnetic_steel P=#c:plates/steel C=gtceu:tin_single_cable B=gtceu:%|gtceu:lv_item_magnet
+lv_lithium_battery,lv_cadmium_battery,lv_sodium_battery|shaped/prospector_lv_%|shaped||EPS/CDC/PBP|E=gtceu:lv_emitter P=#c:plates/steel S=gtceu:lv_sensor D=#c:plates/glass C=#gtceu:circuits/lv B=gtceu:%|gtceu:prospector.lv
+mv_lithium_battery,mv_cadmium_battery,mv_sodium_battery|shaped/portable_scanner_%|shaped||EPS/CDC/PBP|E=gtceu:mv_emitter P=#c:plates/aluminium S=gtceu:mv_sensor D=gtceu:computer_monitor_cover C=#gtceu:circuits/mv B=gtceu:%|gtceu:portable_scanner
+"""
+
+pub const SINGLE_RECIPES: str = """
+shaped/soft_mallet_wood|shaped||II./IIS/II.|I=#minecraft:planks S=minecraft:stick|gtceu:wood_mallet
+shaped/sticky_resin_torch|shaped||X/Y|X=gtceu:sticky_resin Y=minecraft:stick|minecraft:torch*3
+smelting/sticky_resin_from_slime|smelting 300||X|X=minecraft:slime_ball|gtceu:sticky_resin
+shaped/rubber_wood|shaped||LL/LL|L=gtceu:rubber_log|gtceu:rubber_wood*3
+shaped/stripped_rubber_wood|shaped||LL/LL|L=gtceu:stripped_rubber_log|gtceu:stripped_rubber_wood*3
+shapeless/rubber_planks|shapeless||L|L=#gtceu:rubber_logs|gtceu:rubber_planks*4
+shaped/rubber_planks_saw|shaped||s/L|L=#gtceu:rubber_logs|gtceu:rubber_planks*6
+shaped/rubber_door|shaped||PP/PP/PP|P=gtceu:rubber_planks|gtceu:rubber_door*3
+shaped/rubber_trapdoor|shaped||PPP/PPP|P=gtceu:rubber_planks|gtceu:rubber_trapdoor*2
+shaped/rubber_stairs|shaped||P../PP./PPP|P=gtceu:rubber_planks|gtceu:rubber_stairs*4
+shaped/rubber_slab|shaped||PPP|P=gtceu:rubber_planks|gtceu:rubber_slab*6
+shaped/rubber_slab_saw|shaped||sS|S=gtceu:rubber_planks|gtceu:rubber_slab*2
+shaped/rubber_fence|shaped||PSP/PSP|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence*3
+shaped/rubber_fence_gate|shaped||SPS/SPS|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence_gate
+shaped/rubber_button|shaped||P|P=gtceu:rubber_planks|gtceu:rubber_button
+shaped/rubber_pressure_plate|shaped||PP|P=gtceu:rubber_planks|gtceu:rubber_pressure_plate
+shaped/small_wooden_pipe|shaped||sWr|W=#minecraft:planks|gtceu:wood_small_fluid_pipe
+shaped/normal_wooden_pipe|shaped||WWW/s.r|W=#minecraft:planks|gtceu:wood_normal_fluid_pipe
+shaped/large_wooden_pipe|shaped||WWW/s.r/WWW|W=#minecraft:planks|gtceu:wood_large_fluid_pipe
+shaped/piston_bronze|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/bronze|minecraft:piston
+shaped/piston_steel|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/steel|minecraft:piston*2
+shaped/piston_aluminium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/aluminium|minecraft:piston*4
+shaped/piston_titanium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/titanium|minecraft:piston*8
+shaped/sticky_piston_resin|shaped||h/R/P|R=gtceu:sticky_resin P=minecraft:piston|minecraft:sticky_piston
+shaped/daylight_detector_certus|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/certus_quartz P=#minecraft:wooden_slabs|minecraft:daylight_detector
+shaped/daylight_detector_quartzite|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/quartzite P=#minecraft:wooden_slabs|minecraft:daylight_detector
+shaped/iron_trapdoor|shaped||SPS/PTP/sPd|S=#c:screws/iron P=#c:plates/iron T=#minecraft:wooden_trapdoors|minecraft:iron_trapdoor
+shaped/hv_power_unit_energy_crystal|shaped||S.d/GMG/PBP|M=gtceu:hv_electric_motor S=#c:screws/stainless_steel P=#c:plates/stainless_steel G=#c:small_gears/stainless_steel B=gtceu:energy_crystal|gtceu:hv_power_unit
+shaped/ev_power_unit_ev_vanadium_battery|shaped||S.d/GMG/PBP|M=gtceu:ev_electric_motor S=#c:screws/titanium P=#c:plates/titanium G=#c:small_gears/titanium B=gtceu:ev_vanadium_battery|gtceu:ev_power_unit
+shaped/iv_power_unit_iv_vanadium_battery|shaped||S.d/GMG/PBP|M=gtceu:iv_electric_motor S=#c:screws/tungsten_steel P=#c:plates/tungsten_steel G=#c:small_gears/tungsten_steel B=gtceu:iv_vanadium_battery|gtceu:iv_power_unit
+shaped/ev_power_unit_lapotron_crystal|shaped||S.d/GMG/PBP|M=gtceu:ev_electric_motor S=#c:screws/titanium P=#c:plates/titanium G=#c:small_gears/titanium B=gtceu:lapotron_crystal|gtceu:ev_power_unit
+shaped/iv_power_unit_lapotronic_energy_orb|shaped||S.d/GMG/PBP|M=gtceu:iv_electric_motor S=#c:screws/tungsten_steel P=#c:plates/tungsten_steel G=#c:small_gears/tungsten_steel B=gtceu:lapotronic_energy_orb|gtceu:iv_power_unit
+shaped/sword_flint|shaped||I/I/S|I=#c:gems/flint S=minecraft:stick|gtceu:flint_sword
+shaped/pickaxe_flint|shaped||III/.S./.S.|I=#c:gems/flint S=minecraft:stick|gtceu:flint_pickaxe
+shaped/shovel_flint|shaped||I/S/S|I=#c:gems/flint S=minecraft:stick|gtceu:flint_shovel
+shaped/axe_flint|shaped||II/IS/.S|I=#c:gems/flint S=minecraft:stick|gtceu:flint_axe
+shaped/hoe_flint|shaped||II/.S/.S|I=#c:gems/flint S=minecraft:stick|gtceu:flint_hoe
+shaped/knife_flint|shaped||I/S|I=#c:gems/flint S=minecraft:stick|gtceu:flint_knife
+shaped/prospector_luv_luv_vanadium_battery|shaped||EPS/CDC/PBP|E=gtceu:luv_emitter P=#c:plates/rhodium_plated_palladium S=gtceu:luv_sensor D=gtceu:computer_monitor_cover C=#gtceu:circuits/luv B=gtceu:luv_vanadium_battery|gtceu:prospector.luv
+shaped/prospector_luv_lapotronic_energy_orb_cluster|shaped||EPS/CDC/PBP|E=gtceu:luv_emitter P=#c:plates/rhodium_plated_palladium S=gtceu:luv_sensor D=gtceu:computer_monitor_cover C=#gtceu:circuits/luv B=gtceu:lapotronic_energy_orb_cluster|gtceu:prospector.luv
+shapeless/dust_brass|shapeless||AAAB|A=#c:dusts/copper B=#c:dusts/zinc|gtceu:brass_dust*3
+shapeless/dust_bronze|shapeless||AAAB|A=#c:dusts/copper B=#c:dusts/tin|gtceu:bronze_dust*3
+shaped/dynamo_hatch_ulv|shaped||.V./SHS/...|S=#c:springs/lead V=gtceu:ulv_voltage_coil H=gtceu:ulv_machine_hull|gtceu:ulv_energy_output_hatch
+shaped/dynamo_hatch_lv|shaped||.V./SHS/...|S=#c:springs/tin V=gtceu:lv_voltage_coil H=gtceu:lv_machine_hull|gtceu:lv_energy_output_hatch
+shaped/dynamo_hatch_mv|shaped||.V./SHS/.P.|P=gtceu:ulpic_chip S=#c:springs/copper V=gtceu:mv_voltage_coil H=gtceu:mv_machine_hull|gtceu:mv_energy_output_hatch
+shaped/energy_hatch_ulv|shaped||.V./CHC/...|C=gtceu:red_alloy_single_cable V=gtceu:ulv_voltage_coil H=gtceu:ulv_machine_hull|gtceu:ulv_energy_input_hatch
+shaped/energy_hatch_lv|shaped||.V./CHC/...|C=gtceu:tin_single_cable V=gtceu:lv_voltage_coil H=gtceu:lv_machine_hull|gtceu:lv_energy_input_hatch
+shaped/energy_hatch_mv|shaped||.V./CHC/.P.|C=gtceu:copper_single_cable P=gtceu:ulpic_chip V=gtceu:mv_voltage_coil H=gtceu:mv_machine_hull|gtceu:mv_energy_input_hatch
+shaped/basic_terminal|shaped||SGS/PBP/PWP|S=#c:screws/wrought_iron G=#c:glass_panes B=minecraft:book P=#c:plates/wrought_iron W=gtceu:red_alloy_single_wire|gtceu:terminal
+shaped/machine_memory_card|shaped||PWP/SLS/PPP|P=#c:plates/steel W=gtceu:copper_single_wire S=#c:screws/red_alloy L=#gtceu:circuits/lv|gtceu:machine_memory_card
+shapeless/potin_dust|shapeless||AAAAAABBC|A=#c:dusts/copper B=#c:dusts/tin C=#c:dusts/lead|gtceu:potin_dust*8
+shapeless/brown_dye_from_metal_mixture|shapeless||A|A=#c:dusts/metal_mixture|minecraft:brown_dye
+shaped/flour_to_dough|shaped||FFF/FWF/FFF|F=#c:grain/wheat W=minecraft:water_bucket|gtceu:dough*8
+shapeless/pumpkin_pie_from_dough|shapeless||ABC|A=minecraft:pumpkin B=minecraft:sugar C=#c:dough|minecraft:pumpkin_pie
+shapeless/cookie_from_dough|shapeless||AB|A=#c:dough B=minecraft:cocoa_beans|minecraft:cookie*8
+smelting/dough_to_bread|smelting 350||X|X=#c:dough|minecraft:bread
+campfire/dough_to_bread|campfire 350||X|X=#c:dough|minecraft:bread
+smoking/dough_to_bread|smoking 350||X|X=#c:dough|minecraft:bread
+shapeless/lazurite_to_dye|shapeless||A|A=#c:gems/lazurite|minecraft:blue_dye
+shapeless/sodalite_to_dye|shapeless||A|A=#c:gems/sodalite|minecraft:blue_dye
+shaped/glass_dust_hammer|shaped||hG|G=minecraft:glass|gtceu:glass_dust
+shaped/quartz_sand|shaped||S/m|S=minecraft:sand|gtceu:quartz_sand_dust
+shapeless/glass_dust_flint|shapeless||AB|A=#c:dusts/quartz_sand B=#c:tiny_dusts/flint|gtceu:glass_dust
+shapeless/glass_full_dust_flint|shapeless||AAAAAAAAB|A=#c:dusts/quartz_sand B=#c:dusts/flint|gtceu:glass_dust*8
+shapeless/clay_block_to_dust|shapeless||mA|A=minecraft:clay|gtceu:clay_dust
+shapeless/clay_ball_to_dust|shapeless||mA|A=minecraft:clay_ball|gtceu:small_clay_dust
+shapeless/brick_block_to_dust|shapeless||mA|A=minecraft:bricks|gtceu:brick_dust
+shapeless/brick_to_dust|shapeless||mA|A=minecraft:brick|gtceu:small_brick_dust
+shapeless/wheat_to_dust|shapeless||mA|A=minecraft:wheat|gtceu:wheat_dust
+shapeless/gravel_to_flint|shapeless||mA|A=minecraft:gravel|minecraft:flint
+shapeless/bone_to_bone_meal|shapeless||mA|A=minecraft:bone|minecraft:bone_meal*4
+shapeless/blaze_rod_to_powder|shapeless||mA|A=minecraft:blaze_rod|minecraft:blaze_powder*3
+shaped/torch_sulfur|shaped||C/S|C=#c:dusts/sulfur S=minecraft:stick|minecraft:torch*2
+shaped/torch_phosphorus|shaped||C/S|C=#c:dusts/phosphorus S=minecraft:stick|minecraft:torch*6
+shaped/torch_coal_dust|shaped||C/S|C=#c:dusts/coal S=minecraft:stick|minecraft:torch*4
+shaped/torch_charcoal_dust|shaped||C/S|C=#c:dusts/charcoal S=minecraft:stick|minecraft:torch*4
+shaped/torch_coke|shaped||C/S|C=#c:gems/coke S=minecraft:stick|minecraft:torch*8
+shaped/torch_coke_dust|shaped||C/S|C=#c:dusts/coke S=minecraft:stick|minecraft:torch*8
+shaped/torch_creosote|shaped||WB/S.|W=#minecraft:wool S=minecraft:stick B=gtceu:creosote_bucket|minecraft:torch*16
+shaped/soul_torch|shaped||WB|W=#minecraft:soul_fire_base_blocks B=minecraft:torch|minecraft:soul_torch
+shaped/soul_lantern_from_lantern|shaped||WB|W=#minecraft:soul_fire_base_blocks B=minecraft:lantern|minecraft:soul_lantern
+shaped/chainmail_helmet|shaped||PPP/PhP|P=minecraft:chain|minecraft:chainmail_helmet
+shaped/chainmail_chestplate|shaped||PhP/PPP/PPP|P=minecraft:chain|minecraft:chainmail_chestplate
+shaped/chainmail_leggings|shaped||PPP/PhP/P.P|P=minecraft:chain|minecraft:chainmail_leggings
+shaped/chainmail_boots|shaped||P.P/PhP|P=minecraft:chain|minecraft:chainmail_boots
+shaped/saddle|shaped||LLL/LCL/RSR|L=minecraft:leather C=#minecraft:wool_carpets R=#c:rings/iron S=minecraft:string|minecraft:saddle
+shapeless/hay_block_to_hay|shapeless||Ak|A=minecraft:hay_block|minecraft:wheat*9
+shaped/treated_wood_stick|shaped||L/L|L=gtceu:treated_wood_planks|gtceu:treated_wood_rod*4
+shaped/bamboo_planks_saw|shaped||s/L|L=#minecraft:bamboo_blocks|minecraft:bamboo_planks*6
+shapeless/bamboo_chest_raft|shapeless||AB|A=minecraft:bamboo_raft B=#c:chests/wooden|minecraft:bamboo_chest_raft
+shaped/crimson_planks_saw|shaped||s/L|L=#minecraft:crimson_stems|minecraft:crimson_planks*6
+shaped/warped_planks_saw|shaped||s/L|L=#minecraft:warped_stems|minecraft:warped_planks*6
+shaped/small_treated_wooden_pipe|shaped||sWr|W=gtceu:treated_wood_planks|gtceu:treated_wood_small_fluid_pipe
+shaped/normal_treated_wooden_pipe|shaped||WWW/s.r|W=gtceu:treated_wood_planks|gtceu:treated_wood_normal_fluid_pipe
+shaped/large_treated_wooden_pipe|shaped||WWW/s.r/WWW|W=gtceu:treated_wood_planks|gtceu:treated_wood_large_fluid_pipe
+shapeless/programmed_circuit|shapeless||A|A=#gtceu:circuits/lv|gtceu:programmed_circuit
+shaped/item_filter|shaped||XXX/XYX/XXX|X=#c:foils/zinc Y=#c:plates/steel|gtceu:item_filter
+shaped/tag_filter_olivine|shaped||XXX/XYX/XXX|X=#c:foils/zinc Y=#c:plates/olivine|gtceu:item_tag_filter
+shaped/tag_filter_emerald|shaped||XXX/XYX/XXX|X=#c:foils/zinc Y=#c:plates/emerald|gtceu:item_tag_filter
+shaped/fluid_tag_filter|shaped||XXX/XYX/XXX|X=#c:foils/zinc Y=#c:plates/amethyst|gtceu:fluid_tag_filter
+shaped/item_smart_filter_olivine|shaped||XEX/XCX/XEX|X=#c:foils/zinc C=#gtceu:circuits/lv E=#c:plates/ruby|gtceu:item_smart_filter
+shaped/plank_to_wooden_shape|shaped||.../.X./s..|X=#minecraft:planks|gtceu:empty_wooden_form
+shaped/wooden_shape_brick|shaped||k./.X|X=gtceu:empty_wooden_form|gtceu:brick_wooden_form
+shaped/compressed_coke_clay|shaped||XXX/SYS/SSS|Y=gtceu:brick_wooden_form X=minecraft:clay_ball S=#minecraft:sand|gtceu:compressed_coke_clay*3
+shapeless/fireclay_dust|shapeless||AB|A=#c:dusts/brick B=#c:dusts/clay|gtceu:fireclay_dust*2
+smelting/coke_oven_brick|smelting 300||X|X=gtceu:compressed_coke_clay|gtceu:coke_oven_brick
+smelting/fireclay_brick|smelting 300||X|X=gtceu:compressed_fireclay|gtceu:firebrick
+smelting/wrought_iron_nugget|smelting||X|X=#c:nuggets/iron|gtceu:wrought_iron_nugget
+shapeless/nugget_disassembling_iron|shapeless||As|A=minecraft:iron_ingot|minecraft:iron_nugget*9
+shaped/rubber_ring|shaped||k/X|X=#c:plates/rubber|gtceu:rubber_ring
+shaped/silicone_rubber_ring|shaped||k/P|P=gtceu:silicone_rubber_plate|gtceu:silicone_rubber_ring
+shaped/styrene_rubber_ring|shaped||k/P|P=gtceu:styrene_butadiene_rubber_plate|gtceu:styrene_butadiene_rubber_ring
+shapeless/iron_magnetic_stick|shapeless||ABBBB|A=#c:rods/iron B=#c:dusts/redstone|gtceu:magnetic_iron_rod
+shaped/component_grinder_diamond|shaped||XSX/SDS/XSX|X=#c:dusts/diamond S=#c:double_plates/steel D=#c:gems/diamond|gtceu:diamond_grinding_head
+shaped/component_grinder_tungsten|shaped||WSW/SDS/WSW|W=#c:plates/tungsten S=#c:double_plates/vanadium_steel D=#c:gems/diamond|gtceu:tungsten_grinding_head
+shaped/minecart_wheels_iron|shaped||.h./RSR/.w.|R=#c:rings/iron S=#c:rods/iron|gtceu:iron_minecart_wheels
+shaped/minecart_wheels_steel|shaped||.h./RSR/.w.|R=#c:rings/steel S=#c:rods/steel|gtceu:steel_minecart_wheels
+shaped/nano_saber|shaped||PIC/PIC/XEX|P=#c:plates/platinum I=#c:plates/ruridit C=gtceu:carbon_fiber_plate X=#gtceu:circuits/ev E=gtceu:energy_crystal|gtceu:nano_saber
+shaped/solar_panel_basic|shaped||WGW/CPC|W=gtceu:silicon_wafer G=minecraft:glass_pane C=#gtceu:circuits/lv P=gtceu:carbon_fiber_plate|gtceu:solar_panel
+shaped/solar_panel_ulv|shaped||WGW/CAC/P.P|W=gtceu:phosphorus_wafer G=#c:glass_panes C=#gtceu:circuits/hv P=gtceu:gallium_arsenide_plate A=gtceu:graphene_quadruple_wire|gtceu:ulv_solar_panel
+shaped/solar_panel_lv|shaped||WGW/CAC/P.P|W=gtceu:naquadah_wafer G=gtceu:tempered_glass C=#gtceu:circuits/luv P=gtceu:indium_gallium_phosphide_plate A=gtceu:graphene_hex_wire|gtceu:lv_solar_panel
+shaped/universal_fluid_cell|shaped||C./..|C=gtceu:fluid_cell|gtceu:universal_fluid_cell
+shaped/universal_fluid_cell_revert|shaped||C./..|C=gtceu:universal_fluid_cell|gtceu:fluid_cell
+shaped/blacklight|shaped||SPS/GRG/CPK|S=#c:screws/tungsten_carbide P=#c:plates/tungsten_carbide G=gtceu:laminated_glass R=#c:springs/europium C=#gtceu:circuits/iv K=gtceu:platinum_single_cable|gtceu:blacklight
+shaped/filter_casing|shaped||BBB/III/MFR|B=minecraft:iron_bars I=gtceu:item_filter M=gtceu:mv_electric_motor F=#c:frames/steel R=#c:rotors/steel|gtceu:filter_casing
+shaped/filter_casing_sterile|shaped||BEB/ISI/MFR|B=gtceu:polybenzimidazole_large_fluid_pipe E=gtceu:zpm_emitter I=gtceu:item_filter S=gtceu:blacklight M=gtceu:zpm_electric_motor F=#c:frames/tritanium R=#c:rotors/naquadah_alloy|gtceu:sterilizing_filter_casing
+shaped/shape_empty|shaped||hf/PP/PP|P=#c:plates/steel|gtceu:empty_mold
+shaped/shape_extruder_bottle|shaped||..x/.S./...|S=gtceu:ring_extruder_mold|gtceu:bottle_extruder_mold
+shaped/shape_extruder_gear|shaped||x../.S./...|S=gtceu:ring_extruder_mold|gtceu:gear_extruder_mold
+shaped/shape_extruder_block|shaped||x../.S./...|S=gtceu:ingot_extruder_mold|gtceu:block_extruder_mold
+shaped/shape_extruder_pipe_huge|shaped||.../.S./..x|S=gtceu:bolt_extruder_mold|gtceu:huge_pipe_extruder_mold
+shaped/shape_extruder_pipe_large|shaped||.../.Sx/...|S=gtceu:bolt_extruder_mold|gtceu:large_pipe_extruder_mold
+shaped/shape_extruder_pipe_normal|shaped||..x/.S./...|S=gtceu:bolt_extruder_mold|gtceu:normal_pipe_extruder_mold
+shaped/shape_extruder_pipe_small|shaped||.x./.S./...|S=gtceu:bolt_extruder_mold|gtceu:small_pipe_extruder_mold
+shaped/shape_extruder_pipe_tiny|shaped||x../.S./...|S=gtceu:bolt_extruder_mold|gtceu:tiny_pipe_extruder_mold
+shaped/shape_extruder_wire|shaped||.x./.S./...|S=gtceu:rod_extruder_mold|gtceu:wire_extruder_mold
+shaped/shape_extruder_ingot|shaped||x../.S./...|S=gtceu:empty_mold|gtceu:ingot_extruder_mold
+shaped/shape_extruder_cell|shaped||.../.Sx/...|S=gtceu:ring_extruder_mold|gtceu:cell_extruder_mold
+shaped/shape_extruder_ring|shaped||.../.S./.x.|S=gtceu:empty_mold|gtceu:ring_extruder_mold
+shaped/shape_extruder_bolt|shaped||x../.S./...|S=gtceu:rod_extruder_mold|gtceu:bolt_extruder_mold
+shaped/shape_extruder_rod|shaped||.../.Sx/...|S=gtceu:empty_mold|gtceu:rod_extruder_mold
+shaped/shape_extruder_plate|shaped||x../.S./...|S=gtceu:foil_extruder_mold|gtceu:plate_extruder_mold
+shaped/shape_extruder_gear_small|shaped||.x./.S./...|S=gtceu:ring_extruder_mold|gtceu:small_gear_extruder_mold
+shaped/shape_extruder_foil|shaped||.../.S./..x|S=gtceu:empty_mold|gtceu:foil_extruder_mold
+shaped/shape_extruder_rotor|shaped||.../.S./x..|S=gtceu:empty_mold|gtceu:rotor_extruder_mold
+shaped/shape_mold_pill|shaped||..h/..S/...|S=gtceu:empty_mold|gtceu:pill_casting_mold
+shaped/shape_mold_rotor|shaped||..h/.S./...|S=gtceu:empty_mold|gtceu:rotor_casting_mold
+shaped/shape_mold_gear_small|shaped||.../.../h.S|S=gtceu:empty_mold|gtceu:small_gear_casting_mold
+shaped/shape_mold_name|shaped||..S/.../h..|S=gtceu:empty_mold|gtceu:name_casting_mold
+shaped/shape_mold_anvil|shaped||..S/.../.h.|S=gtceu:empty_mold|gtceu:anvil_casting_mold
+shaped/shape_mold_cylinder|shaped||..S/.../..h|S=gtceu:empty_mold|gtceu:cylinder_casting_mold
+shaped/shape_mold_nugget|shaped||S.h/.../...|S=gtceu:empty_mold|gtceu:nugget_casting_mold
+shaped/shape_mold_block|shaped||.../hS./...|S=gtceu:empty_mold|gtceu:block_casting_mold
+shaped/shape_mold_ball|shaped||.../.S./h..|S=gtceu:empty_mold|gtceu:ball_casting_mold
+shaped/shape_mold_ingot|shaped||.../.S./.h.|S=gtceu:empty_mold|gtceu:ingot_casting_mold
+shaped/shape_mold_bottle|shaped||.../.S./..h|S=gtceu:empty_mold|gtceu:bottle_casting_mold
+shaped/shape_mold_gear|shaped||.../.Sh/...|S=gtceu:empty_mold|gtceu:gear_casting_mold
+shaped/shape_mold_plate|shaped||.h./.S./...|S=gtceu:empty_mold|gtceu:plate_casting_mold
+shaped/shape_mold_pipe_huge|shaped||.../.../hS.|S=gtceu:empty_mold|gtceu:huge_pipe_casting_mold
+shaped/shape_mold_pipe_large|shaped||.../h../.S.|S=gtceu:empty_mold|gtceu:large_pipe_casting_mold
+shaped/shape_mold_pipe_normal|shaped||.../.h./.S.|S=gtceu:empty_mold|gtceu:normal_pipe_casting_mold
+shaped/shape_mold_pipe_small|shaped||.../..h/.S.|S=gtceu:empty_mold|gtceu:small_pipe_casting_mold
+shaped/shape_mold_pipe_tiny|shaped||.../.../.Sh|S=gtceu:empty_mold|gtceu:tiny_pipe_casting_mold
+shaped/nightvision_goggles|shaped||CSC/RBR/LdL|C=#gtceu:circuits/ulv S=#c:screws/steel R=#c:rings/rubber B=gtceu:lv_sodium_battery L=#c:lenses/glass|gtceu:nightvision_goggles
+shaped/fluid_jetpack|shaped||xCw/SUS/RIR|C=#gtceu:circuits/lv S=gtceu:steel_fluid_cell U=gtceu:lv_electric_pump R=#c:rotors/lead I=gtceu:potin_small_fluid_pipe|gtceu:liquid_fuel_jetpack
+shaped/electric_jetpack|shaped||xCd/TBT/I.I|C=#gtceu:circuits/mv T=gtceu:power_thruster B=gtceu:mv_lithium_battery I=gtceu:annealed_copper_double_wire|gtceu:electric_jetpack
+shaped/electric_jetpack_advanced|shaped||xJd/TBT/WCW|J=gtceu:electric_jetpack T=gtceu:advanced_power_thruster B=gtceu:energy_crystal W=gtceu:gold_quadruple_wire C=#gtceu:circuits/hv|gtceu:advanced_electric_jetpack
+shaped/nano_helmet|shaped||PPP/PNP/xEd|P=gtceu:carbon_fiber_plate N=gtceu:nightvision_goggles E=gtceu:energy_crystal|gtceu:nanomuscle_helmet
+shaped/nano_chestplate|shaped||PEP/PPP/PPP|P=gtceu:carbon_fiber_plate E=gtceu:energy_crystal|gtceu:nanomuscle_chestplate
+shaped/nano_leggings|shaped||PPP/PEP/PxP|P=gtceu:carbon_fiber_plate E=gtceu:energy_crystal|gtceu:nanomuscle_leggings
+shaped/nano_boots|shaped||PxP/PEP|P=gtceu:carbon_fiber_plate E=gtceu:energy_crystal|gtceu:nanomuscle_boots
+shaped/nano_chestplate_advanced|shaped||xJd/PNP/WCW|J=gtceu:advanced_electric_jetpack P=gtceu:lpic_chip N=gtceu:nanomuscle_chestplate W=gtceu:platinum_quadruple_wire C=#gtceu:circuits/iv|gtceu:advanced_nanomuscle_chestplate
+shaped/gravitation_engine|shaped||ESE/POP/ESE|E=gtceu:luv_emitter S=gtceu:osmium_quadruple_wire P=#c:double_plates/iridium O=gtceu:lapotronic_energy_orb|gtceu:gravitation_engine_unit
+shaped/face_mask|shaped||S.S/PPP|S=minecraft:string P=minecraft:paper|gtceu:face_mask
+shaped/powderbarrel|shaped||PSP/GGG/PGP|P=#c:plates/wood S=minecraft:string G=#c:dusts/gunpowder|gtceu:powderbarrel
+shaped/basic_tape|shaped||.P./PSP/.P.|P=#c:plates/paper S=gtceu:sticky_resin|gtceu:basic_tape
+shapeless/drum_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_drum|gtceu:tungsten_steel_drum
+shaped/cell_nbt_regular|shaped||.C/..|C=gtceu:fluid_cell|gtceu:fluid_cell
+shaped/cell_nbt_universal|shaped||.C/..|C=gtceu:universal_fluid_cell|gtceu:universal_fluid_cell
+shapeless/cell_nbt_tungstensteel|shapeless||A|A=gtceu:tungsten_steel_fluid_cell|gtceu:tungsten_steel_fluid_cell
+shapeless/cell_vial_nbt|shapeless||A|A=gtceu:glass_vial|gtceu:glass_vial
+shapeless/fluid_jetpack_clear|shapeless||A|A=gtceu:liquid_fuel_jetpack|gtceu:liquid_fuel_jetpack
+shaped/steam_bus_output_to_input|shaped||d/B|B=gtceu:steam_input_bus|gtceu:steam_output_bus
+shaped/steam_bus_input_to_output|shaped||d/B|B=gtceu:steam_output_bus|gtceu:steam_input_bus
+shaped/tantalum_capacitor|shaped||.F./FDF/B.B|F=#c:foils/manganese D=#c:dusts/tantalum B=#c:bolts/iron|gtceu:tantalum_capacitor*2
+shaped/battery_hull_lv|shaped||C/P/P|C=gtceu:tin_single_cable P=#c:plates/battery_alloy|gtceu:lv_battery_hull
+shaped/battery_hull_mv|shaped||C.C/PPP/PPP|C=gtceu:copper_single_cable P=#c:plates/battery_alloy|gtceu:mv_battery_hull
+shaped/vacuum_tube|shaped||PTP/WWW|P=#c:bolts/steel T=gtceu:glass_tube W=gtceu:copper_single_wire|gtceu:vacuum_tube
+shaped/resistor_wire|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=gtceu:copper_single_wire C=#c:dusts/coal|gtceu:resistor*2
+shaped/resistor_wire_fine|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=#c:fine_wires/copper C=#c:dusts/coal|gtceu:resistor*2
+shaped/resistor_wire_charcoal|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=gtceu:copper_single_wire C=#c:dusts/charcoal|gtceu:resistor*2
+shaped/resistor_wire_fine_charcoal|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=#c:fine_wires/copper C=#c:dusts/charcoal|gtceu:resistor*2
+shaped/resistor_wire_carbon|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=gtceu:copper_single_wire C=#c:dusts/carbon|gtceu:resistor*2
+shaped/resistor_wire_fine_carbon|shaped||SPS/WCW/.P.|P=minecraft:paper S=gtceu:sticky_resin W=#c:fine_wires/copper C=#c:dusts/carbon|gtceu:resistor*2
+shaped/coated_board|shaped||RRR/PPP/RRR|R=gtceu:sticky_resin P=#c:plates/wood|gtceu:resin_circuit_board*3
+shapeless/coated_board_1x|shapeless||ABB|A=#c:plates/wood B=gtceu:sticky_resin|gtceu:resin_circuit_board
+shaped/basic_circuit_board|shaped||WWW/WBW/WWW|W=gtceu:copper_single_wire B=gtceu:resin_circuit_board|gtceu:resin_printed_circuit_board
+shaped/good_circuit_board|shaped||WWW/WBW/WWW|W=gtceu:silver_single_wire B=gtceu:phenolic_circuit_board|gtceu:phenolic_printed_circuit_board
+shaped/electronic_circuit_lv|shaped||RPR/VBV/CCC|R=gtceu:resistor P=#c:plates/steel V=gtceu:vacuum_tube B=gtceu:resin_printed_circuit_board C=gtceu:red_alloy_single_cable|gtceu:basic_electronic_circuit
+shaped/electronic_circuit_mv|shaped||DPD/CBC/WCW|W=gtceu:copper_single_wire P=#c:plates/steel C=gtceu:basic_electronic_circuit B=gtceu:phenolic_printed_circuit_board D=gtceu:diode|gtceu:good_electronic_circuit
+shaped/electric_motor_lv_steel|shaped||CWR/WMW/RWC|C=gtceu:tin_single_cable W=gtceu:copper_single_wire R=#c:rods/steel M=#c:rods/magnetic_steel|gtceu:lv_electric_motor
+shaped/electric_motor_lv_iron|shaped||CWR/WMW/RWC|C=gtceu:tin_single_cable W=gtceu:copper_single_wire R=#c:rods/iron M=#c:rods/magnetic_iron|gtceu:lv_electric_motor
+shaped/cover_item_voiding|shaped||SDS/dPw/.E.|S=#c:screws/steel D=gtceu:item_detector_cover P=gtceu:brass_normal_item_pipe E=minecraft:ender_pearl|gtceu:item_voiding_cover
+shaped/cover_fluid_voiding|shaped||SDS/dPw/.E.|S=#c:screws/steel D=gtceu:fluid_detector_cover P=gtceu:bronze_normal_fluid_pipe E=minecraft:ender_pearl|gtceu:fluid_voiding_cover
+shaped/casing_coke_bricks|shaped||XX/XX|X=gtceu:coke_oven_brick|gtceu:coke_oven_bricks
+shaped/casing_bronze_bricks|shaped||PhP/PBP/PwP|P=#c:plates/bronze B=minecraft:bricks|gtceu:steam_machine_casing*2
+shaped/casing_steel_solid|shaped||PhP/PFP/PwP|P=#c:plates/steel F=#c:frames/steel|gtceu:solid_machine_casing*2
+shaped/casing_titanium_stable|shaped||PhP/PFP/PwP|P=#c:plates/titanium F=#c:frames/titanium|gtceu:stable_machine_casing*2
+shaped/casing_invar_heatproof|shaped||PhP/PFP/PwP|P=#c:plates/invar F=#c:frames/invar|gtceu:heatproof_machine_casing*2
+shaped/casing_aluminium_frostproof|shaped||PhP/PFP/PwP|P=#c:plates/aluminium F=#c:frames/aluminium|gtceu:frostproof_machine_casing*2
+shaped/casing_stainless_clean|shaped||PhP/PFP/PwP|P=#c:plates/stainless_steel F=#c:frames/stainless_steel|gtceu:clean_machine_casing*2
+shaped/casing_tungstensteel_robust|shaped||PhP/PFP/PwP|P=#c:plates/tungsten_steel F=#c:frames/tungsten_steel|gtceu:robust_machine_casing*2
+shaped/casing_hsse_sturdy|shaped||PhP/PFP/PwP|P=#c:plates/hsse F=#c:frames/europium|gtceu:sturdy_machine_casing*2
+shaped/casing_steel_turbine_casing|shaped||PhP/PFP/PwP|P=#c:plates/magnalium F=#c:frames/blue_steel|gtceu:steel_turbine_casing*2
+shaped/casing_stainless_turbine_casing|shaped||PhP/PFP/PwP|P=#c:plates/stainless_steel F=gtceu:steel_turbine_casing|gtceu:stainless_steel_turbine_casing*2
+shaped/casing_titanium_turbine_casing|shaped||PhP/PFP/PwP|P=#c:plates/titanium F=gtceu:steel_turbine_casing|gtceu:titanium_turbine_casing*2
+shaped/casing_tungstensteel_turbine_casing|shaped||PhP/PFP/PwP|P=#c:plates/tungsten_steel F=gtceu:steel_turbine_casing|gtceu:tungstensteel_turbine_casing*2
+shaped/casing_tungstensteel_pipe|shaped||PIP/IFI/PIP|P=#c:plates/tungsten_steel F=#c:frames/tungsten_steel I=gtceu:tungsten_steel_normal_fluid_pipe|gtceu:tungstensteel_pipe_casing*2
+shaped/casing_ptfe_pipe|shaped||PIP/IFI/PIP|P=#c:plates/polytetrafluoroethylene F=#c:frames/polytetrafluoroethylene I=gtceu:polytetrafluoroethylene_normal_fluid_pipe|gtceu:ptfe_pipe_casing*2
+shaped/casing_tungstensteel_firebox|shaped||PSP/SFS/PSP|P=#c:plates/tungsten_steel F=#c:frames/tungsten_steel S=#c:rods/tungsten_steel|gtceu:tungstensteel_firebox_casing*2
+shaped/casing_tungstensteel_gearbox|shaped||PhP/GFG/PwP|P=#c:plates/tungsten_steel F=#c:frames/tungsten_steel G=#c:gears/tungsten_steel|gtceu:tungstensteel_gearbox*2
+shaped/casing_grate_casing|shaped||PVP/PFP/PMP|P=minecraft:iron_bars F=#c:frames/steel M=gtceu:mv_electric_motor V=#c:rotors/steel|gtceu:assembly_line_grating*2
+shaped/casing_assembly_control|shaped||CPC/SFE/CMC|C=#gtceu:circuits/ev P=gtceu:hpic_chip S=gtceu:iv_sensor F=#c:frames/tungsten_steel E=gtceu:iv_emitter M=gtceu:iv_electric_motor|gtceu:assembly_line_casing*2
+shaped/casing_assembly_line|shaped||PGP/AFA/PGP|P=#c:plates/steel G=#c:gears/ruridit A=gtceu:iv_robot_arm F=gtceu:tungsten_steel_frame|gtceu:assembly_line_unit*2
+shaped/warning_sign_yellow_stripes|shaped||Y../.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:yellow_stripes_block_a
+shaped/warning_sign_small_yellow_stripes|shaped||B../.M./..Y|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:yellow_stripes_block_b
+shaped/warning_sign_radioactive_hazard|shaped||.YB/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:radioactive_hazard_sign_block
+shaped/warning_sign_bio_hazard|shaped||.Y./.MB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:bio_hazard_sign_block
+shaped/warning_sign_explosion_hazard|shaped||.Y./.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:explosion_hazard_sign_block
+shaped/warning_sign_fire_hazard|shaped||.Y./.M./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:fire_hazard_sign_block
+shaped/warning_sign_acid_hazard|shaped||.Y./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:acid_hazard_sign_block
+shaped/warning_sign_magic_hazard|shaped||.Y./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magic_hazard_sign_block
+shaped/warning_sign_frost_hazard|shaped||BY./.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:frost_hazard_sign_block
+shaped/warning_sign_noise_hazard|shaped||.../.M./BY.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:noise_hazard_sign_block
+shaped/warning_sign_generic_hazard|shaped||.../BM./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:generic_hazard_sign_block
+shaped/warning_sign_high_voltage_hazard|shaped||B../.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_voltage_hazard_sign_block
+shaped/warning_sign_magnetic_hazard|shaped||.B./.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magnetic_hazard_sign_block
+shaped/warning_sign_antimatter_hazard|shaped||..B/.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:antimatter_hazard_sign_block
+shaped/warning_sign_high_temperature_hazard|shaped||.../.MB/.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_temperature_hazard_sign_block
+shaped/warning_sign_void_hazard|shaped||.../.M./.YB|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:void_hazard_sign_block
+shaped/warning_sign_mob_spawner_hazard|shaped||B../YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:mob_spawner_hazard_sign_block
+shaped/warning_sign_spatial_storage_hazard|shaped||.B./YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:spatial_storage_hazard_sign_block
+shaped/warning_sign_laser_hazard|shaped||..B/YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:laser_hazard_sign_block
+shaped/warning_sign_mob_hazard|shaped||.../YMB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:mob_infestation_hazard_sign_block
+shaped/warning_sign_boss_hazard|shaped||.../YM./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:boss_hazard_sign_block
+shaped/warning_sign_gregification_hazard|shaped||.../YM./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:gregification_hazard_sign_block
+shaped/warning_sign_causality_hazard|shaped||.../YM./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:causality_hazard_sign_block
+shaped/warning_sign_turret_hazard|shaped||.../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:turret_hazard_sign_block
+shaped/warning_sign_high_pressure_hazard|shaped||.../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_pressure_hazard_sign_block
+shapeless/yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_a|gtceu:solid_machine_casing
+shapeless/small_yellow_stripes_to_steel_solid_casing|shapeless||A|A=gtceu:yellow_stripes_block_b|gtceu:solid_machine_casing
+shapeless/mob_hazard_to_steel_solid_casing|shapeless||A|A=gtceu:mob_infestation_hazard_sign_block|gtceu:solid_machine_casing
+shapeless/high_pressure_to_steel_solid_casing|shapeless||A|A=gtceu:high_pressure_hazard_sign_block|gtceu:solid_machine_casing
+shaped/maintenance_hatch|shaped||dwx/hHc/fsr|H=gtceu:lv_machine_hull|gtceu:maintenance_hatch
+shaped/maintenance_hatch_configurable|shaped||.../CMC/VHV|C=#gtceu:circuits/hv M=gtceu:maintenance_hatch V=gtceu:hv_conveyor_module H=gtceu:hv_machine_hull|gtceu:configurable_maintenance_hatch
+shaped/maintenance_hatch_automatic|shaped||CMC/RHR/CMC|C=#gtceu:circuits/hv M=gtceu:maintenance_hatch R=gtceu:hv_robot_arm H=gtceu:hv_machine_hull|gtceu:auto_maintenance_hatch
+shaped/maintenance_hatch_cleaning|shaped||CMC/RHR/WCW|C=#gtceu:circuits/uv M=gtceu:auto_maintenance_hatch R=gtceu:uv_robot_arm H=gtceu:uv_machine_hull W=gtceu:yttrium_barium_cuprate_single_cable|gtceu:cleaning_maintenance_hatch
+shaped/passthrough_hatch_item|shaped||.C./GHG/.S.|C=gtceu:hv_conveyor_module G=#c:small_gears/steel H=gtceu:hv_machine_hull S=#c:chests/wooden|gtceu:hv_item_passthrough_hatch
+shaped/passthrough_hatch_fluid|shaped||.C./GHG/.S.|C=gtceu:hv_electric_pump G=gtceu:steel_small_fluid_pipe H=gtceu:hv_machine_hull S=gtceu:tempered_glass|gtceu:hv_fluid_passthrough_hatch
+shaped/bronze_hull|shaped||PPP/PhP/PPP|P=#c:plates/bronze|gtceu:bronze_machine_casing
+shaped/bronze_bricks_hull|shaped||PPP/PhP/BBB|P=#c:plates/bronze B=minecraft:bricks|gtceu:bronze_brick_casing
+shaped/steel_hull|shaped||PPP/PhP/PPP|P=#c:plates/steel|gtceu:steel_machine_casing
+shaped/steel_bricks_hull|shaped||PPP/PhP/BBB|P=#c:plates/wrought_iron B=minecraft:bricks|gtceu:steel_brick_casing
+shaped/steam_boiler_coal_bronze|shaped||PPP/PwP/BFB|F=minecraft:furnace P=#c:plates/bronze B=minecraft:bricks|gtceu:lp_steam_solid_boiler
+shaped/steam_boiler_coal_steel|shaped||PPP/PwP/BFB|F=minecraft:furnace P=#c:plates/steel B=minecraft:bricks|gtceu:hp_steam_solid_boiler
+shaped/steam_boiler_lava_bronze|shaped||PPP/PGP/PMP|M=gtceu:bronze_brick_casing P=#c:plates/bronze G=minecraft:glass|gtceu:lp_steam_liquid_boiler
+shaped/steam_boiler_lava_steel|shaped||PPP/PGP/PMP|M=gtceu:steel_brick_casing P=#c:plates/steel G=minecraft:glass|gtceu:hp_steam_liquid_boiler
+shaped/steam_boiler_solar_bronze|shaped||GGG/SSS/PMP|M=gtceu:bronze_brick_casing P=gtceu:bronze_small_fluid_pipe S=#c:plates/silver G=minecraft:glass|gtceu:lp_steam_solar_boiler
+shaped/steam_boiler_solar_steel|shaped||GGG/SSS/PMP|M=gtceu:steel_brick_casing P=gtceu:steel_small_fluid_pipe S=#c:double_plates/silver G=minecraft:glass|gtceu:hp_steam_solar_boiler
+shaped/steam_furnace_bronze|shaped||XXX/XMX/XFX|M=gtceu:bronze_brick_casing X=gtceu:bronze_small_fluid_pipe F=minecraft:furnace|gtceu:lp_steam_furnace
+shaped/steam_furnace_steel|shaped||XSX/PMP/XXX|M=gtceu:lp_steam_furnace X=gtceu:tin_alloy_small_fluid_pipe S=#c:plates/steel P=#c:plates/wrought_iron|gtceu:hp_steam_furnace
+shaped/steam_macerator_bronze|shaped||DXD/XMX/PXP|M=gtceu:bronze_machine_casing X=gtceu:bronze_small_fluid_pipe P=#c:pistons D=#c:gems/diamond|gtceu:lp_steam_macerator
+shaped/steam_macerator_steel|shaped||WSW/PMP/WWW|M=gtceu:lp_steam_macerator W=#c:plates/wrought_iron S=#c:plates/steel P=gtceu:tin_alloy_small_fluid_pipe|gtceu:hp_steam_macerator
+shaped/steam_extractor_bronze|shaped||XXX/PMG/XXX|M=gtceu:bronze_machine_casing X=gtceu:bronze_small_fluid_pipe P=#c:pistons G=minecraft:glass|gtceu:lp_steam_extractor
+shaped/steam_extractor_steel|shaped||PSP/WMW/PPP|M=gtceu:lp_steam_extractor P=gtceu:tin_alloy_small_fluid_pipe S=#c:plates/steel W=#c:plates/wrought_iron|gtceu:hp_steam_extractor
+shaped/steam_hammer_bronze|shaped||XPX/XMX/XAX|M=gtceu:bronze_machine_casing X=gtceu:bronze_small_fluid_pipe P=#c:pistons A=minecraft:anvil|gtceu:lp_steam_forge_hammer
+shaped/steam_hammer_steel|shaped||WSW/PMP/WWW|M=gtceu:lp_steam_forge_hammer S=#c:plates/steel W=#c:plates/wrought_iron P=gtceu:tin_alloy_small_fluid_pipe|gtceu:hp_steam_forge_hammer
+shaped/steam_compressor_bronze|shaped||XXX/PMP/XXX|M=gtceu:bronze_machine_casing X=gtceu:bronze_small_fluid_pipe P=#c:pistons|gtceu:lp_steam_compressor
+shaped/steam_compressor_steel|shaped||PSP/WMW/PPP|M=gtceu:lp_steam_compressor S=#c:plates/steel W=#c:plates/wrought_iron P=gtceu:tin_alloy_small_fluid_pipe|gtceu:hp_steam_compressor
+shaped/steam_alloy_smelter_bronze|shaped||XXX/FMF/XXX|M=gtceu:bronze_brick_casing X=gtceu:bronze_small_fluid_pipe F=minecraft:furnace|gtceu:lp_steam_alloy_smelter
+shaped/steam_alloy_smelter_steel|shaped||WSW/WMW/WPW|M=gtceu:lp_steam_alloy_smelter S=#c:plates/steel W=#c:plates/wrought_iron P=gtceu:tin_alloy_small_fluid_pipe|gtceu:hp_steam_alloy_smelter
+shaped/steam_rock_breaker_bronze|shaped||PXP/XMX/DXD|M=gtceu:bronze_machine_casing X=gtceu:bronze_small_fluid_pipe P=#c:pistons D=#c:gems/diamond|gtceu:lp_steam_rock_crusher
+shaped/steam_rock_breaker_steel|shaped||WSW/PMP/WWW|M=gtceu:lp_steam_rock_crusher W=#c:plates/wrought_iron S=#c:plates/steel P=gtceu:tin_alloy_small_fluid_pipe|gtceu:hp_steam_rock_crusher
+shaped/steam_miner_bronze|shaped||DSD/SMS/GSG|M=gtceu:bronze_brick_casing S=gtceu:bronze_normal_fluid_pipe D=#c:gems/diamond G=#c:small_gears/bronze|gtceu:lp_steam_miner
+shaped/steam_miner_steel|shaped||DSD/SMS/GSG|M=gtceu:lp_steam_miner S=gtceu:tin_alloy_normal_fluid_pipe D=#c:gems/diamond G=#c:small_gears/steel|gtceu:hp_steam_miner
+shaped/bronze_primitive_blast_furnace|shaped||hRS/PBR/dRS|R=#c:rods/iron S=#c:screws/iron P=#c:plates/iron B=gtceu:firebricks|gtceu:primitive_blast_furnace
+shaped/coke_oven|shaped||PIP/IwI/PIP|P=gtceu:coke_oven_bricks I=#c:plates/iron|gtceu:coke_oven
+shaped/coke_oven_hatch|shaped||CBD|C=#c:chests/wooden B=gtceu:coke_oven_bricks D=gtceu:wood_drum|gtceu:coke_oven_hatch
+shaped/charcoal_pile_igniter|shaped||ERE/EHE/FFF|E=#c:plates/bronze R=#c:rotors/iron H=gtceu:bronze_brick_casing F=minecraft:flint_and_steel|gtceu:charcoal_pile_igniter
+shaped/electric_blast_furnace|shaped||FFF/CMC/WCW|M=gtceu:heatproof_machine_casing F=minecraft:blast_furnace C=#gtceu:circuits/lv W=gtceu:tin_single_cable|gtceu:electric_blast_furnace
+shaped/vacuum_freezer|shaped||PPP/CMC/WCW|M=gtceu:frostproof_machine_casing P=gtceu:hv_electric_pump C=#gtceu:circuits/ev W=gtceu:gold_single_cable|gtceu:vacuum_freezer
+shaped/implosion_compressor|shaped||OOO/CMC/WCW|M=gtceu:solid_machine_casing O=#c:obsidian C=#gtceu:circuits/hv W=gtceu:gold_single_cable|gtceu:implosion_compressor
+shaped/distillation_tower|shaped||CBC/FMF/CBC|M=gtceu:hv_machine_hull B=gtceu:stainless_steel_large_fluid_pipe C=#gtceu:circuits/ev F=gtceu:hv_electric_pump|gtceu:distillation_tower
+shaped/cracking_unit|shaped||CEC/PHP/CEC|C=gtceu:cupronickel_coil_block E=gtceu:hv_electric_pump P=#gtceu:circuits/hv H=gtceu:hv_machine_hull|gtceu:cracker
+shaped/pyrolyse_oven|shaped||WEP/EME/WCP|M=gtceu:mv_machine_hull W=gtceu:mv_electric_piston P=gtceu:cupronickel_quadruple_wire E=#gtceu:circuits/mv C=gtceu:mv_electric_pump|gtceu:pyrolyse_oven
+shaped/large_combustion_engine|shaped||PCP/EME/GWG|M=gtceu:ev_machine_hull P=gtceu:ev_electric_piston E=gtceu:ev_electric_motor C=#gtceu:circuits/iv W=gtceu:aluminium_single_cable G=#c:gears/titanium|gtceu:large_combustion_engine
+shaped/extreme_combustion_engine|shaped||PCP/EME/GWG|M=gtceu:iv_machine_hull P=gtceu:iv_electric_piston E=gtceu:iv_electric_motor C=#gtceu:circuits/luv W=gtceu:hssg_single_cable G=#c:gears/tungsten_steel|gtceu:extreme_combustion_engine
+shaped/engine_intake_casing|shaped||PhP/RFR/PwP|R=#c:rotors/titanium F=gtceu:stable_machine_casing P=gtceu:titanium_normal_fluid_pipe|gtceu:engine_intake_casing*2
+shaped/extreme_engine_intake_casing|shaped||PhP/RFR/PwP|R=#c:rotors/tungsten_steel F=gtceu:robust_machine_casing P=gtceu:tungsten_steel_normal_fluid_pipe|gtceu:extreme_engine_intake_casing*2
+shaped/multi_furnace|shaped||PPP/ASA/CAC|P=minecraft:furnace A=#gtceu:circuits/hv S=gtceu:heatproof_machine_casing C=gtceu:copper_single_cable|gtceu:multi_smelter
+shaped/large_steam_turbine|shaped||PSP/SAS/CSC|S=#c:gears/steel P=#gtceu:circuits/hv A=gtceu:hv_machine_hull C=gtceu:steel_large_fluid_pipe|gtceu:steam_large_turbine
+shaped/large_gas_turbine|shaped||PSP/SAS/CSC|S=#c:gears/stainless_steel P=#gtceu:circuits/ev A=gtceu:ev_machine_hull C=gtceu:stainless_steel_large_fluid_pipe|gtceu:gas_large_turbine
+shaped/large_plasma_turbine|shaped||PSP/SAS/CSC|S=#c:gears/tungsten_steel P=#gtceu:circuits/luv A=gtceu:luv_machine_hull C=gtceu:tungsten_steel_large_fluid_pipe|gtceu:plasma_large_turbine
+shaped/central_monitor|shaped||CMC/SAE/FFF|C=#gtceu:circuits/mv M=gtceu:computer_monitor_cover S=gtceu:mv_sensor A=gtceu:mv_machine_hull E=gtceu:mv_emitter F=gtceu:frostproof_machine_casing|gtceu:central_monitor
+shaped/large_bronze_boiler|shaped||PSP/SAS/PSP|P=gtceu:tin_single_cable S=#gtceu:circuits/lv A=gtceu:bronze_firebox_casing|gtceu:bronze_large_boiler
+shaped/large_steel_boiler|shaped||PSP/SAS/PSP|P=gtceu:copper_single_cable S=#gtceu:circuits/hv A=gtceu:steel_firebox_casing|gtceu:steel_large_boiler
+shaped/large_titanium_boiler|shaped||PSP/SAS/PSP|P=gtceu:gold_single_cable S=#gtceu:circuits/ev A=gtceu:titanium_firebox_casing|gtceu:titanium_large_boiler
+shaped/large_tungstensteel_boiler|shaped||PSP/SAS/PSP|P=gtceu:aluminium_single_cable S=#gtceu:circuits/iv A=gtceu:tungstensteel_firebox_casing|gtceu:tungstensteel_large_boiler
+shaped/assembly_line|shaped||CRC/SAS/CRC|A=gtceu:iv_machine_hull R=gtceu:iv_robot_arm C=gtceu:assembly_line_casing S=#gtceu:circuits/iv|gtceu:assembly_line
+shaped/large_chemical_reactor|shaped||CRC/PMP/CHC|C=#gtceu:circuits/hv R=gtceu:stainless_steel_rotor P=gtceu:polytetrafluoroethylene_large_fluid_pipe M=gtceu:hv_electric_motor H=gtceu:hv_machine_hull|gtceu:large_chemical_reactor
+shaped/power_substation|shaped||LPL/CBC/LPL|L=gtceu:lapotron_crystal P=gtceu:mpic_chip C=#gtceu:circuits/luv B=gtceu:palladium_substation|gtceu:power_substation
+shaped/primitive_pump|shaped||RGS/OWd/CLC|R=#c:rings/iron G=gtceu:wood_normal_fluid_pipe S=#c:screws/iron O=#c:rotors/iron W=gtceu:treated_wood_planks C=minecraft:cobblestone_slab L=gtceu:wood_large_fluid_pipe|gtceu:primitive_pump
+shaped/pump_deck|shaped||SWS/dCh|S=#c:screws/iron W=gtceu:treated_wood_planks C=minecraft:cobblestone_slab|gtceu:pump_deck*2
+shaped/pump_hatch|shaped||SRd/PLP/CRC|S=#c:screws/iron R=#c:rings/iron P=gtceu:treated_wood_planks L=gtceu:wood_large_fluid_pipe C=minecraft:cobblestone_slab|gtceu:pump_hatch
+shaped/wood_multiblock_tank|shaped||.R./rCs/.R.|R=#c:rings/copper C=gtceu:wood_wall|gtceu:wooden_multiblock_tank
+shaped/bronze_multiblock_tank|shaped||.R./hCw/.R.|R=#c:rings/bronze C=gtceu:steam_machine_casing|gtceu:bronze_multiblock_tank
+shaped/steel_multiblock_tank|shaped||.R./hCw/.R.|R=#c:rings/steel C=gtceu:solid_machine_casing|gtceu:steel_multiblock_tank
+shaped/wood_tank_valve|shaped||.R./rCs/.O.|O=#c:rotors/copper R=#c:rings/copper C=gtceu:wood_wall|gtceu:wooden_tank_valve
+shaped/bronze_tank_valve|shaped||.R./hCw/.O.|O=#c:rotors/bronze R=#c:rings/bronze C=gtceu:steam_machine_casing|gtceu:bronze_tank_valve
+shaped/steel_tank_valve|shaped||.R./hCw/.O.|O=#c:rotors/steel R=#c:rings/steel C=gtceu:solid_machine_casing|gtceu:steel_tank_valve
+shaped/wood_wall|shaped||W.W/sPh/W.W|W=gtceu:treated_wood_planks P=#c:plates/copper|gtceu:wood_wall
+shaped/ulv_transformer_1a|shaped||.CC/TH./.CC|C=gtceu:red_alloy_single_cable T=gtceu:tin_single_cable H=gtceu:ulv_machine_hull|gtceu:ulv_transformer_1a
+shaped/lv_transformer_1a|shaped||.CC/TH./.CC|C=gtceu:tin_single_cable T=gtceu:copper_single_cable H=gtceu:lv_machine_hull|gtceu:lv_transformer_1a
+shaped/wooden_crate|shaped||RPR/PsP/RPR|P=#minecraft:planks R=#c:screws/iron|gtceu:wood_crate
+shaped/tungstensteel_crate|shaped||RPR/PhP/RPR|P=#c:plates/tungsten_steel R=#c:rods/long/tungsten_steel|gtceu:tungsten_steel_crate
+shaped/wooden_barrel|shaped||rSs/PRP/PRP|S=gtceu:sticky_resin P=#minecraft:planks R=#c:rods/long/iron|gtceu:wood_drum
+shaped/hermetic_casing_max|shaped||PPP/PFP/PPP|P=#c:plates/neutronium F=gtceu:duranium_large_fluid_pipe|gtceu:uhv_hermetic_casing
+shaped/super_chest_lv|shaped||CPC/PFP/CPC|C=#gtceu:circuits/lv P=#c:plates/steel F=gtceu:steel_crate|gtceu:lv_super_chest
+shaped/super_chest_mv|shaped||CPC/PFP/CPC|C=#gtceu:circuits/mv P=#c:plates/aluminium F=gtceu:aluminium_crate|gtceu:mv_super_chest
+shaped/super_chest_hv|shaped||CPC/PFP/CGC|C=#gtceu:circuits/hv P=#c:plates/stainless_steel F=gtceu:stainless_steel_crate G=gtceu:lv_field_generator|gtceu:hv_super_chest
+shaped/super_chest_ev|shaped||CPC/PFP/CGC|C=#gtceu:circuits/ev P=#c:plates/titanium F=gtceu:titanium_crate G=gtceu:mv_field_generator|gtceu:ev_super_chest
+shaped/super_tank_lv|shaped||CPC/PHP/CFC|C=#gtceu:circuits/lv P=#c:plates/steel F=gtceu:lv_electric_pump H=gtceu:lv_hermetic_casing|gtceu:lv_super_tank
+shaped/super_tank_mv|shaped||CPC/PHP/CFC|C=#gtceu:circuits/mv P=#c:plates/aluminium F=gtceu:mv_electric_pump H=gtceu:mv_hermetic_casing|gtceu:mv_super_tank
+shaped/super_tank_hv|shaped||CGC/PHP/CFC|C=#gtceu:circuits/hv P=#c:plates/stainless_steel F=gtceu:hv_electric_pump H=gtceu:hv_hermetic_casing G=gtceu:lv_field_generator|gtceu:hv_super_tank
+shaped/super_tank_ev|shaped||CGC/PHP/CFC|C=#gtceu:circuits/ev P=#c:plates/titanium F=gtceu:ev_electric_pump H=gtceu:ev_hermetic_casing G=gtceu:mv_field_generator|gtceu:ev_super_tank
+shaped/cleanroom|shaped||FFF/RHR/MCM|F=gtceu:item_filter R=#c:rotors/stainless_steel H=gtceu:hv_machine_hull M=gtceu:hv_electric_motor C=#gtceu:circuits/hv|gtceu:cleanroom
+shaped/crushing_wheels|shaped||TTT/UCU/UMU|T=#c:small_gears/tungsten_carbide U=gtceu:ultimet_gear C=gtceu:secure_maceration_casing M=gtceu:iv_electric_motor|gtceu:crushing_wheels*2
+shaped/slicing_blades|shaped||PPP/UCU/UMU|P=#c:plates/tungsten_carbide U=gtceu:ultimet_gear C=gtceu:shock_proof_cutting_casing M=gtceu:iv_electric_motor|gtceu:slicing_blades*2
+shaped/electrolytic_cell|shaped||WWW/WCW/ZKZ|W=gtceu:platinum_double_wire Z=#gtceu:circuits/iv C=gtceu:nonconducting_casing K=gtceu:tungsten_single_cable|gtceu:electrolytic_cell*2
+shaped/heat_vent|shaped||PDP/RLR/PDP|P=#c:plates/tantalum_carbide D=gtceu:double_molybdenum_disilicide_plate R=gtceu:titanium_rotor L=gtceu:long_molybdenum_disilicide_rod|gtceu:heat_vent*2
+shaped/parallel_hatch_mk1|shaped||SZE/ZHZ/CZC|S=gtceu:iv_sensor E=gtceu:iv_emitter Z=#gtceu:circuits/luv H=gtceu:iv_machine_hull C=gtceu:platinum_double_cable|gtceu:iv_parallel_hatch
+shaped/parallel_hatch_mk2|shaped||SZE/ZHZ/CZC|S=gtceu:luv_sensor E=gtceu:luv_emitter Z=#gtceu:circuits/zpm H=gtceu:luv_machine_hull C=gtceu:niobium_titanium_double_cable|gtceu:luv_parallel_hatch
+shaped/parallel_hatch_mk3|shaped||SZE/ZHZ/CZC|S=gtceu:zpm_sensor E=gtceu:zpm_emitter Z=#gtceu:circuits/uv H=gtceu:zpm_machine_hull C=gtceu:vanadium_gallium_double_cable|gtceu:zpm_parallel_hatch
+shaped/parallel_hatch_mk4|shaped||SZE/ZHZ/CZC|S=gtceu:uv_sensor E=gtceu:uv_emitter Z=#gtceu:circuits/uhv H=gtceu:uv_machine_hull C=gtceu:yttrium_barium_cuprate_double_cable|gtceu:uv_parallel_hatch
+shaped/large_macerator|shaped||PCP/BXB/MKM|C=#gtceu:circuits/iv P=#c:plates/tungsten_carbide B=gtceu:iv_electric_piston M=gtceu:iv_electric_motor X=gtceu:iv_macerator K=gtceu:platinum_single_cable|gtceu:large_maceration_tower
+shaped/large_arc_smelter|shaped||KDK/CXC/PPP|C=#gtceu:circuits/iv P=#c:plates/tantalum_carbide X=gtceu:iv_arc_furnace D=#c:dusts/graphite K=gtceu:platinum_single_cable|gtceu:large_arc_smelter
+shaped/large_ore_washer|shaped||PGP/CXC/MKM|C=#gtceu:circuits/iv G=gtceu:tempered_glass P=gtceu:iv_electric_pump M=gtceu:iv_conveyor_module X=gtceu:iv_ore_washer K=gtceu:platinum_single_cable|gtceu:large_chemical_bath
+shaped/large_sifter|shaped||PCP/EXE/PKP|C=#gtceu:circuits/iv P=#c:plates/hsla_steel E=gtceu:iv_electric_piston X=gtceu:iv_sifter K=gtceu:platinum_single_cable|gtceu:large_sifting_funnel
+shaped/large_engraver|shaped||ICI/EXE/PKP|C=#gtceu:circuits/iv P=#c:double_plates/tantalum_carbide I=gtceu:iv_emitter E=gtceu:iv_electric_piston X=gtceu:iv_laser_engraver K=gtceu:platinum_single_cable|gtceu:large_engraving_laser
+shaped/large_packer|shaped||RCR/PXP/KPK|C=#gtceu:circuits/ev P=#c:plates/hsla_steel R=gtceu:hv_robot_arm K=gtceu:hv_conveyor_module X=gtceu:hv_packer|gtceu:large_packer
+shaped/large_mixer|shaped||FCF/RXR/MKM|C=#gtceu:circuits/iv F=gtceu:polybenzimidazole_normal_fluid_pipe R=gtceu:osmiridium_rotor M=gtceu:iv_electric_motor X=gtceu:iv_mixer K=gtceu:platinum_single_cable|gtceu:large_mixer
+shaped/large_centrifuge|shaped||SFS/CXC/MKM|C=#gtceu:circuits/iv F=gtceu:stainless_steel_huge_fluid_pipe S=gtceu:molybdenum_disilicide_spring M=gtceu:iv_electric_motor X=gtceu:iv_centrifuge K=gtceu:platinum_single_cable|gtceu:large_centrifuge
+shaped/large_assembler|shaped||RKR/CXC/MKM|C=#gtceu:circuits/iv R=gtceu:iv_robot_arm M=gtceu:iv_conveyor_module X=gtceu:iv_assembler K=gtceu:platinum_single_cable|gtceu:large_assembler
+shaped/large_circuit_assembler|shaped||RKR/CXC/MKM|C=#gtceu:circuits/iv R=gtceu:iv_robot_arm M=gtceu:iv_conveyor_module X=gtceu:iv_circuit_assembler K=gtceu:platinum_single_cable|gtceu:large_circuit_assembler
+shaped/large_electrolyzer|shaped||PCP/WXW/PKP|C=#gtceu:circuits/iv P=#c:plates/black_steel W=gtceu:platinum_single_cable X=gtceu:iv_electrolyzer K=gtceu:platinum_single_cable|gtceu:large_electrolyzer
+shaped/large_electromagnet|shaped||PWP/CXC/PKP|C=#gtceu:circuits/iv P=#c:plates/blue_steel W=gtceu:osmium_quadruple_wire X=gtceu:iv_electromagnetic_separator K=gtceu:platinum_single_cable|gtceu:large_electromagnet
+shaped/blast_alloy_smelter|shaped||TCT/WXW/TCT|C=#gtceu:circuits/ev T=#c:plates/tantalum_carbide W=gtceu:aluminium_single_cable X=gtceu:ev_alloy_smelter|gtceu:alloy_blast_smelter
+shaped/mega_blast_furnace|shaped||PCP/FSF/DWD|C=#gtceu:circuits/zpm S=gtceu:electric_blast_furnace F=gtceu:zpm_field_generator P=#c:springs/naquadah D=#c:dense_plates/naquadah_alloy W=gtceu:ruthenium_trinium_americium_neutronate_quadruple_wire|gtceu:mega_blast_furnace
+shaped/mega_vacuum_freezer|shaped||PCP/FSF/DWD|C=#gtceu:circuits/zpm S=gtceu:vacuum_freezer F=gtceu:zpm_field_generator P=gtceu:niobium_titanium_normal_fluid_pipe D=#c:dense_plates/rhodium_plated_palladium W=gtceu:ruthenium_trinium_americium_neutronate_quadruple_wire|gtceu:mega_vacuum_freezer
+shaped/large_autoclave|shaped||PCP/PAP/BKB|C=#gtceu:circuits/iv A=gtceu:iv_autoclave P=#c:double_plates/hsla_steel B=gtceu:iv_electric_pump K=gtceu:platinum_single_cable|gtceu:large_autoclave
+shaped/large_material_press|shaped||PKP/BZG/FKH|Z=#gtceu:circuits/iv B=gtceu:iv_bender P=gtceu:iv_electric_piston G=gtceu:iv_compressor F=gtceu:iv_forming_press H=gtceu:iv_forge_hammer K=gtceu:platinum_single_cable|gtceu:large_material_press
+shaped/large_brewer|shaped||SZS/FBH/EKE|Z=#gtceu:circuits/iv S=#c:springs/molybdenum_disilicide F=gtceu:iv_fermenter E=gtceu:iv_electric_pump B=gtceu:iv_brewery H=gtceu:iv_fluid_heater K=gtceu:platinum_single_cable|gtceu:large_brewer
+shaped/large_cutter|shaped||SMS/CZL/EKE|Z=#gtceu:circuits/iv L=gtceu:iv_lathe E=gtceu:iv_electric_motor C=gtceu:iv_cutter M=gtceu:iv_conveyor_module S=gtceu:tungsten_carbide_buzz_saw_blade K=gtceu:platinum_single_cable|gtceu:large_cutter
+shaped/large_distillery|shaped||PZP/EDE/PZP|Z=#gtceu:circuits/iv D=gtceu:distillation_tower E=gtceu:iv_electric_pump P=gtceu:iridium_large_fluid_pipe|gtceu:large_distillery
+shaped/large_extractor|shaped||PTP/EZC/BKB|Z=#gtceu:circuits/iv B=gtceu:iv_electric_piston P=gtceu:iv_electric_pump E=gtceu:iv_extractor C=gtceu:iv_canner T=gtceu:tempered_glass K=gtceu:platinum_single_cable|gtceu:large_extractor
+shaped/large_extruder|shaped||PZP/SES/PKP|Z=#gtceu:circuits/iv E=gtceu:iv_extruder P=gtceu:iv_electric_piston S=#c:springs/molybdenum_disilicide K=gtceu:platinum_single_cable|gtceu:large_extruder
+shaped/large_solidifier|shaped||PZP/ESE/PKP|Z=#gtceu:circuits/iv S=gtceu:iv_fluid_solidifier E=gtceu:iv_electric_pump P=gtceu:polyethylene_normal_fluid_pipe K=gtceu:platinum_single_cable|gtceu:large_solidifier
+shaped/large_wiremill|shaped||PZP/SWS/MKM|Z=#gtceu:circuits/iv W=gtceu:iv_wiremill P=#c:plates/hsla_steel S=#c:springs/hsla_steel M=gtceu:iv_electric_motor K=gtceu:platinum_single_cable|gtceu:large_wiremill
+shaped/comparator_certus|shaped||.T./TQT/SSS|T=minecraft:redstone_torch Q=#c:gems/certus_quartz S=minecraft:stone|minecraft:comparator
+shaped/comparator_quartzite|shaped||.T./TQT/SSS|T=minecraft:redstone_torch Q=#c:gems/quartzite S=minecraft:stone|minecraft:comparator
+shaped/casing_primitive_bricks|shaped||XX/XX|X=gtceu:firebrick|gtceu:firebricks
+shaped/steam_oven_from_lp|shaped||CGC/FMF/CGC|F=gtceu:bronze_firebox_casing C=gtceu:steam_machine_casing M=gtceu:lp_steam_furnace G=#c:gears/invar|gtceu:steam_oven
+shaped/steam_oven_from_hp|shaped||CGC/FMF/CGC|F=gtceu:bronze_firebox_casing C=gtceu:steam_machine_casing M=gtceu:hp_steam_furnace G=#c:gears/invar|gtceu:steam_oven
+shaped/steam_grinder_from_lp|shaped||CGC/CFC/CGC|G=#c:gears/potin F=gtceu:lp_steam_macerator C=gtceu:steam_machine_casing|gtceu:steam_grinder
+shaped/steam_grinder_from_hp|shaped||CGC/CFC/CGC|G=#c:gears/potin F=gtceu:hp_steam_macerator C=gtceu:steam_machine_casing|gtceu:steam_grinder
+shaped/steam_hatch|shaped||BPB/BTB/BPB|B=#c:plates/bronze P=gtceu:bronze_normal_fluid_pipe T=gtceu:bronze_drum|gtceu:steam_input_hatch
+shaped/steam_input_bus|shaped||C/H|H=gtceu:bronze_machine_casing C=#c:chests/wooden|gtceu:steam_input_bus
+shaped/steam_output_bus|shaped||H/C|H=gtceu:bronze_machine_casing C=#c:chests/wooden|gtceu:steam_output_bus
+shaped/cauldron|shaped||X.X/XhX/XXX|X=#c:plates/iron|minecraft:cauldron
+shaped/hopper|shaped||XCX/XGX/wXh|X=#c:plates/iron C=#c:chests/wooden G=#c:small_gears/iron|minecraft:hopper
+shaped/iron_bars|shaped||.h./XXX/XXX|X=#c:rods/iron|minecraft:iron_bars*8
+shaped/iron_bucket|shaped||XhX/.X.|X=#c:plates/iron|minecraft:bucket
+shaped/chain_iron|shaped||.R./wR./.R.|R=#c:rings/iron|minecraft:chain
+shaped/chain_wrought_iron|shaped||.R./wR./.R.|R=#c:rings/wrought_iron|minecraft:chain*2
+shaped/chain_steel|shaped||.R./wR./.R.|R=#c:rings/steel|minecraft:chain*3
+shaped/glass_pane|shaped||sG|G=minecraft:glass|minecraft:glass_pane*2
+shaped/paper_dust|shaped||SSS/.m.|S=minecraft:sugar_cane|gtceu:paper_dust*2
+shaped/sugar|shaped||Sm.|S=minecraft:sugar_cane|minecraft:sugar
+shaped/iron_door|shaped||PTh/PRS/PPd|P=#c:plates/iron T=minecraft:iron_bars R=#c:rings/steel S=#c:screws/steel|minecraft:iron_door
+shaped/anvil|shaped||BBB/SBS/PBP|B=#c:storage_blocks/iron S=#c:screws/iron P=#c:plates/iron|minecraft:anvil
+shaped/minecart_iron|shaped||.h./PwP/WPW|W=gtceu:iron_minecart_wheels P=#c:plates/iron|minecraft:minecart
+shaped/minecart_steel|shaped||.h./PwP/WPW|W=gtceu:steel_minecart_wheels P=#c:plates/steel|minecraft:minecart
+shaped/flint_and_steel|shaped||G/F/S|G=#c:small_gears/steel F=minecraft:flint S=#c:small_springs/steel|minecraft:flint_and_steel
+shaped/cake_from_dough|shaped||MMM/SES/.D.|E=minecraft:egg S=minecraft:sugar M=minecraft:milk_bucket D=#c:dough|minecraft:cake
+shaped_fluid_container/paper|shaped||.r./SSS/.B.|S=#c:dusts/paper B=minecraft:water_bucket|minecraft:paper*2
+shaped_fluid_container/treated_wood_planks|shaped||PPP/PBP/PPP|P=#minecraft:planks B=gtceu:creosote_bucket|gtceu:treated_wood_planks*8
+shaped/leather_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:leather_helmet P=minecraft:leather C=minecraft:leather_chestplate L=minecraft:leather_leggings S=#c:screws/iron|minecraft:leather_horse_armor
+shaped/iron_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:iron_helmet P=#c:plates/iron C=minecraft:iron_chestplate L=minecraft:iron_leggings S=#c:screws/iron|minecraft:iron_horse_armor
+shaped/golden_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:golden_helmet P=#c:plates/gold C=minecraft:golden_chestplate L=minecraft:golden_leggings S=#c:screws/gold|minecraft:golden_horse_armor
+shaped/diamond_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:diamond_helmet P=#c:plates/diamond C=minecraft:diamond_chestplate L=minecraft:diamond_leggings S=#c:bolts/diamond|minecraft:diamond_horse_armor
+shaped/rubber_sign_stick|shaped||PPP/PPP/.S.|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_sign*3
+shaped/rubber_hanging_sign|shaped||C.C/LLL/LLL|C=minecraft:chain L=gtceu:stripped_rubber_log|gtceu:rubber_hanging_sign*6
+shaped/rubber_boat|shaped||P.P/PPP|P=gtceu:rubber_planks|gtceu:rubber_boat
+shapeless/rubber_chest_boat|shapeless||AB|A=gtceu:rubber_boat B=#c:chests/wooden|gtceu:rubber_chest_boat
+shaped/treated_door|shaped||PP/PP/PP|P=gtceu:treated_wood_planks|gtceu:treated_wood_door*3
+shaped/treated_sign_stick|shaped||PPP/PPP/.S.|P=gtceu:treated_wood_planks S=#c:rods/treated_wood|gtceu:treated_wood_sign*3
+shaped/treated_trapdoor|shaped||PPP/PPP|P=gtceu:treated_wood_planks|gtceu:treated_wood_trapdoor*2
+shaped/treated_stairs|shaped||P../PP./PPP|P=gtceu:treated_wood_planks|gtceu:treated_wood_stairs*4
+shaped/treated_slab|shaped||PPP|P=gtceu:treated_wood_planks|gtceu:treated_wood_slab*6
+shaped/treated_slab_saw|shaped||sS|S=gtceu:treated_wood_planks|gtceu:treated_wood_slab*2
+shaped/treated_fence|shaped||PSP/PSP|P=gtceu:treated_wood_planks S=#c:rods/treated_wood|gtceu:treated_wood_fence*3
+shaped/treated_fence_gate|shaped||SPS/SPS|P=gtceu:treated_wood_planks S=#c:rods/treated_wood|gtceu:treated_wood_fence_gate
+shaped/treated_boat|shaped||P.P/PPP|P=gtceu:treated_wood_planks|gtceu:treated_wood_boat
+shapeless/treated_chest_boat|shapeless||AB|A=gtceu:treated_wood_boat B=#c:chests/wooden|gtceu:treated_wood_chest_boat
+shaped/treated_button|shaped||P|P=gtceu:treated_wood_planks|gtceu:treated_wood_button
+shaped/treated_pressure_plate|shaped||PP|P=gtceu:treated_wood_planks|gtceu:treated_wood_pressure_plate
+"""

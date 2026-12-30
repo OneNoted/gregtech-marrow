@@ -287,6 +287,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     shapes(mut clot)
     w.write_stones(mut clot)
     w.write_woods(mut clot)
+    w.write_signs(mut clot)
     w.write_fluids(mut clot, book.materials)
     w.write_parts(mut clot)?
     w.write_machines(mut clot)

@@ -1,39 +1,55 @@
 namespace gregtech
 
-pub const HAND_RECIPES: str = """
-shaped/soft_mallet_wood|shaped||II./IIS/II.|I=#minecraft:planks S=minecraft:stick|gtceu:wood_mallet
-shaped/sticky_resin_torch|shaped||X/Y|X=gtceu:sticky_resin Y=minecraft:stick|minecraft:torch*3
-smelting/sticky_resin_from_slime|smelting 300||X|X=minecraft:slime_ball|gtceu:sticky_resin
-shaped/rubber_wood|shaped||LL/LL|L=gtceu:rubber_log|gtceu:rubber_wood*3
-shaped/stripped_rubber_wood|shaped||LL/LL|L=gtceu:stripped_rubber_log|gtceu:stripped_rubber_wood*3
-shapeless/rubber_planks|shapeless||L|L=#gtceu:rubber_logs|gtceu:rubber_planks*4
-shaped/rubber_planks_saw|shaped||s/L|L=#gtceu:rubber_logs|gtceu:rubber_planks*6
-shaped/rubber_door|shaped||PP/PP/PP|P=gtceu:rubber_planks|gtceu:rubber_door*3
-shaped/rubber_trapdoor|shaped||PPP/PPP|P=gtceu:rubber_planks|gtceu:rubber_trapdoor*2
-shaped/rubber_stairs|shaped||P../PP./PPP|P=gtceu:rubber_planks|gtceu:rubber_stairs*4
-shaped/rubber_slab|shaped||PPP|P=gtceu:rubber_planks|gtceu:rubber_slab*6
-shaped/rubber_slab_saw|shaped||sS|S=gtceu:rubber_planks|gtceu:rubber_slab*2
-shaped/rubber_fence|shaped||PSP/PSP|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence*3
-shaped/rubber_fence_gate|shaped||SPS/SPS|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_fence_gate
-shaped/rubber_button|shaped||P|P=gtceu:rubber_planks|gtceu:rubber_button
-shaped/rubber_pressure_plate|shaped||PP|P=gtceu:rubber_planks|gtceu:rubber_pressure_plate
-shaped/small_wooden_pipe|shaped||sWr|W=#minecraft:planks|gtceu:wood_small_fluid_pipe
-shaped/normal_wooden_pipe|shaped||WWW/s.r|W=#minecraft:planks|gtceu:wood_normal_fluid_pipe
-shaped/large_wooden_pipe|shaped||WWW/s.r/WWW|W=#minecraft:planks|gtceu:wood_large_fluid_pipe
-shaped/piston_bronze|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/bronze|minecraft:piston
-shaped/piston_steel|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/steel|minecraft:piston*2
-shaped/piston_aluminium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/aluminium|minecraft:piston*4
-shaped/piston_titanium|shaped||WWW/CBC/CRC|W=#minecraft:planks C=#minecraft:stone_crafting_materials R=#c:dusts/redstone B=#c:ingots/titanium|minecraft:piston*8
-shaped/sticky_piston_resin|shaped||h/R/P|R=gtceu:sticky_resin P=minecraft:piston|minecraft:sticky_piston
-shaped/daylight_detector_certus|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/certus_quartz P=#minecraft:wooden_slabs|minecraft:daylight_detector
-shaped/daylight_detector_quartzite|shaped||GGG/CCC/PPP|G=minecraft:glass C=#c:gems/quartzite P=#minecraft:wooden_slabs|minecraft:daylight_detector
-shaped/iron_trapdoor|shaped||SPS/PTP/sPd|S=#c:screws/iron P=#c:plates/iron T=#minecraft:wooden_trapdoors|minecraft:iron_trapdoor
-"""
+priv const TIERS: str = "ulv lv mv hv ev iv luv zpm uv uhv uev uiv uxv opv max"
+
+priv fn members(text: str) -> Vec<str> {
+    if text == "colours" {
+        let all: Vec<str> = []
+        for c in COLOURS { all.push(c.clone()) }
+        return move all
+    }
+    let ends: Vec<str> = text.split("..")
+    if ends.len() != 2 { return text.split(",") }
+    let tiers: Vec<str> = TIERS.split(" ")
+    let first: u64 = tiers.find_index({ t => t == ends[0] }) ?? 0
+    let last: u64 = tiers.find_index({ t => t == ends[1] }) ?? 0
+    let out: Vec<str> = []
+    for n in first..(last + 1) { out.push(tiers[n].clone()) }
+    move out
+}
+
+priv fn tier_parts() -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for c in rows(TIER_PARTS) {
+        let tiers: Vec<str> = members(c[1])
+        let stuff: Vec<str> = c[3].split(" ")
+        for n in 0..tiers.len() { out.insert("<${c[0]}>${tiers[n]}", c[2].replace("*", stuff[n])) }
+    }
+    move out
+}
+
+priv fn for_member(line: str, member: str, parts: Map<str, str>) -> str fails { BadMaterial } {
+    let place: u64 = TIERS.split(" ").find_index({ t => t == member }) ?? 0
+    let text: str = line.replace("%", member).replace("&", "$place")
+    while text.contains("<") {
+        let (open, close): (u64, u64) = (text.find("<") ?? 0, text.find(">") ?? fail BadMaterial { line: text.clone(), why: "opens a part and never closes it" })
+        let part: str = text[open..(close + 1)].clone()
+        let .Some(stuff) = parts.lookup("$part$member") else { fail BadMaterial { line: text.clone(), why: "names a part this tier does not have" } }
+        text = text.replace(part, stuff)
+    }
+    move text
+}
 
 pub fn Book.hand_recipes(book: Book, mut out: Vec<Recipe>) fails { BadMaterial } {
     let any: Scene = book.scene(0, "")
-    for line in HAND_RECIPES.lines() {
+    for line in SINGLE_RECIPES.lines() {
         if !line.is_empty() { read_rule(line)?.expand(book, any, mut out)? }
+    }
+    let parts: Map<str, str> = tier_parts()
+    for line in FAMILY_RECIPES.lines() {
+        let split: u64 = line.find("|") ?? continue
+        let rule: str = line[(split + 1)..].clone()
+        for one in members(line[..split].clone()) { read_rule(for_member(rule, one, parts)?)?.expand(book, any, mut out)? }
     }
     for c in rows(STONE_TYPES) {
         let name: view str = c[0]

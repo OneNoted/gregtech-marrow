@@ -5,7 +5,8 @@ pub const RUBBER_LOG: str = "gtceu:rubber_log"
 pub const RUBBER_LEAVES: str = "gtceu:rubber_leaves"
 pub const RUBBER_SAPLING: str = "gtceu:rubber_sapling"
 pub const RUBBER_TREE: str = "gtceu:rubber_tree"
-priv const WOOD_COLOUR: u32 = 0x815631
+pub const WOOD_COLOUR: u32 = 0x815631
+priv const TREATED_COLOUR: u32 = 0x392923
 priv const PLANT_COLOUR: u32 = 0x007c00
 priv const FOLIAGE: i32 = -12012264
 
@@ -25,6 +26,15 @@ rubber_door|Rubber Door|door|3.0|3.0|200|item|minecraft:wooden_doors
 rubber_trapdoor|Rubber Trapdoor|trapdoor|3.0|3.0|300|item|minecraft:wooden_trapdoors
 rubber_button|Rubber Button|button|0.5|0.5|100|item|minecraft:wooden_buttons
 rubber_pressure_plate|Rubber Pressure Plate|plate|0.5|0.5|300|block|minecraft:wooden_pressure_plates
+treated_wood_planks|Treated Wood Planks|planks|2.0|3.0|0|block|c:treated_wood
+treated_wood_slab|Treated Wood Slab|slab|2.0|3.0|150|block|minecraft:wooden_slabs
+treated_wood_stairs|Treated Wood Stairs|stairs|2.0|3.0|300|block|minecraft:stairs
+treated_wood_fence|Treated Wood Fence|fence|2.0|3.0|300|item|minecraft:wooden_fences c:fences/wooden
+treated_wood_fence_gate|Treated Wood Fence Gate|gate|2.0|3.0|300|block|minecraft:fence_gates
+treated_wood_door|Treated Wood Door|door|3.0|3.0|200|item|minecraft:wooden_doors
+treated_wood_trapdoor|Treated Wood Trapdoor|trapdoor|3.0|3.0|300|item|minecraft:wooden_trapdoors
+treated_wood_button|Treated Wood Button|button|0.5|0.5|100|item|minecraft:wooden_buttons
+treated_wood_pressure_plate|Treated Wood Pressure Plate|plate|0.5|0.5|300|block|minecraft:wooden_pressure_plates
 """
 
 pub struct Wood {
@@ -50,7 +60,7 @@ priv fn Wood.base(w: Wood) -> content.BlockBase {
     match w.kind {
         "pillar" => .Pillar,
         "slab" => .Slab,
-        "stairs" => content.BlockBase.stairs("$NS:rubber_planks"),
+        "stairs" => content.BlockBase.stairs("$NS:${w.id.replace("_stairs", "_planks")}"),
         "fence" => .Fence,
         "gate" => .FenceGate,
         "door" => .Door,
@@ -110,7 +120,7 @@ pub fn register_woods(mut b: content.ContentPackBuilder) {
             render_layer: if plant || w.kind == "door" { content.RENDER_CUTOUT } else { content.RENDER_SOLID }
             flags: w.flags()
             state_bits: if w.kind == "log" { content.STATE_AXIS } else if w.kind == "leaves" { content.STATE_WATERLOGGED } else { 0 }
-            ..plain_block(w.hardness, w.resistance, if plant { PLANT_COLOUR } else if w.kind == "log" || w.kind == "button" { 0 } else { WOOD_COLOUR })
+            ..plain_block(w.hardness, w.resistance, if plant { PLANT_COLOUR } else if w.kind == "log" || w.kind == "button" { 0 } else if w.id == "treated_wood_planks" { TREATED_COLOUR } else { WOOD_COLOUR })
         }
         let base: content.BlockBase = w.base()
         if base is .None { b.add_block(NS, w.id, def) } else { b.add_block_with_base(NS, w.id, def, base) }

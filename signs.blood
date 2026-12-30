@@ -1,0 +1,99 @@
+namespace gregtech
+
+priv const CARVED: [(str, str); 2] = [("rubber", "Rubber"), ("treated_wood", "Treated Wood")]
+priv const SIGN_FUEL: u32 = 200
+priv const HANGING_SIGN_FUEL: u32 = 800
+priv const BOAT_FUEL: u32 = 1200
+priv const WALL_TURNS: [(str, u32); 4] = [("south", 0), ("west", 90), ("north", 180), ("east", 270)]
+
+priv fn sign_def() -> content.BlockDef {
+    content.BlockDef { tool_kind_mask: content.TOOL_AXE, flags: content.BLK_TICKLESS | content.BLK_NO_COLLISION | content.BLK_WATERLOGGABLE, ..plain_block(1.0, 1.0, WOOD_COLOUR) }
+}
+
+priv fn boat_def() -> content.EntityDef {
+    content.EntityDef {
+        id_hash: 0, name_off: 0, name_len: 0, width: 1.375, height: 0.5625, eye_height: 0.5625
+        max_hp: 1.0, move_speed: 0.0, attack_dmg: 0.0, armor: 0.0, tracking_range: 10, update_interval: 3
+        spawn_group: content.SPAWN_MISC, flags: content.ENT_SUMMONABLE | content.ENT_SAVEABLE, model_id: 0
+    }
+}
+
+priv fn burns(mut b: content.ContentPackBuilder, id: str, stack: u16, block: bool, fuel: u32) {
+    b.add_item_in_tab(NS, id, item_def(stack, 0, block), NS, TAB_DECORATION)
+    let ex: content.ItemExtras = content.item_extras_empty()
+    ex.fuel_burn_ticks = fuel
+    let _ = b.set_item_extras(NS, id, ex)
+}
+
+pub fn register_signs(mut b: content.ContentPackBuilder) {
+    for (wood, _) in CARVED {
+        let (sign, hanging): (str, str) = ("${wood}_sign", "${wood}_hanging_sign")
+        b.add_block_with_base(NS, sign, sign_def(), content.BlockBase.standing_sign("$NS:$wood"))
+        b.add_block_with_base(NS, "${wood}_wall_sign", sign_def(), content.BlockBase.wall_sign("$NS:$sign"))
+        b.add_block_with_base(NS, hanging, sign_def(), content.BlockBase.ceiling_hanging_sign("$NS:$wood"))
+        b.add_block_with_base(NS, "${wood}_wall_hanging_sign", sign_def(), content.BlockBase.wall_hanging_sign("$NS:$hanging"))
+        for id in [sign.clone(), "${wood}_wall_sign"] { let _ = b.set_block_sound(NS, id, .Wood) }
+        for id in [hanging.clone(), "${wood}_wall_hanging_sign"] { let _ = b.set_block_sound(NS, id, .HangingSign) }
+        burns(mut b, sign, 16, true, SIGN_FUEL)
+        burns(mut b, hanging, 16, true, HANGING_SIGN_FUEL)
+        let (boat, chest): (str, str) = ("${wood}_boat", "${wood}_chest_boat")
+        b.add_entity(NS, boat, boat_def())
+        let _ = b.set_entity_boat(NS, boat, content.id_hash(NS, boat))
+        b.add_entity(NS, chest, boat_def())
+        let _ = b.set_entity_chest_boat(NS, chest, content.id_hash(NS, chest))
+        burns(mut b, boat, 1, false, BOAT_FUEL)
+        burns(mut b, chest, 1, false, BOAT_FUEL)
+    }
+}
+
+priv fn turned(model: str, degrees: u32) -> str {
+    "{\"model\":\"$NS:block/$model\"${if degrees == 0 { "" } else { ",\"y\":$degrees" }}}"
+}
+
+priv fn all_round(before: str, model: str) -> str {
+    let out: Vec<str> = []
+    for r in 0..16u32 { out.push("\"${before}rotation=$r\":${turned("${model}_rot_${r % 4}", r / 4 * 90)}") }
+    std.text.join(out, ",")
+}
+
+priv fn on_walls(model: str) -> str {
+    let out: Vec<str> = []
+    for (facing, degrees) in WALL_TURNS { out.push("\"facing=$facing\":${turned(model, degrees)}") }
+    std.text.join(out, ",")
+}
+
+priv fn sign_model(mut clot: pack.ClotBuilder, wood: str, name: str, parent: str, picture: str) {
+    clot.add_asset("assets/$NS/models/block/$name.json", "{\"parent\":\"minecraft:block/$parent\",\"textures\":{\"all\":\"$NS:block/$picture\",\"particle\":\"$NS:block/${wood}_planks\"}}")
+}
+
+pub fn Writer.write_signs(mut w: Writer, mut clot: pack.ClotBuilder) {
+    for (wood, title) in CARVED {
+        let (sign, hanging): (str, str) = ("${wood}_sign", "${wood}_hanging_sign")
+        for n in 0..4 {
+            sign_model(mut clot, wood, "${sign}_rot_$n", "template_sign_rot_$n", sign)
+            sign_model(mut clot, wood, "${hanging}_rot_$n", "template_hanging_sign_rot_$n", hanging)
+            sign_model(mut clot, wood, "${hanging}_attached_rot_$n", "template_attached_hanging_sign_rot_$n", hanging)
+        }
+        sign_model(mut clot, wood, "${wood}_wall_sign", "template_wall_sign", sign)
+        sign_model(mut clot, wood, "${wood}_wall_hanging_sign", "template_wall_hanging_sign", hanging)
+        let states: [(str, str, str); 4] = [
+            (sign.clone(), all_round("", sign), "standing_signs")
+            ("${wood}_wall_sign", on_walls("${wood}_wall_sign"), "wall_signs")
+            (hanging.clone(), "${all_round("attached=false,", hanging)},${all_round("attached=true,", "${hanging}_attached")}", "ceiling_hanging_signs")
+            ("${wood}_wall_hanging_sign", on_walls("${wood}_wall_hanging_sign"), "wall_hanging_signs")
+        ]
+        for (id, variants, tag) in states {
+            clot.add_asset("assets/$NS/blockstates/$id.json", "{\"variants\":{$variants}}")
+            clot.add_asset("data/$NS/loot_table/blocks/$id.json", drops_itself("$NS:${id.replace("_wall", "")}"))
+            put_tag(mut w.block_tags, "minecraft:$tag", "$NS:$id")
+            put_tag(mut w.block_tags, "minecraft:mineable/axe", "$NS:$id")
+        }
+        for (id, name, tag) in [(sign.clone(), "Wall Sign", "signs"), (hanging.clone(), "Wall Hanging Sign", "hanging_signs"), ("${wood}_boat", "Boat", "boats"), ("${wood}_chest_boat", "Boat with Chest", "chest_boats")] {
+            clot.add_asset("assets/$NS/models/item/$id.json", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/$id\"}}")
+            clot.add_asset("assets/$NS/items/$id.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/$id\"}}")
+            w.lang.push("\"${if tag.ends_with("boats") { "item" } else { "block" }}.$NS.$id\":\"$title $name\"")
+            if tag.ends_with("boats") { w.lang.push("\"entity.$NS.$id\":\"$title $name\"") }
+            put_tag(mut w.item_tags, "minecraft:$tag", "$NS:$id")
+        }
+    }
+}

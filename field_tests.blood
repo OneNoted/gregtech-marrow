@@ -70,31 +70,3 @@ test "electric EU a collector takes only the items it can fit" {
         assert marrow.WorldRead.entity_item(id, 0).amount == 3
     }
 }
-
-test "electric EU a miner saves its scan position and fills an ore hole with cobble" {
-    let p: Plant = hammer_plant(10000)
-    let n: u64 = p.place("lv_miner", 8)
-    let ore: u64 = id_of("minecraft:iron_ore")
-    let _ = p.ores.blocks.insert(ore)
-    p.structures.names.insert(902, ore)
-    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
-    defer marrow.sim_close(move sim)
-    marrow.sim_set_item_to_block(sim, id_of("minecraft:cobblestone"), 900)
-    marrow.sim_set_roll_block_loot(sim, 902, false, [marrow.LootStack { item_hash: RAW, count: 2, meta_id: 0 }])
-    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
-    marrow.sim_set_chunk_loaded(sim, 0, 1, -1, true)
-    provide { marrow.SimHost(sim) } {
-        marrow.WorldWrite.set_block(0, 3, 63, -8, 902)
-        p.machines[n].energy = 1280
-        for _ in 0..60 { assert p.operate(0) }
-        assert p.machines[n].current.cursor == 3 && p.machines[n].work.progress == 60
-        let saved: Vec<u8> = p.save([])
-        p.forget()
-        p.load(saved, { _ => 0 })?
-        assert p.machines[n].current.cursor == 3
-        p.structures.names.insert(902, ore)
-        for _ in 0..100 { assert p.operate(0) }
-        assert p.machines[n].items[0].count == 2 && p.machines[n].energy == 0
-        assert marrow.WorldRead.get_block(0, 3, 63, -8) == 900
-    }
-}

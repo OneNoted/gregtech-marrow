@@ -69,14 +69,14 @@ pub fn Mod.use_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs {
     let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
     let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
-    let done: bool = match m.kinds[held.kind].name {
+    let done: bool = match m.kinds[held.kind].like {
         "wrench" => m.plant.wrench(i, side, sneaks),
         "mallet" => m.plant.mallet(i, ev.player_id, sneaks),
-        "screwdriver" => m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),
+        "screwdriver" => m.plant.resize_area(i, m.user_of(ev), sneaks) || m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),
         _ => false,
     }
     if !done { return false }
-    let u: User = user_of(ev)
+    let u: User = m.user_of(ev)
     u.sound(m.kinds[held.kind].sound, Cell { x: ev.x, y: ev.y, z: ev.z })
     let _ = u.wear(1)
     true

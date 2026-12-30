@@ -44,6 +44,7 @@ pub struct User {
     pub slot: u16
     pub creative: bool
     pub magnetic: bool = false
+    pub power: u8 = 0
 }
 
 pub fn main_hand(player: u32) -> u16 needs { marrow.WorldRead } {
@@ -102,11 +103,8 @@ priv fn User.hand(u: User) -> u16 {
 
 priv fn User.uses_left(u: User) -> u32 needs { marrow.WorldRead } {
     let .Some(d) = marrow.WorldRead.player_item_details(u.player, u.slot) else { return 0 }
-    if u.creative || d.max_damage == 0 { std.u32.MAX } else { d.max_damage - std.num.min(d.damage, d.max_damage) }
-}
-
-pub fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldWrite } {
-    u.creative || !marrow.WorldWrite.damage_player_item(u.player, u.hand(), cost).broke
+    if u.creative || d.max_damage == 0 { return std.u32.MAX }
+    d.max_damage - std.num.min(d.damage, d.max_damage) + (if u.power > 0 { u.charged_uses() } else { 0 })
 }
 
 pub fn User.put(u: User, c: Cell, state: u32) needs { marrow.WorldWrite } {
@@ -270,7 +268,7 @@ pub fn User.place_torch(u: User, clicked: Cell, face: u64, hit: marrow.EventHit)
     true
 }
 
-priv fn User.turn_to(u: User, c: Cell, from: u32, to: u32, sound: str) -> bool needs { marrow.WorldWrite } {
+priv fn User.turn_to(u: User, c: Cell, from: u32, to: u32, sound: str) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if to == 0 || to == from { return false }
     u.put(c, to)
     let _ = u.wear(1)

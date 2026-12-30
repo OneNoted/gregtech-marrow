@@ -64,7 +64,7 @@ test "electric EU real recipes finish in each electric family at both ends of it
             samples.insert((FLUID_TAG, tag), id_of(f.id))
         }
     }
-    let p: Plant = Plant.new(Rigs.load(source.materials), RecipeBook.index(MachineTable.decode(source.machine_file()?)?, move tags))
+    let p: Plant = Plant.new(Rigs.load(source.materials), RecipeBook.index(source.machine_table()?, move tags))
     let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
     defer marrow.sim_close(move sim)
     let _ = marrow.sim_set_dimension_name(sim, 0, "minecraft:overworld")

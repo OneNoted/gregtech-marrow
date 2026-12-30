@@ -87,17 +87,17 @@ priv fn emit_machine(mut t: MachineTable, book: Book, m: u64, path: str, ticks: 
     t.recipes.push(r)
 }
 
-pub fn Book.machine_file(book: Book) -> Vec<u8> fails { BadMaterial } {
+pub fn Book.machine_table(book: Book) -> MachineTable fails { BadMaterial } {
     let t: MachineTable = MachineTable {}
     machine_rules(book, mut t)?
     for chunk in 0..MACHINE_CHUNKS {
         for c in rows(machine_chunk(chunk)) { related_recipes(mut t, book, c)? }
     }
-    let rules: u64 = t.recipes.len()
+    t.rules = t.recipes.len()
     for chunk in 0..MACHINE_CHUNKS {
         for c in rows(machine_chunk(chunk)) {
             emit_machine(mut t, book, 0, c[0], number(c[1])?, signed(c[2])?.to_i64(), c[3], c[4], c[5])?
         }
     }
-    t.encode(rules)
+    move t
 }

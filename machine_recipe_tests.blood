@@ -5,7 +5,7 @@ test "the binary rejects cuts, changed bytes and trailing junk" {
         recipes: [MachineRecipe { id: 1, kind: 2, category: 3, ticks: 4, eu: -32, start: 0, outputs: 1, conditions: 2, end: 2 }]
         stuff: [Stuff { kind: ITEM, what: 10 }, Stuff { kind: ITEM, what: 11, chance: 3333, max_chance: 9999, boost: -10 }]
     }
-    let bytes: Vec<u8> = table.encode(0)
+    let bytes: Vec<u8> = table.encode()
     for i in 0..bytes.len() { assert (try MachineTable.decode(bytes.view_of()[..i])).is_err() }
     let book: RecipeBook = RecipeBook.index(MachineTable.decode(bytes)?, RecipeTags {})
     assert book.find(2, [RecipeSlot { what: 10, amount: 1 }], [], .None) == .Some(0)
@@ -114,7 +114,7 @@ test "all machine recipes can be found with real members of each ingredient tag"
             samples.insert((FLUID_TAG, tag), id_of(f.id))
         }
     }
-    let bytes: Vec<u8> = source.machine_file()?
+    let bytes: Vec<u8> = source.machine_table()?.encode()
     let book: RecipeBook = RecipeBook.index(MachineTable.decode(bytes)?, move tags)
     check_all_recipes(book, samples)?
     let copper: RecipeSlot = RecipeSlot { what: id_of("minecraft:copper_ingot"), amount: 1 }
@@ -145,7 +145,8 @@ test "a world uses its pack and refreshes resolved tags after a data reload" {
         stuff: [Stuff { kind: ITEM_TAG, what: id_of(name) }]
     }
     std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
-        st.assets.insert(id_of(MACHINE_FILE), table.encode(1))
+        table.rules = 1
+        st.assets.insert(id_of(MACHINE_FILE), table.encode())
     })
     marrow.sim_set_resolved_tag(sim, marrow.TAG_KIND_ITEM, name, [iron.what])
     marrow.sim_set_resolved_tags_available(sim, true)

@@ -5,6 +5,7 @@ pub struct HeldTool {
     pub kind: u64
     pub depth: u8
     pub magnetic: bool
+    pub power: u8
 }
 
 pub struct Mod {
@@ -17,10 +18,12 @@ pub struct Mod {
     pub fellings: Vec<Felling> = []
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
+    pub debts: Vec<Debt> = []
     pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub plant: Plant
     pub buckets: Buckets = Buckets {}
+    pub vessels: Vessels = Vessels {}
     pub viewers: Vec<Viewer> = []
     pub window: Window = Window {}
     pub listeners: Vec<Listener> = []
@@ -40,12 +43,18 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
     let kinds: Vec<ToolType> = read_tool_types()?.values()
     let tools: Map<u64, HeldTool> = Map.new()
     let rocks: Set<u64> = Set.new()
+    let plant: Plant = empty_plant(Materials.load()?)
     for m in materials.all {
         if m.ore is .Some(_) { rocks.insert(content.id_hash(NS, "${m.name}_indicator")) }
         let .Some(stuff) = m.tool else { continue }
-        for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic }) }
+        for k in 0..kinds.len() {
+            let id: u64 = content.id_hash(NS, kinds[k].path(m.name))
+            let power: u8 = kinds[k].power
+            tools.insert(id, HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic, power: if stuff.unbreakable { 0 } else { power } })
+            if power > 0 { if plant.rigs.cells.lookup(id_of(unit_of(power))) is .Some(unit) { plant.rigs.cells.insert(id, unit) } }
+        }
     }
-    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: empty_plant(Materials.load()?), window: Window { fluids: fluid_names(Materials.load()?) }, buckets: Buckets.load(Materials.load()?) }
+    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: move plant, window: Window { fluids: fluid_names(Materials.load()?) }, buckets: Buckets.load(Materials.load()?), vessels: Vessels.load(Materials.load()?) }
 }
 
 priv fn empty_plant(materials: Materials) -> Plant {
@@ -66,12 +75,15 @@ priv fn new_anchor() -> Anchor {
     Anchor { inner: std.Box.new<Mod>(move all) }
 }
 
-priv fn user_of(ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
+pub fn Mod.user_of(m: Mod, ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
+    let held: Option<HeldTool> = m.tools.lookup(ev.item_hash)
     User {
         player: ev.player_id
         dim: ev.dim
         slot: if ev.hand == marrow.HAND_MAIN { main_hand(ev.player_id) } else { OFF_HAND_SLOT }
         creative: ev.flags & marrow.EV_FLAG_CREATIVE != 0
+        magnetic: if held is .Some(h) { h.magnetic } else { false }
+        power: if held is .Some(h) { h.power } else { 0 }
     }
 }
 
@@ -121,7 +133,7 @@ pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.Net, marrow.
 }
 
 priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let u: User = user_of(ev)
+    let u: User = m.user_of(ev)
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
     if u.strip(c) { return true }
     if !m.rocks.contains(ev.block_hash) || !u.may(c) { return false }
@@ -137,8 +149,7 @@ priv fn keeps_trees(meta: u32) -> bool needs { marrow.WorldRead } {
 pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return }
     let t: view ToolType = m.kinds[held.kind]
-    let u: User = user_of(ev)
-    u.magnetic = held.magnetic
+    let u: User = m.user_of(ev)
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
     let queued: bool = marrow.event_is_queued(ev)
     if t.loud && !queued { u.sound(t.sound, c) }
@@ -156,9 +167,10 @@ pub fn Mod.on_break(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, ma
             u.drop(c, item, count)
         }
     }
-    if !t.digs() && facts_of(state).hardness > 0.0 { let _ = u.wear(t.cost_per_block().to_u32()) }
+    if held.power == 0 && !t.digs() && facts_of(state).hardness > 0.0 { let _ = u.wear(t.cost_per_block().to_u32()) }
     if queued || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return }
-    if !t.reach.is_one() && u.fits_tool(state) { u.mine_around(t, t.reach, c, state) }
+    let area: Reach = t.area(marrow.event_item_meta_id(ev))
+    if !area.is_one() && u.fits_tool(state) { u.mine_around(t, area, c, state) }
     if t.can(.Fell) && is_log(ev.block_hash) && u.fits_tool(state) && !keeps_trees(marrow.event_item_meta_id(ev)) {
         if u.fell(c, state) is .Some(felling) { m.fellings.push(move felling) }
     }
@@ -170,31 +182,32 @@ pub fn on_block_break() needs { marrow.Core, marrow.Data, marrow.WorldRead, marr
     with_mod { m => m.on_break(ev) }
 }
 
-pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.on_use(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(held) = m.tools.lookup(ev.item_hash) else { return false }
     let t: view ToolType = m.kinds[held.kind]
-    let u: User = user_of(ev)
+    let u: User = m.user_of(ev)
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
+    let area: Reach = t.area(marrow.event_item_meta_id(ev))
     if ev.face > 5 {
-        if !sneaks || !t.can(.Fell) { return false }
-        return u.switch_felling()
+        if sneaks && !t.reach.is_one() { return u.open_area() }
+        return sneaks && t.can(.Fell) && u.switch_felling()
     }
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
     let face: u64 = ev.face.to_u64()
     let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
-        if t.can(.Douse) { u.work_around(.Douse, t.reach, c, face) }
+        if t.can(.Douse) { u.work_around(.Douse, area, c, face) }
         if t.can(.Rails) { return u.turn_rail(c, ev.block_state_id, t.sound) }
         return t.can(.Turn) && !sneaks && !m.plant.rigs.by_block.contains(ev.block_hash) && u.turn_block(c, ev.block_state_id, face, hit, t.sound)
     }
-    if t.can(.Fell) && u.strip(c) { return true }
+    if t.can(.Strip) && u.strip(c) { return true }
     if t.can(.Prospect) {
         u.prospect(c, face, held.depth)
         return true
     }
-    if t.can(.Path) { u.work_around(.Path, t.reach, c, face) }
-    if t.can(.Till) { u.work_around(.Till, t.reach, c, face) }
-    if t.can(.Reap) && u.reap_around(t.reach, c, face) { return true }
+    if t.can(.Path) { u.work_around(.Path, area, c, face) }
+    if t.can(.Till) { u.work_around(.Till, area, c, face) }
+    if t.can(.Reap) && u.reap_around(area, c, face) { return true }
     t.can(.Torch) && u.place_torch(c, face, hit)
 }
 
@@ -212,8 +225,9 @@ priv fn User.switch_felling(u: User) -> bool needs { marrow.WorldRead, marrow.Wo
     true
 }
 
-pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
+    if ev.flags & marrow.EV_FLAG_ITEM_CRAFTED != 0 { return with_mod { m => m.on_crafted(ev) } }
     if ev.player_id == 0 || !marrow.event_is_plain_item_use(ev) && ev.flags & marrow.EV_FLAG_USE_FIRST == 0 { return }
     with_mod { m => if m.on_use(ev) { marrow.Core.cancel_event() } }
 }
@@ -250,6 +264,7 @@ priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Da
 priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.loose.clear()
     m.dry.clear()
+    m.debts.clear()
     m.fellings.clear()
     m.leaves = Canopy {}
     m.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
@@ -274,6 +289,7 @@ priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.World
     m.plant.refresh_ores()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }
+    if !m.debts.is_empty() { m.settle_debts() }
     if !m.fellings.is_empty() { m.fell_on() }
     if m.leaves.len() > 0 { m.drop_leaves() }
 }

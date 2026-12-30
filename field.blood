@@ -185,6 +185,7 @@ pub fn Plant.operate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
     let cost: i64 = match r.task {
         .Collect => 6 << (r.tier.to_i64() - 1),
         .Pump => 2 * r.power.voltage,
+        .Mine => 0,
         _ => r.power.voltage / 4,
     }
     if p.machines[n].energy < cost {
@@ -194,7 +195,7 @@ pub fn Plant.operate(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
     if p.machines[n].work.delay > 0 { p.machines[n].work.delay -= 1; return true }
     p.machines[n].work.eu = cost
     match r.task {
-        .Mine => p.mine_ores(i),
+        .Mine => p.mine(i),
         .Fish => fish(mut p.machines[n], r),
         .Collect => {
             p.machines[n].energy -= cost

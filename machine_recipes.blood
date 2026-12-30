@@ -47,6 +47,7 @@ pub struct MachineRecipe {
 pub struct MachineTable {
     pub recipes: Vec<MachineRecipe> = []
     pub stuff: Vec<Stuff> = []
+    pub rules: u64 = 0
 }
 
 pub struct BadRecipeFile {}
@@ -54,11 +55,11 @@ pub struct BadRecipeFile {}
 priv const RECIPE_MAGIC: u32 = 0x31525447
 priv const MAX_INPUTS: u64 = 16
 
-pub fn MachineTable.encode(t: MachineTable, rules: u64) -> Vec<u8> {
+pub fn MachineTable.encode(t: MachineTable) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(24 + t.recipes.len() * 52 + t.stuff.len() * 27)
     b.push_u32_le(RECIPE_MAGIC)
     b.push_u32_le(t.recipes.len().to_u32())
-    b.push_u32_le(rules.to_u32())
+    b.push_u32_le(t.rules.to_u32())
     b.push_u32_le(t.stuff.len().to_u32())
     for r in t.recipes {
         b.push_u64_le(r.id)

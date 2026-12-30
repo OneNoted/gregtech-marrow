@@ -154,7 +154,7 @@ pub fn Mod.part_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> Option<boo
     let role: Role = m.plant.rig(i).role
     let n: u64 = i.to_u64()
     if role == .Reservoir && !m.plant.machines[n].multi.formed { return .Some(false) }
-    let u: User = user_of(ev)
+    let u: User = m.user_of(ev)
     if role == .Pile { return .Some(m.plant.light_pile(i, u, ev.item_hash)) }
     if role == .Maintenance && manual(m.plant.rig(i)) {
         let fixed: u8 = m.plant.machines[n].multi.fixed
@@ -199,11 +199,11 @@ pub fn Mod.repair(mut m: Mod, i: u32, player: u32, creative: bool) needs { marro
                 continue
             }
             let .Some(t) = m.tools.lookup(s.item) else { continue }
-            let bit: u8 = match m.kinds[t.kind].name {
+            let bit: u8 = match m.kinds[t.kind].like {
                 "wrench" => 1, "screwdriver" => 2, "mallet" => 4, "hammer" => 8, "wire_cutter" => 16, "crowbar" => 32, _ => 0,
             }
             if bit & fixed != 0 || bit == 0 { continue }
-            let _ = marrow.WorldWrite.damage_player_item(player, j, 1)
+            let _ = User { player, dim: m.plant.machines[n].spot.dim, slot: j, creative, power: t.power }.wear(1)
             fixed |= bit
         }
     }

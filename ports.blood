@@ -134,7 +134,7 @@ pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
 
 pub fn Mod.swap_bus(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(tool) = m.tools.lookup(ev.item_hash) else { return false }
-    if m.kinds[tool.kind].name != "screwdriver" { return false }
+    if m.kinds[tool.kind].like != "screwdriver" { return false }
     let next: str = if ev.block_hash == id_of("gtceu:steam_input_bus") { "steam_output_bus" } else if ev.block_hash == id_of("gtceu:steam_output_bus") { "steam_input_bus" } else { return false }
     let s: Place = place_of(ev)
     let .Some(i) = m.plant.settle(s, ev.block_hash) else { return false }
@@ -145,6 +145,6 @@ pub fn Mod.swap_bus(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.
     marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, state)
     let _ = m.plant.add(s, rig, side)
     m.plant.changed(s, false)
-    let _ = user_of(ev).wear(1)
+    let _ = m.user_of(ev).wear(1)
     true
 }

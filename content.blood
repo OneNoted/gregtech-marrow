@@ -158,10 +158,11 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
 priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
     let ex: content.ItemExtras = content.item_extras_empty()
     ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
-    ex.tool_damage_per_block = t.cost_per_block()
-    ex.weapon_damage_per_attack = t.cost_per_hit()
+    ex.tool_damage_per_block = if t.power > 0 { 0 } else { t.cost_per_block() }
+    ex.weapon_damage_per_attack = if t.power > 0 { 0 } else { t.cost_per_hit() }
     ex.mineable_tag = t.mines.clone()
     ex.repair_id = "#$NS:repairs/$material"
+    if t.power > 0 { ex.flags |= content.MITX_FLAG_NO_BREAK_RESET }
     move ex
 }
 
@@ -194,9 +195,10 @@ priv fn register_tool(mut b: content.ContentPackBuilder, path: str, t: ToolType,
     let .Some(stuff) = m.tool else { fail BadMaterial { line: path.clone(), why: "is a tool of a material without tool facts" } }
     b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
     b.set_item_extras(NS, path, tool_extras(t, m.name))
-    let works_like: str = if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else if t.can(.Fell) { "minecraft:axe" } else { "" }
+    let works_like: str = if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else if t.can(.Strip) { "minecraft:axe" } else { "" }
     if !works_like.is_empty() { b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: works_like, ..content.item_ext2_empty() }) }
     let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8())
+    if t.power > 0 { let _ = b.set_item_secondary_bar_def(NS, path, charge_bar(unit_capacity(t.power), true)) }
 }
 
 priv fn register_armor(mut b: content.ContentPackBuilder, path: str, form: str, m: Material) fails { BadMaterial } {
@@ -220,6 +222,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     register_signs(mut b)
     register_fluids(mut b, book.materials)
     register_parts(mut b)?
+    register_charge_bars(mut b)
     register_machines(mut b)
     register_miner_pipe(mut b)
     for name in SOUNDS.split(" ") {

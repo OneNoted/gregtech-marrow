@@ -72,8 +72,10 @@ priv fn Writer.item_model(mut w: Writer, mut clot: pack.ClotBuilder, form: Form,
         let textures: Vec<str> = []
         for i in 0..t.layers.len() { textures.push("\"layer$i\":\"gtceu:item/tools/${t.layers[i]}\"") }
         let handle: str = if form.name == "crowbar" { "{\"type\":\"minecraft:dye\",\"default\":-1}" } else { tint(WHITE) }
-        let model: str = w.model(mut clot, "item/tools/${form.name}", "{\"parent\":\"minecraft:item/handheld\",\"textures\":{${std.text.join(textures, ",")}}}")
-        return (model, "$handle,${tints(m, t.layers.len() - 1)}")
+        let parent: str = if form.name == "buzzsaw" { "$NS:item/handheld_buzz" } else { "minecraft:item/handheld" }
+        let model: str = w.model(mut clot, "item/tools/${form.name}", "{\"parent\":\"$parent\",\"textures\":{${std.text.join(textures, ",")}}}")
+        let body: str = if t.layers.len() == 4 { ",${tint(WHITE)}" } else { "" }
+        return (model, "$handle,${tints(m, std.num.min(t.layers.len(), 3) - 1)}$body")
     }
     if form.kind is .Armor {
         return (w.model(mut clot, "item/armor/${form.name}", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"gtceu:item/armor/${form.name}\"}}"), tint(m.rgb))
@@ -250,6 +252,8 @@ priv fn Writer.tag_extras(mut w: Writer, book: Book) {
     }
     put_tag(mut w.item_tags, "gtceu:repairs/wood", "#minecraft:planks")
     put_tag(mut w.block_tags, "gtceu:mineable/by_hammer", "#minecraft:mineable/pickaxe")
+    for tag in ["mineable/pickaxe", "mineable/shovel", "mineable/hoe"] { put_tag(mut w.block_tags, "gtceu:mineable/by_drill", "#minecraft:$tag") }
+    for tag in ["mineable/axe", "sword_efficient", "mineable/hoe"] { put_tag(mut w.block_tags, "gtceu:mineable/by_chainsaw", "#minecraft:$tag") }
 }
 
 priv fn write_equipment(mut clot: pack.ClotBuilder, materials: Materials) {
@@ -282,6 +286,9 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     write_tags(mut clot, "block", w.block_tags)
     write_tags(mut clot, "fluid", w.fluid_tags)
     clot.add_asset("assets/gtceu/lang/en_us.json", "{${std.text.join(w.lang, ",")}}")
-    clot.add_asset(MACHINE_FILE, book.machine_file()?)
+    let table: MachineTable = book.machine_table()?
+    clot.add_asset(MACHINE_FILE, table.encode())
+    let (count, graph): (u32, Vec<u8>) = table.graph(book.materials.fluids_by_tag(), Rigs.load(Materials.load()?).pages())
+    clot.set_section_bytes(pack.SECT_RECIPE_GRAPH, count, graph)
     for r in book.recipes()? { clot.add_asset("data/gtceu/recipe/${r.id}.json", r.json) }
 }

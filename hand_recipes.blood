@@ -2,6 +2,10 @@ namespace gregtech
 
 priv const TIERS: str = "ulv lv mv hv ev iv luv zpm uv uhv uev uiv uxv opv max"
 
+pub fn tier_name(tier: u8) -> str {
+    TIERS.split(" ")[tier.to_u64()].clone()
+}
+
 priv fn members(text: str) -> Vec<str> {
     if text == "colours" {
         let all: Vec<str> = []
@@ -51,6 +55,7 @@ pub fn Book.hand_recipes(book: Book, mut out: Vec<Recipe>) fails { BadMaterial }
         let rule: str = line[(split + 1)..].clone()
         for one in members(line[..split].clone()) { read_rule(for_member(rule, one, parts)?)?.expand(book, any, mut out)? }
     }
+    book.powered_recipes(read_tool_types()?, mut out)
     for c in rows(STONE_TYPES) {
         let name: view str = c[0]
         out.push(Recipe { id: "smelting/smelt_$name", json: cooking("smelting", 200, "\"$NS:${name}_cobblestone\"", "{\"id\":\"$NS:$name\"}", 100) })

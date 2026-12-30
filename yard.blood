@@ -18,7 +18,7 @@ pub fn Plant.settle(mut p: Plant, s: Place, block: u64) -> Option<u32> needs { m
 }
 
 pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    if p.rig(i).job is .Miner { p.pull_up_pipe(i) }
+    if p.rig(i).mines() { p.pull_up_pipe(i) }
     let m: view Machine = p.machines[i.to_u64()]
     for s in m.items {
         if !s.is_empty() { let _ = marrow.WorldWrite.drop_item_ex(m.spot.dim, m.spot.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10) }
@@ -125,7 +125,11 @@ pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 
 pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let s: Place = Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }
-    with_mod { m => m.plant.changed(s, true); if m.plant.find(s) is .Some(i) { m.plant.clear_out(i) } }
+    with_mod { m =>
+        m.plant.changed(s, true)
+        if m.plant.find(s) is .Some(i) { m.plant.clear_out(i) }
+        if ev.player_id != 0 && facts_of(ev.state_id).hardness != 0.0 { m.owe(ev.held_item_hash, ev.player_id, ev.dim, false) }
+    }
 }
 
 pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
@@ -155,6 +159,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
 pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
+        if m.window.area && m.window.seen { m.draw_area() }
         m.ears.keep()
         if m.window.asks.is_empty() || m.sees_own_plant() { return }
         for one in m.window.asks { let _ = marrow.Net.send_server(id_of(TO_SERVER), one) }

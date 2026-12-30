@@ -18,7 +18,7 @@ priv fn ready_miner(name: str) -> Plant {
     let p: Plant = hammer_plant(10000)
     let _ = p.place(name, 0)
     p.ores.blocks.insert(id_of(LEAD))
-    p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK }
+    if name.ends_with("steam_miner") { p.machines[0].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: STEAM_TANK, size: STEAM_TANK } }
     move p
 }
 
@@ -74,5 +74,26 @@ test "a miner waits for land that is not loaded, and without ore below it is don
         small_world(sim)
         for _ in 0..60 { p.tick() }
         assert p.machines[0].drill.done && p.awake.is_empty()
+    }
+}
+
+test "an electric miner pays with energy, drills with its pipe and can be set to a smaller area" {
+    let p: Plant = ready_miner("lv_miner")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 1.5, y: 64.0, z: 1.5 })
+    provide { marrow.SimHost(sim) } {
+        for (x, y) in [(8i32, 63i32), (3, 61)] { marrow.WorldWrite.set_block(0, x, y, 0, ORE) }
+        marrow.WorldWrite.set_block(0, 0, 55, 0, BEDROCK)
+        p.machines[0].energy = 1000
+        for _ in 0..100 { p.tick() }
+        assert p.machines[0].energy == 200 && p.machines[0].work.status == .Working
+        for _ in 0..900 { p.machines[0].energy = 1000; p.tick() }
+        assert marrow.WorldRead.get_block(0, 8, 63, 0) == COBBLE && marrow.WorldRead.get_block(0, 3, 61, 0) == COBBLE
+        assert p.machines[0].items[0].count == 2 && p.machines[0].drill.done && marrow.WorldRead.get_block(0, 0, 62, 0) == PIPE
+        let u: User = User { player: 7, dim: 0, slot: 0, creative: false }
+        assert p.resize_area(0, u, false) && p.machines[0].drill.radius == 7 && p.machines[0].work.status == .Paused
+        assert p.resize_area(0, u, true) && p.machines[0].drill.radius == 4 && marrow.WorldRead.get_block(0, 0, 62, 0) == 0
     }
 }

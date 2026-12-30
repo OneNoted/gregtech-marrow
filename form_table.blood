@@ -104,6 +104,24 @@ butchery_knife|%_butchery_knife|% Butchery Knife|tool|1|0|butchery_knife|kit_met
 mortar|%_mortar|% Mortar|tool|1|0|mortar|kit_mortar/kit_stone|gtceu:tools/crafting_mortars c:tools/mortars
 mallet|%_mallet|% Soft Mallet|tool|1|0|mallet|kit_mallet|gtceu:tools/crafting_mallets c:tools/mallets
 plunger|%_plunger|% Plunger|tool|1|0|plunger|kit_plunger|c:tools/plungers
+lv_drill|lv_%_drill|% Drill (LV)|tool|1|0|lv_drill|kit_metal|c:tools/drills minecraft:pickaxes minecraft:shovels minecraft:hoes minecraft:cluster_max_harvestables
+mv_drill|mv_%_drill|% Drill (MV)|tool|1|0|mv_drill|kit_metal|c:tools/drills minecraft:pickaxes minecraft:shovels minecraft:hoes minecraft:cluster_max_harvestables
+hv_drill|hv_%_drill|% Drill (HV)|tool|1|0|hv_drill|kit_metal|c:tools/drills minecraft:pickaxes minecraft:shovels minecraft:hoes minecraft:cluster_max_harvestables
+ev_drill|ev_%_drill|% Drill (EV)|tool|1|0|ev_drill|kit_metal|c:tools/drills minecraft:pickaxes minecraft:shovels minecraft:hoes minecraft:cluster_max_harvestables
+iv_drill|iv_%_drill|% Drill (IV)|tool|1|0|iv_drill|kit_metal|c:tools/drills minecraft:pickaxes minecraft:shovels minecraft:hoes minecraft:cluster_max_harvestables
+lv_chainsaw|lv_%_chainsaw|% Chainsaw (LV)|tool|1|0|lv_chainsaw|kit_metal|minecraft:axes c:tools/chainsaws
+hv_chainsaw|hv_%_chainsaw|% Chainsaw (HV)|tool|1|0|hv_chainsaw|kit_metal|minecraft:axes c:tools/chainsaws
+iv_chainsaw|iv_%_chainsaw|% Chainsaw (IV)|tool|1|0|iv_chainsaw|kit_metal|minecraft:axes c:tools/chainsaws
+lv_wrench|lv_%_wrench|% Wrench (LV)|tool|1|0|lv_wrench|kit_metal|gtceu:tools/crafting_wrenches c:tools/wrenches c:tools/wrench
+hv_wrench|hv_%_wrench|% Wrench (HV)|tool|1|0|hv_wrench|kit_metal|gtceu:tools/crafting_wrenches c:tools/wrenches c:tools/wrench
+iv_wrench|iv_%_wrench|% Wrench (IV)|tool|1|0|iv_wrench|kit_metal|gtceu:tools/crafting_wrenches c:tools/wrenches c:tools/wrench
+lv_wirecutter|lv_%_wire_cutter|% Wire Cutter (LV)|tool|1|0|lv_wirecutter|kit_metal|gtceu:tools/crafting_wire_cutters c:tools/wire_cutters
+hv_wirecutter|hv_%_wire_cutter|% Wire Cutter (HV)|tool|1|0|hv_wirecutter|kit_metal|gtceu:tools/crafting_wire_cutters c:tools/wire_cutters
+iv_wirecutter|iv_%_wire_cutter|% Wire Cutter (IV)|tool|1|0|iv_wirecutter|kit_metal|gtceu:tools/crafting_wire_cutters c:tools/wire_cutters
+buzzsaw|%_buzzsaw|% Buzzsaw (LV)|tool|1|0|buzzsaw|kit_metal|gtceu:tools/crafting_saws c:tools/saws c:tools/buzzsaws
+lv_screwdriver|lv_%_screwdriver|% Screwdriver (LV)|tool|1|0|lv_screwdriver|kit_metal|gtceu:tools/crafting_screwdrivers c:tools/screwdrivers
+hv_screwdriver|hv_%_screwdriver|% Screwdriver (HV)|tool|1|0|hv_screwdriver|kit_metal|gtceu:tools/crafting_screwdrivers c:tools/screwdrivers
+iv_screwdriver|iv_%_screwdriver|% Screwdriver (IV)|tool|1|0|iv_screwdriver|kit_metal|gtceu:tools/crafting_screwdrivers c:tools/screwdrivers
 helmet|%_helmet|% Helmet|armor|1|0|helmet|armor|
 chestplate|%_chestplate|% Chestplate|armor|1|0|chestplate|armor|
 leggings|%_leggings|% Leggings|armor|1|0|leggings|armor|

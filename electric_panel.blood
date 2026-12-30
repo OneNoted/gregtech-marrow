@@ -8,6 +8,13 @@ priv fn solid(area: marrow.Rect, color: u32) needs { marrow.Ui } {
     marrow.Ui.surface(area, marrow.SurfaceStyle { mode: marrow.SURF_SOLID_RECT, rgba0: color, rgba1: color, radius_px: 0, border_half_px: 0, uv: (0, 0, 0, 0), aux: (0, 0, 0, 0), flags: 0 })
 }
 
+pub fn draw_charge(b: Battery, eu: i64, at: (f32, f32)) needs { marrow.Ui } {
+    if eu == 0 { return }
+    let part: f32 = std.f32.round(13.0 * eu.to_f32() / b.capacity.to_f32())
+    solid(marrow.rect(at.0 + 3.0, at.1 + 14.0, 13.0, 2.0), 0x000000ff)
+    solid(marrow.rect(at.0 + 3.0, at.1 + 14.0, part, 1.0), 0x6cadd8ff)
+}
+
 priv fn Window.toggle(mut w: Window, x: f32, y: f32, action: u8, on: bool, key: str) needs { marrow.Assets, marrow.Ui } {
     let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
     let icon: str = match action { 4 => "button_power", 8 => "button_batch", _ => "toggle_button_background" }

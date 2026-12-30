@@ -6,15 +6,16 @@ The numbers come from the running original, not from its source.
 
 | What | Original | Here |
 |---|---:|---:|
-| Items | 8,808 | 6,423 |
-| Blocks | 3,920 | 2,828 |
-| Fluids of its own | 435 | 0 |
-| Recipes by hand and in furnaces | 10,783 | 9,173 |
+| Items | 8,808 | 8,801 |
+| Blocks | 3,920 | 3,914 |
+| Fluids of its own | 435 | 435 |
+| Recipes by hand and in furnaces | 10,783 | 10,769 |
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
-| Machines | 829 in 220 families | 0 |
+| Machines as blocks | 829 in 220 families | 829 |
 | Covers | 67 | 0 |
-| Sounds | 39 | 3 |
+| Sounds | 39 | 39 |
+| Names and tooltips, in six languages | 8,808 | 8,808 |
 
 ## Ages
 
@@ -23,8 +24,8 @@ An age is done when it can be played from its first item to its last one in surv
 | Age | What it brings | State |
 |---|---|---|
 | 1. Stone | Materials and their forms, ores in the world, rubber trees, stones, hand tools, armour | done |
-| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | next |
-| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | open |
+| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | nearly done |
+| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | cables, machines, generators, batteries, tools and the blast furnace run |
 | 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | open |
 | 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | open |
 | 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | open |
@@ -35,6 +36,12 @@ An age is done when it can be played from its first item to its last one in surv
 - Bindings to other mods: Applied Energistics (its hatches and buses), KubeJS, map mods, Create, ComputerCraft, FTB. There is nothing on Marrow to bind to.
 - The original's own recipe browser pages. Recipes are shown through JEI on Marrow.
 - The Forge parts of the original that only its addons use.
+
+## Still different
+
+- A powered tool in the crafting grid loses durability like a hand tool. It should pay with its charge (Marrow issue 4088).
+- A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
+- Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
 ## Different on purpose
 

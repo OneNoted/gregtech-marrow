@@ -1,0 +1,15 @@
+namespace gregtech
+
+test "the recipe graph holds every machine recipe once and can be read by others" {
+    let book: Book = Book.load()?
+    let t: MachineTable = book.machine_table()?
+    let (count, graph): (u32, Vec<u8>) = t.graph(book.materials.fluids_by_tag(), Rigs.load(Materials.load()?).pages())
+    assert datapack.verify_mrcp2(graph) && datapack.mrcp2_recipe_count(graph) == count && count > 27000
+    let .Some(at) = datapack.mrcp2_find_recipe(graph, id_of("gtceu:electric_blast_furnace/steel_from_iron")) else { assert false; return }
+    let .Some(r) = datapack.mrcp2_recipe_at(graph, at) else { assert false; return }
+    assert r.type_hash == id_of("gtceu:electric_blast_furnace") && r.duration_ticks == 500 && r.energy_cost == 120
+    let bend: [u32; 1] = [0]
+    assert datapack.mrcp2_find_by_type_into(graph, id_of("gtceu:lv_bender"), mut bend) > 300
+    assert datapack.mrcp2_recipes_for_output_count(graph, id_of("gtceu:steel_ingot")) > 5
+    assert datapack.mrcp2_recipes_for_input_count(graph, id_of("gtceu:oxygen")) > 100
+}

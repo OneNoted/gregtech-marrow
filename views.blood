@@ -81,7 +81,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
         carried
         items: m.items.clone()
         tanks: m.tanks.clone()
-        numbers: if p.rig(i).job is .Miner { m.miner_numbers() } else { [] }
+        numbers: if p.rig(i).mines() { m.miner_numbers(p.rig(i)) } else { [] }
     }
 }
 
@@ -275,7 +275,7 @@ pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     if r.job == .Grid || r.power.kind is .Inlet | .Outlet { return .Some(cell_layout(0)) }
     let metal: str = if r.steel { "steel" } else { "bronze" }
     match r.job {
-        .Field => .Some(field_layout(r)),
+        .Field => .Some(if r.mines() { drill_layout(r) } else { field_layout(r) }),
         .Electric => {
             let .Some(kind) = rigs.kind(r.recipes[0]) else { return .None }
             .Some(electric_layout(r, kind))

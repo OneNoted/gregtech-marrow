@@ -27,41 +27,75 @@ priv fn Plant.tank_with_room(p: Plant, i: u32, fluid: u64, amount: u32) -> Optio
     .None
 }
 
-priv fn Mod.tank_to_empty(m: Mod, i: u32) -> Option<u64> {
+priv fn Mod.tank_to_empty(m: Mod, i: u32, only: Option<u64>, takes: (Tank) -> bool) -> Option<u64> {
     let tanks: Vec<Tank> = m.plant.machines[i.to_u64()].tanks.clone()
     for own in [true, false] {
         for t in 0..tanks.len() {
-            if m.plant.gives_away(i, t) == own && tanks[t].amount >= BUCKET && m.buckets.of.contains(tanks[t].fluid) { return .Some(t) }
+            if (only ?? t) == t && tanks[t].amount > 0 && m.plant.gives_away(i, t) == own && takes(tanks[t]) { return .Some(t) }
         }
     }
     .None
 }
 
-pub fn Mod.swap_bucket(mut m: Mod, i: u32, held: u64, only: Option<u64>) -> Option<u64> {
+priv fn Plant.fill_tank(mut p: Plant, i: u32, t: u64, fluid: u64, amount: u32) {
     let n: u64 = i.to_u64()
+    let was: Tank = p.machines[n].tanks[t]
+    p.machines[n].tanks[t] = Tank { fluid, amount: was.amount + amount, size: was.size }
+    p.wake(i)
+}
+
+priv fn Mod.swap_bucket(mut m: Mod, i: u32, held: u64, only: Option<u64>) -> Option<Stack> {
     if m.buckets.full.lookup(held) is .Some(fluid) {
         let .Some(t) = m.plant.tank_with_room(i, fluid, BUCKET) else { return .None }
-        if only is .Some(wanted) { if wanted != t { return .None } }
-        m.plant.machines[n].tanks[t] = Tank { fluid, amount: m.plant.machines[n].tanks[t].amount + BUCKET, size: m.plant.machines[n].tanks[t].size }
-        m.plant.wake(i)
-        return .Some(id_of(EMPTY_BUCKET))
+        if (only ?? t) != t { return .None }
+        m.plant.fill_tank(i, t, fluid, BUCKET)
+        return .Some(Stack { item: id_of(EMPTY_BUCKET), count: 1 })
     }
     if held != id_of(EMPTY_BUCKET) { return .None }
-    let .Some(t) = m.tank_to_empty(i) else { return .None }
-    if only is .Some(wanted) { if wanted != t { return .None } }
-    let fluid: u64 = m.plant.machines[n].tanks[t].fluid
-    let _ = m.plant.machines[n].tanks[t].drain(BUCKET)
+    let .Some(t) = m.tank_to_empty(i, only, { tank => tank.amount >= BUCKET && m.buckets.of.contains(tank.fluid) }) else { return .None }
+    let .Some(full) = m.buckets.of.lookup(m.plant.machines[i.to_u64()].tanks[t].fluid) else { return .None }
+    let _ = m.plant.machines[i.to_u64()].tanks[t].drain(BUCKET)
     m.plant.wake(i)
-    m.buckets.of.lookup(fluid)
+    .Some(Stack { item: full, count: 1 })
+}
+
+priv fn Mod.swap_vessel(mut m: Mod, i: u32, held: Stack, v: Vessel, only: Option<u64>) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let (inside, amount): (u64, u32) = fluid_in(held.meta)
+    let fits: Option<u64> = if amount == v.size || amount > 0 && v.whole { .None } else {
+        m.tank_to_empty(i, only, { tank => (amount == 0 || tank.fluid == inside) && (!v.whole || tank.amount >= v.size) && (if m.plant.rigs.fluids.lookup(tank.fluid) is .Some(f) { v.bears.holds(f) } else { false }) })
+    }
+    if fits is .Some(t) {
+        let from: Tank = m.plant.machines[n].tanks[t]
+        let moved: u32 = std.num.min(from.amount, v.size - amount)
+        let full: Option<Stack> = m.vessels.filled(held.item, from.fluid, amount + moved)
+        if full is .Some(_) {
+            let _ = m.plant.machines[n].tanks[t].drain(moved)
+            m.plant.wake(i)
+        }
+        return full
+    }
+    if amount == 0 { return .None }
+    let .Some(t) = m.plant.tank_with_room(i, inside, if v.whole { amount } else { 1 }) else { return .None }
+    if (only ?? t) != t { return .None }
+    let to: Tank = m.plant.machines[n].tanks[t]
+    let moved: u32 = std.num.min(to.size - to.amount, amount)
+    let left: Option<Stack> = m.vessels.filled(held.item, inside, amount - moved)
+    if left is .Some(_) { m.plant.fill_tank(i, t, inside, moved) }
+    left
+}
+
+pub fn Mod.swap_fluid(mut m: Mod, i: u32, held: Stack, only: Option<u64>) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if m.vessels.kinds.lookup(held.item) is .Some(v) { m.swap_vessel(i, held, v, only) } else { m.swap_bucket(i, held.item, only) }
 }
 
 pub fn Mod.use_bucket(mut m: Mod, i: u32, player: u32, creative: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let slot: u16 = main_hand(player)
     let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
-    let .Some(got) = m.swap_bucket(i, held.item, .None) else { return false }
+    let .Some(got) = m.swap_fluid(i, held, .None) else { return false }
     if creative { return true }
-    if held.count == 1 { return marrow.WorldWrite.set_player_slot(player, slot, to_handle(Stack { item: got, count: 1 })) }
+    if held.count == 1 { return marrow.WorldWrite.set_player_slot(player, slot, to_handle(got)) }
     let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(held.of(held.count - 1)))
-    give(player, Stack { item: got, count: 1 })
+    give(player, got)
     true
 }

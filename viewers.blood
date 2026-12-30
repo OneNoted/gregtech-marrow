@@ -162,6 +162,7 @@ priv fn action_of(n: u8) -> Option<storage.SlotAction> {
 }
 
 pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if bytes.len() == 3 && bytes[0] == ASK_AREA { return m.set_area(player, bytes[1], bytes[2] == 1) }
     let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
     if bytes.is_empty() { return }
     if bytes[0] == ASK_CLOSE { return m.close(player) }
@@ -196,14 +197,14 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     m.keep(at, i, s)
 }
 
-priv fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldWrite } {
+priv fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
     let held: Stack = m.viewers[at].carried
-    let .Some(got) = m.swap_bucket(i, held.item, .Some(tank)) else { return }
+    let .Some(got) = m.swap_fluid(i, held, .Some(tank)) else { return }
     if held.count == 1 {
-        m.viewers[at].carried = Stack { item: got, count: 1 }
+        m.viewers[at].carried = got
     } else {
         m.viewers[at].carried = held.of(held.count - 1)
-        give(player, Stack { item: got, count: 1 })
+        give(player, got)
     }
 }
 

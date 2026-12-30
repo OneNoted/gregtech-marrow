@@ -4,6 +4,7 @@ pub struct Window {
     pub choosing: bool = false
     pub view: View = View {}
     pub open: bool = false
+    pub area: bool = false
     pub seen: bool = false
     pub me: u32 = 0
     pub asks: Vec<Vec<u8>> = []
@@ -63,12 +64,11 @@ priv fn Window.ask_drag(mut w: Window, right: bool) needs { marrow.Ui } {
     w.asks.push(b.into_vec())
 }
 
-priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: str, over: str, cells: Map<u64, Battery>) needs { marrow.Assets, marrow.Ui, marrow.Input, marrow.WorldRead } {
+priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: str, over: str, cells: Map<u64, Battery>) needs { marrow.Ui, marrow.Input, marrow.WorldRead } {
     picture_at(looks, (18.0, 18.0), at)
     if s.is_empty() && !over.is_empty() { picture_at(over, (18.0, 18.0), at) }
     let area: marrow.Rect = marrow.rect(at.0, at.1, 18.0, 18.0)
-    let icon: Stack = if s.meta != 0 && cells.contains(s.item) { Stack { meta: 0, ..s } } else { s }
-    let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(icon), area, marrow.SLOT_FLAG_NO_FRAME)
+    let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(s), area, marrow.SLOT_FLAG_NO_FRAME)
     if did is .QuickCraft { drag_mode, .. } { w.ask_drag(drag_mode == 1) }
     if click_of(did) is .Some((action, more)) {
         let b: std.bytes.Bytes = std.bytes.Bytes.new()
@@ -78,14 +78,8 @@ priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: s
         b.push_byte(more)
         w.asks.push(b.into_vec())
     }
-    if !s.is_empty() && cells.lookup(s.item) is .Some(b) {
-        let eu: i64 = b.charge(s)
-        solid(marrow.rect(at.0 + 2.0, at.1 + 14.0, 13.0, 2.0), 0x000000ff)
-        if eu > 0 { solid(marrow.rect(at.0 + 2.0, at.1 + 14.0, 13.0 * eu.to_f32() / b.capacity.to_f32(), 1.0), 0x50cdefff) }
-        if marrow.Ui.hit_test(area) {
-            kit_vanilla.mc_tooltip_sdk("gt.cell", filled(localized("metaitem.generic.electric_item.stored"), ["$eu", "${b.capacity}", voltage_name(b.tier)]), [])
-        }
-    } else if !s.is_empty() && marrow.Ui.hit_test(area) {
+    if battery_of(cells, s) is .Some(b) { draw_charge(b, b.charge(s), at) }
+    if !s.is_empty() && marrow.Ui.hit_test(area) {
         let (x, y): (f32, f32) = marrow.Input.mouse_pos()
         let _ = marrow.Ui.tooltip_show_item(s.item, s.meta, s.count, x.to_i32(), y.to_i32())
     }
@@ -173,6 +167,7 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { tall_picture(l.background, l.size, (x, y)) }
     if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
         w.electric_panel(rig, l, x, y, rigs.cells)
+        if rig.mines() { w.drill_lines(rig, x, y) }
     } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() {
         if n >= w.view.tanks.len() { break }
@@ -207,6 +202,8 @@ pub fn Window.hear(mut w: Window) needs { marrow.Net, marrow.Ui } {
     while marrow.Net.peek(id_of(TO_PLAYER), mut none) is .Some(next) {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_PLAYER), mut bytes.view_of_mut())
+        w.area = !bytes.is_empty() && bytes[0] == AREA_MARK
+        if w.area { w.open = true; continue }
         w.view = View.decode(bytes) catch { _ => continue }
         w.open = true
         if w.view.patches.is_empty() { continue }
@@ -224,7 +221,7 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data
     if marrow.Ui.gui_screen_open() {
         w.seen = true
         w.me = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
-        w.draw(rigs, w.me)
+        if !w.area { w.draw(rigs, w.me) }
     } else if w.seen {
         w.choosing = false
         w.open = false

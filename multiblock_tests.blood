@@ -175,7 +175,7 @@ priv fn production_plant() -> Plant fails { BadMaterial, BadRecipeFile } {
     let entries: RecipeTags = tags()
     entries.items.add(id_of("c:gems/coal"), id_of("minecraft:coal"))
     entries.items.add(id_of("c:ingots/iron"), id_of("minecraft:iron_ingot"))
-    Plant.new(Rigs.load(Materials.load()?), RecipeBook.index(MachineTable.decode(source.machine_file()?)?, move entries))
+    Plant.new(Rigs.load(Materials.load()?), RecipeBook.index(source.machine_table()?, move entries))
 }
 
 test "multiblock coke and blast furnace finish, lose progress on break and retain outputs" {

@@ -4,7 +4,7 @@ pub const TOOLS: str = """
 sword|weapon|a|3000|-2400|4000|1000|1|1||sword_base sword sword_overlay||
 pickaxe|tool|b|1000|-2800|4000|1000|1|1|minecraft:mineable/pickaxe|handle pickaxe pickaxe_overlay|torch|
 shovel|tool|b|1500|-3000|4000|1000|1|1|minecraft:mineable/shovel|handle_shovel shovel shovel_overlay||
-axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay|fell|
+axe|tool|b|5000|-3200|2000|1000|1|1|minecraft:mineable/axe|handle axe axe_overlay|fell strip|
 hoe|tool|||-1000|4000|1000|1|1|minecraft:mineable/hoe|handle hoe hoe_overlay||
 mining_hammer|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/pickaxe|mining_hammer_handle mining_hammer_head mining_hammer_overlay|area:1:1:0 torch|
 spade|tool|b|1500|-3200|4000|400|3|1|minecraft:mineable/shovel|spade_handle spade spade_overlay|area:1:1:0 path douse|
@@ -21,12 +21,31 @@ wire_cutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|wire_cutter
 knife|weapon|ac|0|3000|4000|1000|1|1||knife_base knife knife_overlay||
 butchery_knife|weapon|a|1500|-1300|4000|1000|1|1||butchery_knife_base butchery_knife butchery_knife_overlay||
 plunger|tool|||-2400|4000|1000|1|1||handle_plunger plunger plunger_overlay||gtceu:plunger
+lv_drill|tool|b|1000|-3200|4000|1000|3|1|gtceu:mineable/by_drill|power_unit_lv drill void drill_body|area:1:1:0 torch|!gtceu:drill|1|drill|drill_head
+mv_drill|tool|b|1000|-3200|4000|1000|4|1|gtceu:mineable/by_drill|power_unit_mv drill void drill_body|area:1:1:2 torch|!gtceu:drill|2|drill|drill_head
+hv_drill|tool|b|1000|-3200|4000|1000|5|1|gtceu:mineable/by_drill|power_unit_hv drill void drill_body|area:2:2:4 torch|!gtceu:drill|3|drill|drill_head
+ev_drill|tool|b|1000|-3200|4000|1000|6|1|gtceu:mineable/by_drill|power_unit_ev drill void drill_body|area:3:3:6 torch|!gtceu:drill|4|drill|drill_head
+iv_drill|tool|b|1000|-3200|4000|1000|7|1|gtceu:mineable/by_drill|power_unit_iv drill void drill_body|area:4:4:8 torch|!gtceu:drill|5|drill|drill_head
+lv_chainsaw|tool|b|5000|-3200|4000|2000|1|1|gtceu:mineable/by_chainsaw|power_unit_lv chainsaw void chainsaw_body|ice fell|!gtceu:chainsaw|1|chainsaw|chainsaw_head
+hv_chainsaw|tool|b|5000|-3200|4000|3000|1|1|gtceu:mineable/by_chainsaw|power_unit_hv chainsaw void chainsaw_body|ice fell|!gtceu:chainsaw|3|chainsaw|chainsaw_head
+iv_chainsaw|tool|b|5000|-3200|4000|4000|1|1|gtceu:mineable/by_chainsaw|power_unit_iv chainsaw void chainsaw_body|ice fell|!gtceu:chainsaw|5|chainsaw|chainsaw_head
+lv_wrench|tool|bc|1000|-2800|4000|2000|1|1|c:mineable/wrench|power_unit_lv wrench_electric wrench_electric_overlay|turn|!gtceu:wrench|1|wrench|wrench_tip
+hv_wrench|tool|bc|1000|-2800|4000|3000|1|1|c:mineable/wrench|power_unit_hv wrench_electric wrench_electric_overlay|turn|!gtceu:wrench|3|wrench|wrench_tip
+iv_wrench|tool|bc|1000|-2800|4000|4000|1|1|c:mineable/wrench|power_unit_iv wrench_electric wrench_electric_overlay|turn|!gtceu:wrench|5|wrench|wrench_tip
+lv_wirecutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|electric_wirecutter_base electric_wirecutter_head||!gtceu:wirecutter|1|wire_cutter|wire_cutter_head
+hv_wirecutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|electric_wirecutter_base_hv electric_wirecutter_head||!gtceu:wirecutter|3|wire_cutter|wire_cutter_head
+iv_wirecutter|tool|bc|-1000|-2400|4000|1000|1|4|c:mineable/wire_cutter|electric_wirecutter_base_iv electric_wirecutter_head||!gtceu:wirecutter|5|wire_cutter|wire_cutter_head
+buzzsaw|tool|c|1500|-3200|4000|1000|1|1||handle_buzzsaw buzzsaw_tool buzzsaw_tool_overlay||!gtceu:chainsaw|1|saw|buzz_saw_blade
+lv_screwdriver|tool|c|-1000|3000|4000|1000|1|1||handle_electric_screwdriver screwdriver_short screwdriver_overlay||gtceu:screwdriver|1|screwdriver|screwdriver_tip
+hv_screwdriver|tool|c|-1000|3000|4000|1000|1|1||handle_electric_screwdriver screwdriver_short screwdriver_overlay||gtceu:screwdriver|3|screwdriver|screwdriver_tip
+iv_screwdriver|tool|c|-1000|3000|4000|1000|1|1||handle_electric_screwdriver screwdriver_short screwdriver_overlay||gtceu:screwdriver|5|screwdriver|screwdriver_tip
 """
 
 @derive(Copy, Eq)
 pub enum Act {
     Torch
     Fell
+    Strip
     Path
     Douse
     Till
@@ -57,6 +76,9 @@ pub struct ToolType {
     pub acts: Vec<Act>
     pub sound: str
     pub loud: bool
+    pub power: u8
+    pub like: str
+    pub head: str
 }
 
 pub const LOWEST_ATTACK_SPEED: i32 = -3900
@@ -65,6 +87,7 @@ priv fn read_act(word: str) -> Act fails { BadMaterial } {
     match word {
         "torch" => .Torch,
         "fell" => .Fell,
+        "strip" => .Strip,
         "path" => .Path,
         "douse" => .Douse,
         "till" => .Till,
@@ -110,9 +133,17 @@ pub fn read_tool_types() -> Map<str, ToolType> fails { BadMaterial } {
             acts: move acts
             sound: c[12].replace("!", "")
             loud: c[12].starts_with("!")
+            power: if c.len() > 13 { number(c[13])?.to_u8() } else { 0 }
+            like: (if c.len() > 13 { c[14] } else { c[0] }).clone()
+            head: if c.len() > 13 { c[15].clone() } else { "" }
         })
     }
     move out
+}
+
+pub fn ToolType.path(t: ToolType, material: str) -> str {
+    let tier: str = tier_name(t.power)
+    if t.power > 0 && t.name.starts_with("${tier}_") { "${tier}_${material}_${t.like}" } else { "${material}_${t.name}" }
 }
 
 pub fn ToolType.durability(t: ToolType, m: Tool) -> u32 {

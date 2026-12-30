@@ -10,12 +10,14 @@ const english = read(`${generated}/en_us.json`)
 const own = read(ours)
 const unused = /^(config|command|curios|ldlib|gtceu\.(jei|top|placeholder_info)|(block|item|entity)\.gtceu\.[^.]+$)/
 const texts = Object.keys(english).filter(key => !unused.test(key) && !(key in own))
+const patterns = Object.keys(own).filter(key => /^item\.gtceu\.\w+$/.test(key) && english[key]?.includes("%s"))
+const filled = (words: Words) => Object.fromEntries(patterns.filter(key => words[key]).map(key => [key.replace("item.gtceu.", "gtceu.filled."), words[key]]))
 const save = (folder: string, language: string, words: Words) => {
   mkdirSync(`${out}/${folder}/lang`, { recursive: true })
   writeFileSync(`${out}/${folder}/lang/${language}.json`, JSON.stringify(words, null, 1) + "\n")
 }
 
-save("gregtech", "en_us", Object.fromEntries(texts.map(key => [key, english[key]])))
+save("gregtech", "en_us", { ...Object.fromEntries(texts.map(key => [key, english[key]])), ...filled(english) })
 for (const language of ["ja_jp", "ru_ru", "uk_ua", "zh_cn", "zh_tw"]) {
   const words = read(`${written}/${language}.json`)
   const names = read(`${spoken}/names_${language}.json`)
@@ -27,6 +29,6 @@ for (const language of ["ja_jp", "ru_ru", "uk_ua", "zh_cn", "zh_tw"]) {
     if (word !== undefined) all[key] = word
     else missing++
   }
-  save("gtceu", language, all)
+  save("gtceu", language, { ...all, ...filled(words) })
   console.log(language, Object.keys(all).length, "texts,", missing, "missing")
 }

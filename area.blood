@@ -1,0 +1,67 @@
+namespace gregtech
+
+priv const AREA: str = "gtceu:area"
+pub const AREA_MARK: u8 = 3
+pub const ASK_AREA: u8 = 5
+priv const AREA_SIZE: (f32, f32) = (120.0, 80.0)
+priv const AREA_NAMES: [str; 3] = ["columns", "rows", "layers"]
+priv const NAMES_AT: [f32; 3] = [6.0, 49.0, 79.0]
+
+pub fn ToolType.area(t: ToolType, meta: u32) -> Reach needs { marrow.WorldRead } {
+    let set: [u8; 3] = [0; 3]
+    if t.reach.is_one() || meta == 0 || marrow.WorldRead.component_read(meta, id_of(AREA), mut set) != 3 { return t.reach }
+    Reach { columns: set[0].to_i32(), rows: set[1].to_i32(), layers: set[2].to_i32() }
+}
+
+pub fn Reach.numbers(r: Reach) -> [i32; 3] {
+    [r.columns * 2 + 1, r.rows * 2 + 1, r.layers + 1]
+}
+
+pub fn ToolType.resized(t: ToolType, meta: u32, axis: u8, grow: bool) -> [u8; 3] needs { marrow.WorldRead } {
+    let now: Reach = t.area(meta)
+    let sides: [i32; 3] = [now.columns, now.rows, now.layers]
+    let most: [i32; 3] = [t.reach.columns, t.reach.rows, t.reach.layers]
+    let n: u64 = std.num.min(axis, 2).to_u64()
+    sides[n] = std.num.clamp(sides[n] + (if grow { 1 } else { -1 }), 0, most[n])
+    [sides[0].to_u8(), sides[1].to_u8(), sides[2].to_u8()]
+}
+
+pub fn Mod.set_area(m: Mod, player: u32, axis: u8, grow: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let slot: u16 = main_hand(player)
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    let .Some(held) = m.tools.lookup(tool.item) else { return }
+    let t: view ToolType = m.kinds[held.kind]
+    if t.reach.is_one() || !tool.mark(AREA, t.resized(tool.meta, axis, grow).to_vec()) { return }
+    let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(tool))
+}
+
+pub fn User.open_area(u: User) -> bool needs { marrow.Net, marrow.WorldWrite } {
+    marrow.Net.send_player(u.player, id_of(TO_PLAYER), [AREA_MARK]) && marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
+}
+
+pub fn Mod.draw_area(mut m: Mod) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(m.window.me, main_hand(m.window.me)))
+    let .Some(held) = m.tools.lookup(tool.item) else { return }
+    let sizes: [i32; 3] = m.kinds[held.kind].area(tool.meta).numbers()
+    let (wide, high): (f32, f32) = marrow.Ui.viewport()
+    let (x, y): (f32, f32) = (std.f32.floor((wide - AREA_SIZE.0) / 2.0), std.f32.floor((high - AREA_SIZE.1) / 2.0))
+    frame("base/background", (x, y), AREA_SIZE)
+    for n in 0..3u64 {
+        write_text("gt.area.${AREA_NAMES[n]}", localized("item.gtceu.tool.aoe.${AREA_NAMES[n]}"), x + NAMES_AT[n], y + 10.0, 1.0, INK)
+        let left: f32 = x + 15.0 + 35.0 * n.to_f32()
+        for (sign, down, grow) in [("+", 24.0f32, 1u8), ("-", 44.0, 0)] {
+            let key: marrow.Rect = marrow.rect(left, y + down, 20.0, 20.0)
+            marrow.Ui.glyph_run("gt.area.$n$sign", sign, left + 7.0, y + down + 6.0, 0, 1.0, WHITE_INK, 1)
+            if marrow.Ui.sense("gt.resize.$n$sign", marrow.UiRole.Button, sign, key).clicked { m.window.asks.push([ASK_AREA, n.to_u8(), grow]) }
+        }
+        marrow.Ui.glyph_run("gt.area.size.$n", "${sizes[n]}", left + 8.0, y + 65.0, 0, 1.0, INK, 0)
+    }
+}
+
+pub fn Mod.area_line(m: Mod, item: u64, meta: u32) -> str needs { marrow.Assets, marrow.WorldRead } {
+    let .Some(held) = m.tools.lookup(item) else { return "" }
+    let r: Reach = m.kinds[held.kind].area(meta)
+    if r.is_one() { return "" }
+    let sizes: [i32; 3] = r.numbers()
+    filled(localized("item.gtceu.tool.behavior.aoe_mining"), ["${sizes[0]}", "${sizes[1]}", "${sizes[2]}"])
+}

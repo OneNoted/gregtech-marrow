@@ -29,7 +29,7 @@ test "electric EU a battery carries charge between an LV buffer, machine and cha
         assert cell.charge(p.machines[c].items[0]) == 160
         p.indicate(2)
         assert p.machines[c].current.signal == 1
-        assert set_charge(mut p.machines[c].items[0], 60000)
+        assert p.machines[c].items[0].note(CHARGE, 60000)
         p.indicate(2)
         assert p.machines[c].current.signal == 8
         p.machines[c].items[0] = Stack {}

@@ -1,0 +1,140 @@
+namespace gregtech
+
+priv const EU_A_USE: i64 = 100
+priv const WEAR_PERCENT: u64 = 10
+priv const HEAD_RECIPE: str = "gtceu:crafting/replace_tool_head"
+
+pub fn unit_of(tier: u8) -> str {
+    "$NS:${tier_name(tier)}_power_unit"
+}
+
+pub fn Book.powered_recipes(book: Book, tools: Map<str, ToolType>, mut out: Vec<Recipe>) {
+    out.push(Recipe { id: "crafting/replace_tool_head", json: "{\"type\":\"marrow:custom_crafting\",\"id\":\"$HEAD_RECIPE\"}" })
+    for t in tools.values() {
+        if t.power == 0 { continue }
+        out.push(Recipe {
+            id: "netherite_${t.name}_smithing_transform_from_diamond"
+            json: "{\"type\":\"minecraft:smithing_transform\",\"template\":\"minecraft:netherite_upgrade_smithing_template\",\"base\":\"$NS:${t.path("diamond")}\",\"addition\":\"minecraft:netherite_ingot\",\"result\":{\"id\":\"$NS:${t.path("netherite")}\"}}"
+        })
+        for m in 0..book.materials.all.len() {
+            let (.Some(tool), .Some(head)) = (book.at(t.name, m), book.at(t.head, m)) else { continue }
+            out.push(Recipe {
+                id: "shaped/${book.materials.all[m].name}_${t.name}"
+                json: "{\"type\":\"minecraft:crafting_shaped\",\"category\":\"misc\",\"pattern\":[\"wHd\",\" U \"],\"key\":{\"H\":\"${book.ids[head]}\",\"U\":\"${unit_of(t.power)}\",\"w\":\"${tool_tag("w")}\",\"d\":\"${tool_tag("d")}\"},\"result\":{\"id\":\"${book.ids[tool]}\"}}"
+            })
+        }
+    }
+}
+
+pub struct Debt {
+    pub user: User
+    pub tool: u64
+    pub cost: u32
+    pub uses: u32
+}
+
+pub fn User.charged_uses(u: User) -> u32 needs { marrow.WorldRead } {
+    (charge_of((marrow.WorldRead.player_slot_get(u.player, u.slot).aux_val & 0xffffffff).to_u32()) / EU_A_USE).to_u32()
+}
+
+pub fn User.pay(u: User, uses: u32, cost: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+    let had: i64 = charge_of(tool.meta)
+    if had == 0 { return uses * cost }
+    let left: i64 = had
+    let worn: u32 = 0
+    let dice: noise.SplitMix64 = noise.SplitMix64.from_seed(had.to_u64() ^ u.player.to_u64())
+    for _ in 0..uses {
+        left = std.num.max(0, left - cost.to_i64() * EU_A_USE)
+        if left == 0 || dice.next_u64() % 100 < WEAR_PERCENT { worn += cost }
+    }
+    if tool.note(CHARGE, left) { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(tool)) }
+    worn
+}
+
+pub fn User.wear_often(u: User, uses: u32, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if u.creative { return true }
+    let worn: u32 = if u.power > 0 { u.pay(uses, cost) } else { uses * cost }
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+    if worn == 0 || !marrow.WorldWrite.damage_player_item(u.player, u.slot, worn).broke { return true }
+    if u.power > 0 {
+        let unit: Stack = Stack { item: id_of(unit_of(u.power)), count: 1 }
+        if unit.take_charge(tool) { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(unit)) }
+    }
+    false
+}
+
+pub fn User.wear(u: User, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    u.wear_often(1, cost)
+}
+
+pub fn Mod.owe(mut m: Mod, tool: u64, player: u32, dim: i32, hits: bool) needs { marrow.WorldRead } {
+    let .Some(held) = m.tools.lookup(tool) else { return }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    if held.power == 0 || v.game_mode == marrow.GAME_MODE_CREATIVE { return }
+    let t: view ToolType = m.kinds[held.kind]
+    let cost: u32 = (if hits { t.cost_per_hit() } else { t.cost_per_block() }).to_u32()
+    let slot: u16 = main_hand(player)
+    if m.debts.find_index({ d => d.user.player == player && d.user.slot == slot && d.tool == tool && d.cost == cost }) is .Some(at) {
+        m.debts[at].uses += 1
+    } else {
+        m.debts.push(Debt { user: User { player, dim, slot, creative: false, power: held.power }, tool, cost, uses: 1 })
+    }
+}
+
+pub fn Mod.settle_debts(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for d in m.debts {
+        if marrow.WorldRead.player_slot_get(d.user.player, d.user.slot).key.bits == d.tool { let _ = d.user.wear_often(d.uses, d.cost) }
+    }
+    m.debts.clear()
+}
+
+pub fn on_living_damaged(ev: marrow.LivingDamagedEvent) needs { marrow.Core, marrow.WorldRead } {
+    if ev.attacker != ev.direct_entity || ev.weapon_hash == 0 { return }
+    let player: u32 = (ev.attacker.bits & std.u32.MAX.to_u64()).to_u32()
+    if marrow.WorldRead.player_dim(player) == ev.dim { with_mod { m => m.owe(ev.weapon_hash, player, ev.dim, true) } }
+}
+
+pub fn Mod.on_crafted(m: Mod, ev: marrow.EventContext) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(kind) = m.plant.rigs.cells.lookup(ev.item_hash) else { return }
+    if kind.provides { return }
+    for slot in 1..10u32 {
+        let source: Stack = from_handle(marrow.WorldRead.player_menu_slot_get(ev.player_id, -1, slot))
+        let .Some(b) = battery_of(m.plant.rigs.cells, source) else { continue }
+        if m.tools.contains(source.item) { continue }
+        let made: Stack = Stack { item: ev.item_hash, count: 1, meta: marrow.event_item_meta_id(ev) }
+        if made.note(CHARGE, b.charge(source)) && made.note(CAPACITY, b.capacity) { let _ = marrow.WorldWrite.item_crafted_set_meta(made.meta) }
+        return
+    }
+}
+
+pub fn Mod.with_new_head(m: Mod, grid: [Stack]) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let there: Vec<Stack> = []
+    for s in grid { if !s.is_empty() { there.push(s) } }
+    if there.len() != 2 { return .None }
+    let (old, head): (Stack, Stack) = if m.tools.contains(there[0].item) { (there[0], there[1]) } else { (there[1], there[0]) }
+    let .Some(held) = m.tools.lookup(old.item) else { return .None }
+    let power: u8 = m.kinds[held.kind].power
+    if power == 0 { return .None }
+    for t in m.kinds {
+        if t.power != power { continue }
+        for stuff in m.materials.all {
+            if stuff.tool is .None || content.id_hash(NS, "${stuff.name}_${t.head}") != head.item { continue }
+            let new: Stack = Stack { item: content.id_hash(NS, t.path(stuff.name)), count: 1 }
+            return if new.take_charge(old) { .Some(new) } else { .None }
+        }
+    }
+    .None
+}
+
+pub fn on_craft_eval() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(input) = marrow.WorldWrite.craft_input() else { return }
+    if input.recipe_hash != id_of(HEAD_RECIPE) { return }
+    let grid: Vec<Stack> = []
+    for s in input.slots { grid.push(from_handle(s)) }
+    with_mod { m =>
+        if m.with_new_head(grid) is .Some(made) {
+            let _ = marrow.WorldWrite.set_craft_output(to_handle(made), Vec.filled(grid.len(), marrow.stack_handle_empty()))
+        }
+    }
+}

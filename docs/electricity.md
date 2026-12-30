@@ -20,7 +20,13 @@ The pump has a virtual head. It lowers through air every two cycles. It follows 
 
 Scanner output carries the 64-bit recipe research identifier in the gtceu:research component. The hash is local to this port. Assembly line research checks are still separate work.
 
-The electric miner reads one row per scan in the square below it, starting in the northwest corner. An unloaded row waits for the chunk. A tagged ore costs 160 / tier powered ticks and rolls loot with a diamond pickaxe and Fortune equal to the tier. It leaves cobblestone and waits if the drops do not fit. The cursor survives a save. It does not place physical pipes or drill the center column.
+The electric miner and the steam miner are the same code in `miner.blood`. It looks at one square layer at a time, takes the ores in it in order, leaves the stone they lay in and lets its pipe down to the last layer it mined. No miner has Fortune: the original passes the number along and never uses it. A screwdriver makes the area smaller while the miner rests, and the drill starts again at the top.
+
+## Powered tools
+
+A powered tool is a row in `tools.blood` with a tier, the hand tool it works like and the head it is made with. Marrow is told that it never wears out. Each use costs 100 EU per point of wear. One use in ten also costs durability, and every use does once the charge is gone. All uses of one tick are settled together on the next one, since Marrow drops the rest of an area as soon as the held stack changes. When the tool breaks, its power unit stays in the hand with what was left in it.
+
+`gtceu:charge` and `gtceu:capacity` are the two numbers on a stack. The capacity is only there when it differs from the usual one, because a power unit takes over the size of the battery it was made from. `gtceu:area` holds the mined area if it was made smaller in the window that opens on sneaking and right-clicking into the air.
 
 ## Scope and checks
 
@@ -28,4 +34,4 @@ The table supplies 36 SimpleTiered families, the rock crusher, three generators 
 
 The scheduled benchmark measures 512 working LV hammers across 1,000 world ticks, including readiness, comparator changes and the shared block-change query. The single-machine world benchmark pays that query once per hammer. The recipe benchmark measures just the work step. The cable benchmark uses 1,000 superconducting wires, one source and an input hatch. The rebuild measurement includes invalidation, route discovery and the first delivery. Bare lossy wire and shared routes have additional per-link work.
 
-Battery meters and charge tooltips are in the GregTech windows. Vanilla inventory overlays, per-second energy counters, FE conversion, weather explosions, quantum storage and environmental hazards are outside this implementation. The dedicated cleanroom, assembly line, fusion, research, large miner, large turbine, engine, power substation and active transformer logic is still needed.
+Per-second energy counters, FE conversion, weather explosions, quantum storage and environmental hazards are outside this implementation. The dedicated cleanroom, assembly line, fusion, research, large miner, large turbine, engine, power substation and active transformer logic is still needed.

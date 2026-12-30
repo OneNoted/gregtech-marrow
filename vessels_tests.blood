@@ -1,0 +1,25 @@
+namespace gregtech
+
+test "a cell takes what fits from a tank, keeps it in its data and pours it back" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = m.plant.add(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 0 } }, m.plant.rigs.by_block.lookup(id_of("gtceu:steel_drum")) ?? 0, 0)
+        let (water, steam): (u64, u64) = (id_of("minecraft:water"), id_of("gtceu:steam"))
+        m.plant.machines[i.to_u64()].tanks[0] = Tank { fluid: water, amount: 5500, size: 64000 }
+        let small: Stack = Stack { item: id_of("gtceu:fluid_cell"), count: 1 }
+        let .Some(full) = m.swap_fluid(i, small, .None) else { assert false; return }
+        assert fluid_in(full.meta) == (water, 1000) && m.plant.machines[i.to_u64()].tanks[0].amount == 4500
+        let .Some(big) = m.swap_fluid(i, Stack { item: id_of("gtceu:steel_fluid_cell"), count: 1 }, .None) else { assert false; return }
+        assert fluid_in(big.meta) == (water, 4500) && m.plant.machines[i.to_u64()].tanks[0].amount == 0
+        let .Some(empty) = m.swap_fluid(i, big, .None) else { assert false; return }
+        assert empty.meta == 0 && m.plant.machines[i.to_u64()].tanks[0].amount == 4500
+        let .Some(back) = m.swap_fluid(i, full, .None) else { assert false; return }
+        assert back.meta == 0 && m.plant.machines[i.to_u64()].tanks[0].amount == 5500
+        m.plant.machines[i.to_u64()].tanks[0] = Tank { fluid: steam, amount: 700, size: 64000 }
+        assert m.swap_fluid(i, small, .None) is .None && m.swap_fluid(i, Stack { item: id_of("gtceu:glass_vial"), count: 1 }, .None) is .None
+        let .Some(part) = m.swap_fluid(i, Stack { item: id_of("gtceu:universal_fluid_cell"), count: 1 }, .None) else { assert false; return }
+        assert fluid_in(part.meta) == (steam, 700)
+    }
+}

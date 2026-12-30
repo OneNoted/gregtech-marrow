@@ -120,12 +120,14 @@ priv fn Writer.write_part(mut w: Writer, mut clot: pack.ClotBuilder, p: Thing) {
         }
         "{\"type\":\"minecraft:range_dispatch\",\"property\":\"minecraft:custom_model_data\",\"entries\":[${std.text.join(entries, ",")}],\"fallback\":{\"type\":\"minecraft:model\",\"model\":\"$NS:item/$id/0\"}}"
     } else if p.look == "cell" {
-        "{\"type\":\"minecraft:model\",\"model\":\"${w.model(mut clot, "item/$id", flat("$id/base"))}\"}"
+        let empty: str = w.model(mut clot, "item/$id", flat("$id/base"))
+        let full: str = w.model(mut clot, "item/$id/full", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/$id/base\",\"layer1\":\"$NS:item/$id/overlay\"}}")
+        "{\"type\":\"minecraft:condition\",\"property\":\"minecraft:has_component\",\"component\":\"minecraft:custom_model_data\",\"on_true\":{\"type\":\"minecraft:model\",\"model\":\"$full\",\"tints\":[${tint(WHITE)},{\"type\":\"minecraft:custom_model_data\",\"index\":0,\"default\":-1}]},\"on_false\":{\"type\":\"minecraft:model\",\"model\":\"$empty\"}}"
     } else {
         "{\"type\":\"minecraft:model\",\"model\":\"${w.model(mut clot, "item/$id", flat(if p.look.is_empty() { id.clone() } else { p.look.clone() }))}\"}"
     }
     clot.add_asset("assets/gtceu/items/$id.json", "{\"model\":$model}")
-    w.lang.push("\"item.gtceu.$id\":\"${p.title}\"")
+    w.lang.push("\"item.gtceu.$id\":\"${if p.look == "cell" { p.title.replace("%s", "Empty") } else { p.title.clone() }}\"")
     for tag in p.tags { put_tag(mut w.item_tags, tag, "$NS:$id") }
 }
 

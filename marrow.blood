@@ -12,7 +12,7 @@ Mod {
     caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .Assets]
     hooks: [
         .Init, .ServerTick, .ChunkDecorate, .FeaturePlace, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad,
-        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave, .ItemTooltip,
+        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave, .ItemTooltip, .LivingDamaged, .CraftEval,
     ]
     deps: []
 }

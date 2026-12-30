@@ -20,6 +20,6 @@ test "all pairs of material and form" {
         if book.own[i] { own += 1 }
         if !book.ids[i].is_empty() { there += 1 }
     }
-    assert own == 5904 + 435 + 12
+    assert own == 5904 + 435 + 432 + 12
     assert there == own + 54
 }

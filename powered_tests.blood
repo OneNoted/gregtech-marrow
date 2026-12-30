@@ -1,0 +1,86 @@
+namespace gregtech
+
+priv fn with_player(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 5.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, ..marrow.player_vitals_empty() }))
+}
+
+priv fn in_hand() -> Stack needs { marrow.WorldRead } {
+    from_handle(marrow.WorldRead.player_slot_get(7, 0))
+}
+
+test "a powered tool pays with its charge and wears down only sometimes" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    with_player(sim)
+    provide { marrow.SimHost(sim) } {
+        let drill: Stack = Stack { item: id_of("gtceu:lv_steel_drill"), count: 1 }
+        assert drill.note(CHARGE, 100000)
+        let u: User = User { player: 7, dim: 0, slot: 0, creative: false, power: 1 }
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(drill))
+        let free: u64 = 0
+        for n in 0..500i64 {
+            if u.pay(1, 1) == 0 { free += 1 }
+            assert charge_of(in_hand().meta) == 100000 - (n + 1) * 100
+        }
+        assert free > 420 && free < 480
+        let worn: u32 = u.pay(500, 1)
+        assert worn > 20 && worn < 80 && charge_of(in_hand().meta) == 0 && u.pay(3, 2) == 6
+    }
+}
+
+test "a crafted tool takes the charge of its power unit and a new head keeps it" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    with_player(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let old: Stack = Stack { item: id_of("gtceu:hv_steel_wrench"), count: 1 }
+        assert old.note(CHARGE, 7000) && old.note(CAPACITY, 1800000)
+        let head: Stack = Stack { item: id_of("gtceu:titanium_drill_head"), count: 1 }
+        let none: Stack = Stack {}
+        let .Some(new) = m.with_new_head([none, head, none, old]) else { assert false; return }
+        assert new.item == id_of("gtceu:hv_titanium_drill") && charge_of(new.meta) == 7000
+        let .Some(b) = battery_of(m.plant.rigs.cells, new) else { assert false; return }
+        assert b.capacity == 1800000 && b.tier == 3 && !b.provides && b.rechargeable
+        assert m.with_new_head([head, none, none, Stack { item: id_of("gtceu:steel_wrench"), count: 1 }]) is .None
+        assert m.with_new_head([Stack { item: id_of("gtceu:steel_buzz_saw_blade"), count: 1 }, old]) is .None
+    }
+}
+
+test "every powered tool is named like the original names it" {
+    let kinds: Map<str, ToolType> = read_tool_types()?
+    for (name, path) in [("iv_wirecutter", "iv_steel_wire_cutter"), ("buzzsaw", "steel_buzzsaw"), ("wrench", "steel_wrench")] {
+        let .Some(t) = kinds.lookup(name) else { assert false; return }
+        assert t.path("steel") == path
+    }
+    assert kinds.values().filter({ t => t.power > 0 }).len() == 18
+}
+
+test "the mined area shrinks to one block and grows back to what the tool can do" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let kinds: Map<str, ToolType> = read_tool_types()?
+    let .Some(t) = kinds.lookup("mv_drill") else { assert false; return }
+    provide { marrow.SimHost(sim) } {
+        let s: Stack = Stack { item: id_of("gtceu:mv_steel_drill"), count: 1 }
+        assert t.area(0) == t.reach && t.reach.numbers() == [3, 3, 3]
+        for _ in 0..4 { assert s.mark(AREA, t.resized(s.meta, 2, false).to_vec()) }
+        assert t.area(s.meta).numbers() == [3, 3, 1]
+        for _ in 0..4 { assert s.mark(AREA, t.resized(s.meta, 2, true).to_vec()) }
+        assert t.area(s.meta) == t.reach
+    }
+}
+
+test "the charge in a tooltip has groups, a colour and the time that is left" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let b: Battery = Battery { tier: 1, capacity: 120000, provides: true, rechargeable: true }
+    provide { marrow.SimHost(sim) } {
+        assert grouped(9223372036854775807) == "9,223,372,036,854,775,807" && grouped(999) == "999" && grouped(1000) == "1,000"
+        let .Some(text) = charge_line(" §c{metaitem.generic.electric_item.tooltip|0|120,000|§7LV}", b, 60001) else { assert false; return }
+        assert text.starts_with("§a")
+        let .Some(low) = charge_line(" §c{metaitem.generic.electric_item.tooltip|0|120,000|§7LV}", b, 36000) else { assert false; return }
+        assert low.starts_with("§c") && charge_line(" {item.gtceu.tool.usable_as|x}", b, 0) is .None
+    }
+}

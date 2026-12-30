@@ -5,11 +5,16 @@ priv const WHITE_TEXT: u32 = 0xffffffff
 priv const GOLD: u32 = 0xffaa00ff
 priv const GREEN: u32 = 0x55ff55ff
 priv const RED: u32 = 0xaa0000ff
+priv const DONE: i32 = 1
+priv const FULL: i32 = 2
+priv const VENTS: i32 = 4
 
-pub fn Machine.miner_numbers(m: Machine) -> Vec<i32> {
+pub fn Machine.miner_numbers(m: Machine, r: Rig) -> Vec<i32> {
     let c: Cell = m.spot.cell
-    let last: Cell = m.drill.mined ?? Cell { x: c.x, y: m.drill.level, z: c.z }
-    [m.drill.level, last.x, last.y, last.z, if m.drill.done { 1 } else { 0 }, if m.drill.full { 1 } else { 0 }, if m.vent { 1 } else { 0 }]
+    let d: view Drill = m.drill
+    let last: Cell = d.mined ?? Cell { x: c.x, y: d.level, z: c.z }
+    let flags: i32 = (if d.done { DONE } else { 0 }) + (if d.full { FULL } else { 0 }) + (if m.vent { VENTS } else { 0 })
+    [d.level, last.x, last.y, last.z, flags, if d.radius == 0 { miner_kind(r).radius } else { d.radius }, d.found.to_i32(), d.ores.len().to_i32()]
 }
 
 pub fn miner_layout(metal: str) -> Layout {
@@ -23,25 +28,71 @@ pub fn miner_layout(metal: str) -> Layout {
     }
 }
 
+priv fn drill_size(r: Rig) -> (f32, f32) {
+    let side: f32 = (r.tier.to_f32() + 1.0) * 18.0
+    (side + 120.0, std.num.max(side, 80.0))
+}
+
+pub fn drill_layout(r: Rig) -> Layout {
+    let (wide, high): (f32, f32) = drill_size(r)
+    let size: f32 = std.num.max(wide + 12.0, 172.0)
+    let left: f32 = (size - 4.0 - wide) / 2.0 + 4.0
+    let l: Layout = Layout { background: "base/background", slot: "base/slot", size: (size, high + 94.0), bag: ((size - 162.0) / 2.0, high + 13.0), bar_at: (0.0, 0.0) }
+    let side: u64 = r.tier.to_u64() + 1
+    let top: f32 = 4.0 + (high - (side * 18).to_f32()) / 2.0
+    for n in 0..side * side { l.slots.push((left + 120.0 + (n % side * 18).to_f32(), top + (n / side * 18).to_f32(), "")) }
+    l.slots.push((100.0, 10.0, "overlay/charger_slot_overlay"))
+    move l
+}
+
+priv fn number_text(key: str, n: i32) -> str needs { marrow.Assets } {
+    filled(localized("gtceu.machine.miner.$key"), ["$n"])
+}
+
+priv fn area_text(n: Vec<i32>) -> str needs { marrow.Assets } {
+    let side: str = "${n[5] * 2 + 1}"
+    filled(localized("gtceu.universal.tooltip.working_area"), [side.clone(), side])
+}
+
+priv fn Window.miner_state(w: Window, mut out: Vec<(str, u32)>) needs { marrow.Assets } {
+    let status: u8 = w.view.status
+    if w.view.numbers[4] & DONE != 0 { out.push((localized("gtceu.multiblock.large_miner.done"), GREEN)) } else if status == Status.Working.number() { out.push((localized("gtceu.multiblock.large_miner.working"), GOLD)) } else if status == Status.Paused.number() { out.push((localized("gtceu.multiblock.work_paused"), WHITE_TEXT)) }
+    if w.view.numbers[4] & FULL != 0 { out.push((localized("gtceu.multiblock.large_miner.invfull"), RED)) }
+}
+
+pub fn Window.drill_lines(w: Window, rig: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let (wide, high): (f32, f32) = drill_size(rig)
+    let left: f32 = x + (std.num.max(wide + 12.0, 172.0) - 4.0 - wide) / 2.0 + 4.0
+    frame("base/background_inverse", (left, y + 4.0), (117.0, high))
+    let _ = marrow.Ui.sprite(gui("base/display"), marrow.rect(0.0, 0.0, 109.0, high - 8.0), marrow.rect(left + 4.0, y + 8.0, 109.0, high - 8.0), WHITE_TEXT)
+    if w.view.numbers.len() < 8 { return }
+    let n: view Vec<i32> = w.view.numbers
+    let c: Cell = w.view.place.cell
+    let lines: Vec<(str, u32)> = [(filled(localized("gtceu.machine.miner.progress"), ["${n[6] - n[7]}", "${n[6]}"]), WHITE_TEXT)]
+    for (from, at) in [(("startx", c.x - n[5]), ("minex", n[1])), (("starty", n[0]), ("miney", n[2])), (("startz", c.z - n[5]), ("minez", n[3]))] {
+        lines.push(("${number_text(from.0, from.1)} ${number_text(at.0, at.1)}", WHITE_TEXT))
+    }
+    lines.push((area_text(n), WHITE_TEXT))
+    w.miner_state(mut lines)
+    if w.view.energy < miner_kind(rig).eu { lines.push((localized("gtceu.multiblock.large_miner.needspower"), RED)) }
+    for at in 0..lines.len() { write_text("gt.miner.$at", lines[at].0, left + 8.0, y + 13.0 + at.to_f32() * 9.0, 0.9, lines[at].1) }
+}
+
 pub fn Window.miner_lines(w: Window, rig: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
-    let kind: MinerKind = miner_kind(rig.steel)
     write_text("gt.title", rig.title, x + 5.0, y + 5.0, 1.0, 0x404040ff)
     let screen: str = if rig.steel { "base/display_steel" } else { "base/display_bronze" }
     let _ = marrow.Ui.sprite(gui(screen), marrow.rect(0.0, 0.0, 105.0, 75.0), marrow.rect(x + 7.0, y + 16.0, 105.0, 75.0), WHITE_TEXT)
-    if w.view.numbers.len() < 7 { return }
+    if w.view.numbers.len() < 8 { return }
     let n: view Vec<i32> = w.view.numbers
     let c: Cell = w.view.place.cell
-    let side: str = "${kind.radius * 2 + 1}"
     let left: Vec<(str, u32)> = [
-        (filled(localized("gtceu.machine.miner.startx"), ["${c.x - kind.radius}"]), WHITE_TEXT)
-        (filled(localized("gtceu.machine.miner.starty"), ["${n[0]}"]), WHITE_TEXT)
-        (filled(localized("gtceu.machine.miner.startz"), ["${c.z - kind.radius}"]), WHITE_TEXT)
-        (filled(localized("gtceu.universal.tooltip.working_area"), [side.clone(), side]), WHITE_TEXT)
+        (number_text("startx", c.x - n[5]), WHITE_TEXT)
+        (number_text("starty", n[0]), WHITE_TEXT)
+        (number_text("startz", c.z - n[5]), WHITE_TEXT)
+        (area_text(n), WHITE_TEXT)
     ]
-    let status: u8 = w.view.status
-    if n[4] == 1 { left.push((localized("gtceu.multiblock.large_miner.done"), GREEN)) } else if status == Status.Working.number() { left.push((localized("gtceu.multiblock.large_miner.working"), GOLD)) } else if status == Status.Paused.number() { left.push((localized("gtceu.multiblock.work_paused"), WHITE_TEXT)) }
-    if n[5] == 1 { left.push((localized("gtceu.multiblock.large_miner.invfull"), RED)) }
-    if n[6] == 1 && status == Status.Idle.number() { left.push((localized("gtceu.multiblock.large_miner.vent"), RED)) } else if !w.view.tanks.is_empty() && w.view.tanks[0].amount < kind.steam { left.push((localized("gtceu.multiblock.large_miner.steam"), RED)) }
+    w.miner_state(mut left)
+    if n[4] & VENTS != 0 && w.view.status == Status.Idle.number() { left.push((localized("gtceu.multiblock.large_miner.vent"), RED)) } else if !w.view.tanks.is_empty() && w.view.tanks[0].amount < miner_kind(rig).steam { left.push((localized("gtceu.multiblock.large_miner.steam"), RED)) }
     for at in 0..left.len() { write_text("gt.miner.$at", left[at].0, x + 10.0, y + 19.0 + at.to_f32() * LINE, 0.8, left[at].1) }
-    for at in 0..3u64 { write_text("gt.mined.$at", filled(localized("gtceu.machine.miner.${["minex", "miney", "minez"][at]}"), ["${n[at + 1]}"]), x + 68.0, y + 19.0 + at.to_f32() * LINE, 0.8, WHITE_TEXT) }
+    for at in 0..3u64 { write_text("gt.mined.$at", number_text(["minex", "miney", "minez"][at], n[at + 1]), x + 68.0, y + 19.0 + at.to_f32() * LINE, 0.8, WHITE_TEXT) }
 }

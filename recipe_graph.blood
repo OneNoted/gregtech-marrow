@@ -1,0 +1,132 @@
+namespace gregtech
+
+priv const GRAPH_MAGIC: u32 = 0x3243524d
+priv const GRAPH_VERSION: u32 = 2
+priv const GRAPH_HEAD: u64 = 64
+priv const OWN_KIND: u8 = 9
+priv const PART_ITEM: u8 = 0
+priv const PART_TAG: u8 = 1
+priv const PART_FLUID: u8 = 2
+priv const PART_STAYS: u8 = 1
+priv const NO_PATTERN: u32 = std.u32.MAX
+
+struct Links {
+    keys: Vec<u64> = []
+    starts: Vec<u32> = []
+    to: Vec<u32> = []
+}
+
+priv fn links(mut pairs: Vec<(u64, u32)>) -> Links {
+    pairs.sort_by { (a: (u64, u32), b: (u64, u32)) -> Ordering => a.cmp(b) }
+    let l: Links = Links {}
+    for n in 0..pairs.len() {
+        let new: bool = n == 0 || pairs[n].0 != pairs[n - 1].0
+        if new {
+            l.keys.push(pairs[n].0)
+            l.starts.push(l.to.len().to_u32())
+        }
+        if new || pairs[n].1 != pairs[n - 1].1 { l.to.push(pairs[n].1) }
+    }
+    l.starts.push(l.to.len().to_u32())
+    move l
+}
+
+priv fn Links.size(l: Links) -> u64 {
+    l.keys.len() * 12 + 4 + l.to.len() * 4
+}
+
+priv fn put_links(mut b: std.bytes.Bytes, l: Links) {
+    for k in l.keys { b.push_u64_le(k) }
+    for s in l.starts { b.push_u32_le(s) }
+    for t in l.to { b.push_u32_le(t) }
+}
+
+priv fn shown(s: Stuff, fluids: Map<u64, u64>) -> (u64, u8) {
+    match s.kind {
+        ITEM_TAG => (s.what, PART_TAG),
+        FLUID => (s.what, PART_FLUID),
+        FLUID_TAG => if fluids.lookup(s.what) is .Some(f) { (f, PART_FLUID) } else { (s.what, PART_TAG) },
+        CIRCUIT => (id_of("gtceu:programmed_circuit"), PART_ITEM),
+        _ => (s.what, PART_ITEM),
+    }
+}
+
+pub fn Materials.fluids_by_tag(materials: Materials) -> Map<u64, u64> {
+    let out: Map<u64, u64> = Map.new()
+    for name in ["water", "lava", "milk"] { out.insert(id_of("c:$name"), id_of("minecraft:$name")) }
+    for m in materials.all {
+        for f in m.fluids { out.insert(id_of("c:${f.id.split(":")[1]}"), id_of(f.id)) }
+    }
+    move out
+}
+
+pub fn Rigs.pages(rigs: Rigs) -> Map<u64, u64> {
+    let out: Map<u64, u64> = Map.new()
+    for electric in [true, false] {
+        for r in rigs.all {
+            for kind in r.recipes {
+                if out.contains(kind) || electric && r.power.kind == .None { continue }
+                out.insert(kind, if rigs.by_block.contains(kind) { kind } else { r.id })
+            }
+        }
+    }
+    move out
+}
+
+pub fn MachineTable.graph(t: MachineTable, fluids: Map<u64, u64>, pages: Map<u64, u64>) -> (u32, Vec<u8>) {
+    let last: Map<u64, u64> = Map.new()
+    for n in 0..t.recipes.len() { last.insert(t.recipes[n].id, n) }
+    let order: Vec<(u64, u64)> = []
+    last.for_each { id, n => order.push((id, n)) }
+    order.sort_by { (a: (u64, u64), b: (u64, u64)) -> Ordering => a.0.cmp(b.0) }
+    let rows: std.bytes.Bytes = std.bytes.Bytes.new()
+    let slots: std.bytes.Bytes = std.bytes.Bytes.new()
+    let atoms: std.bytes.Bytes = std.bytes.Bytes.new()
+    let results: std.bytes.Bytes = std.bytes.Bytes.new()
+    let (made, used): (Vec<(u64, u32)>, Vec<(u64, u32)>) = ([], [])
+    let (parts, yields): (u32, u32) = (0, 0)
+    for at in 0..order.len() {
+        let r: MachineRecipe = t.recipes[order[at].1]
+        let (inputs, outputs): (u64, u64) = (r.outputs - r.start, r.conditions - r.outputs)
+        rows.push_u64_le(r.id)
+        rows.push_u64_le(pages.lookup(r.kind) ?? r.kind)
+        for v in [parts, yields, NO_PATTERN, r.ticks, std.num.max(r.eu, -r.eu).to_u32(), 0, 0, 0] { rows.push_u32_le(v) }
+        for v in [OWN_KIND, inputs.to_u8(), outputs.to_u8(), 0u8] { rows.push_byte(v) }
+        rows.push_u32_le(0)
+        for k in 0..inputs {
+            let s: Stuff = t.stuff[r.start + k]
+            let (what, kind): (u64, u8) = shown(s, fluids)
+            slots.push_u32_le(parts)
+            slots.push_u16_le(1)
+            slots.push_byte(k.to_u8())
+            slots.push_byte(0)
+            atoms.push_u64_le(what)
+            atoms.push_byte(kind)
+            atoms.push_byte(if s.chance == 0 { PART_STAYS } else { 0 })
+            atoms.push_u16_le(0)
+            atoms.push_u32_le(if s.kind == CIRCUIT { std.num.max(s.what.to_u32(), 1) } else { s.amount })
+            used.push((what, at.to_u32()))
+            parts += 1
+        }
+        for k in 0..outputs {
+            let s: Stuff = t.stuff[r.outputs + k]
+            let (what, kind): (u64, u8) = shown(s, fluids)
+            results.push_u64_le(what)
+            results.push_u32_le(s.amount)
+            results.push_u16_le((s.chance.to_u32() * 65535 / std.num.max(s.max_chance, 1).to_u32()).to_u16())
+            results.push_byte(kind)
+            results.push_byte(0)
+            made.push((what, at.to_u32()))
+            yields += 1
+        }
+    }
+    let (by_made, by_used): (Links, Links) = (links(mut made), links(mut used))
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let size: u64 = GRAPH_HEAD + rows.len() + slots.len() + atoms.len() + results.len() + by_made.size() + by_used.size()
+    let count: u32 = order.len().to_u32()
+    for v in [GRAPH_MAGIC, GRAPH_VERSION, count, parts, parts, yields, 0, by_made.keys.len().to_u32(), by_made.to.len().to_u32(), by_used.keys.len().to_u32(), by_used.to.len().to_u32(), 0, 0, 0, GRAPH_HEAD.to_u32(), size.to_u32()] { b.push_u32_le(v) }
+    for part in [rows, slots, atoms, results] { b.push_bytes(part.view_of()) }
+    put_links(mut b, by_made)
+    put_links(mut b, by_used)
+    (count, b.into_vec())
+}

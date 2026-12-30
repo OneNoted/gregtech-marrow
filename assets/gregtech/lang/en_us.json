@@ -3156,5 +3156,15 @@
  "tile.gtceu.petrified_foam.name": "Petrified Foam",
  "tile.gtceu.reinforced_foam.name": "Reinforced Foam",
  "tile.gtceu.reinforced_stone.name": "Reinforced Stone",
- "tile.gtceu.seal.name": "Sealed Block"
+ "tile.gtceu.seal.name": "Sealed Block",
+ "gtceu.filled.aluminium_fluid_cell": "%s Aluminium Cell",
+ "gtceu.filled.facade_cover": "%s Cover Facade",
+ "gtceu.filled.fluid_cell": "%s Fluid Cell",
+ "gtceu.filled.glass_vial": "%s Glass Vial",
+ "gtceu.filled.stainless_steel_fluid_cell": "%s Stainless Steel Cell",
+ "gtceu.filled.steel_fluid_cell": "%s Steel Cell",
+ "gtceu.filled.titanium_fluid_cell": "%s Titanium Cell",
+ "gtceu.filled.tungsten_steel_fluid_cell": "%s Tungstensteel Cell",
+ "gtceu.filled.turbine_rotor": "%s Turbine Rotor",
+ "gtceu.filled.universal_fluid_cell": "%s Universal Cell"
 }

@@ -10,6 +10,12 @@ pub struct Tips {
     shown: Vec<str> = []
 }
 
+pub struct Told {
+    pub battery: Option<Battery> = .None
+    pub area: str = ""
+    pub fluid: str = ""
+}
+
 pub fn read_tips(text: str) -> Tips {
     let t: Tips = Tips { read: true }
     let second: bool = false
@@ -103,17 +109,26 @@ priv fn spoken(text: str, mut at: u64, left: u32) -> str needs { marrow.Assets }
     move out
 }
 
-pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool) needs { marrow.Assets, marrow.WorldRead } {
+pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool, own: Told = Told {}) needs { marrow.Assets, marrow.WorldRead } {
     if t.last == .Some((item, meta, shift)) { return }
     t.last = .Some((item, meta, shift))
     t.shown.clear()
     let .Some(list) = t.of.get_view(item) else { return }
     let left: u32 = 0
     if marrow.WorldRead.item_details_for(item, meta) is .Some(d) { left = d.max_damage - std.num.min(d.damage, d.max_damage) + 1 }
+    let told: bool = false
     for n in list {
         let line: view str = t.lines[n.to_u64()]
         if line.starts_with(if shift { "-" } else { "+" }) { continue }
+        if own.battery is .Some(b) {
+            if charge_line(line, b, charge_of(meta)) is .Some(text) { t.shown.push(text); continue }
+        }
+        if !own.fluid.is_empty() && line.contains("{gtceu.universal.tooltip.fluid_storage_capacity|") { t.shown.push(own.fluid.clone()); continue }
         t.shown.push(spoken(line, mut 1u64, left))
+        if line.len() == 1 && !own.area.is_empty() && !told {
+            t.shown.push(own.area.clone())
+            told = true
+        }
     }
 }
 
@@ -121,7 +136,13 @@ pub fn on_item_tooltip() needs { marrow.Assets, marrow.Core, marrow.Ui, marrow.W
     let .Some(c) = marrow.Ui.tooltip_context() else { return }
     with_mod { m =>
         m.tips.open()
-        m.tips.lines_for(c.item_hash, c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0)
+        let own: Told = Told {
+            battery: battery_of(m.plant.rigs.cells, Stack { item: c.item_hash, count: 1, meta: c.meta_id })
+            area: m.area_line(c.item_hash, c.meta_id)
+            fluid: m.vessels.line(c.meta_id)
+        }
+        m.tips.lines_for(c.item_hash, c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0, own)
+        if m.tools.contains(c.item_hash) { let _ = marrow.Ui.tooltip_hide_component(id_of("minecraft:attribute_modifiers")) }
         for line in m.tips.shown { let _ = marrow.Ui.tooltip_add_line(line, 0, 0) }
     }
 }

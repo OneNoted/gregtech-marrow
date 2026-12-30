@@ -1,0 +1,61 @@
+namespace gregtech
+
+pub const RECIPE_KINDS: str = """
+air_scrubber|1 1 3 3|cooling|gas_collector|r|
+alloy_blast_smelter|9 3 0 1|arc|arrow|r|furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_1 furnace_overlay_2 furnace_overlay_2 furnace_overlay_2 furnace_overlay_2
+alloy_smelter|2 0 1 0|furnace|arrow|rs|furnace_overlay_1 furnace_overlay_1
+arc_furnace|1 1 4 1|arc|arc_furnace|r|
+assembler|9 1 1 0|assembler|assembler|r|
+assembly_line|16 4 1 0|assembler|arrow|r|
+autoclave|2 1 2 1|furnace|crystallization|r|dust_overlay dust_overlay - crystal_overlay crystal_overlay
+bender|2 0 1 0|motor|bending|r|bender_overlay int_circuit_overlay
+brewery|1 1 0 1|chemical|arrow_multiple|r|brewer_overlay
+canner|2 1 2 1|bath|canner|r|canner_overlay canister_overlay dark_canister_overlay canister_overlay canister_overlay dark_canister_overlay
+centrifuge|2 1 6 6|centrifuge|extract|r|extractor_overlay canister_overlay centrifuge_overlay
+chemical_bath|1 1 6 1|bath|mixer|r|brewer_overlay - dust_overlay dust_overlay dust_overlay dust_overlay dust_overlay dust_overlay
+chemical_reactor|2 3 2 2|chemical|arrow_multiple|r|molecular_overlay_1 molecular_overlay_2 molecular_overlay_3 molecular_overlay_3 molecular_overlay_4 vial_overlay_1 vial_overlay_1 vial_overlay_2 vial_overlay_2
+circuit_assembler|6 1 1 0|assembler|circuit_assembler|r|circuit_overlay circuit_overlay circuit_overlay circuit_overlay circuit_overlay circuit_overlay
+coke_oven|1 0 1 1|fire|arrow|r|
+combustion_generator|0 1 0 0|combustion|arrow_multiple|r|furnace_overlay_2
+compressor|1 0 1 0|compressor|compress|rs|compressor_overlay
+cracker|1 2 0 2|fire|cracking|r|circuit_overlay cracking_overlay_1 cracking_overlay_1 cracking_overlay_2 cracking_overlay_2
+cutter|1 1 2 0|cut|slice|r|sawblade_overlay - cutter_overlay dust_overlay
+distillation_tower|0 1 1 12|chemical|arrow_multiple|r|
+distillery|1 1 1 1|boiler|arrow_multiple|r|int_circuit_overlay beaker_overlay_1 dust_overlay beaker_overlay_4
+electric_blast_furnace|3 1 3 1|furnace|arrow|r|
+electric_furnace|1 0 1 0|furnace|arrow|rs|furnace_overlay_1
+electrolyzer|2 1 6 6|electrolyzer|extract|r|lightning_overlay_1 canister_overlay lightning_overlay_2
+electromagnetic_separator|1 0 3 0|arc|magnet|r|crushed_ore_overlay dust_overlay dust_overlay dust_overlay
+extractor|1 0 1 1||extract|rs|extractor_overlay
+extruder|2 0 1 0|compressor|extruder|r|- mold_overlay
+fermenter|1 1 1 1|chemical|arrow|r|dust_overlay - dust_overlay
+fluid_heater|1 1 0 1|boiler|arrow|r|int_circuit_overlay heating_overlay_1 heating_overlay_2
+fluid_solidifier|1 1 1 0|cooling|arrow|r|solidifier_overlay
+forge_hammer|1 0 1 0|forge_hammer|hammer|ds|hammer_overlay
+forming_press|6 0 1 0|compressor|compress|r|
+fusion_reactor|0 2 0 1|arc|fusion|r|
+gas_collector|1 0 0 1|cooling|gas_collector|r|int_circuit_overlay centrifuge_overlay
+gas_turbine|0 1 0 0|turbine|gas_collector|r|dark_canister_overlay
+implosion_compressor|3 0 2 0|minecraft:entity.generic.explode|arrow|r|implosion_overlay_2 implosion_overlay_2 implosion_overlay_1 - dust_overlay
+large_boiler|1 1 0 1|furnace|boiler_fuel|u|
+large_chemical_reactor|3 5 3 4|chemical|arrow_multiple|r|molecular_overlay_1 molecular_overlay_1 molecular_overlay_2 molecular_overlay_3 molecular_overlay_3 molecular_overlay_3 molecular_overlay_3 molecular_overlay_4 vial_overlay_1 vial_overlay_1 vial_overlay_1 vial_overlay_2 vial_overlay_2 vial_overlay_2 vial_overlay_2
+laser_engraver|2 0 1 0|electrolyzer|arrow|r|- lens_overlay
+lathe|1 0 2 0|cut|lathe|r|pipe_overlay_1 pipe_overlay_2 dust_overlay
+macerator|1 0 4 0|macerator|macerate|rs|crushed_ore_overlay dust_overlay dust_overlay dust_overlay dust_overlay
+mixer|6 2 1 1|mixer|mixer|r|dust_overlay dust_overlay dust_overlay dust_overlay dust_overlay dust_overlay - - dust_overlay
+ore_washer|2 1 3 0|bath|bath|r|crushed_ore_overlay crushed_ore_overlay - dust_overlay dust_overlay dust_overlay
+packer|2 0 2 0|assembler|unpacker|r|- box_overlay boxed_overlay boxed_overlay
+plasma_generator|0 1 0 1|turbine|gas_collector|r|centrifuge_overlay
+polarizer|1 0 1 0|arc|magnet|r|
+primitive_blast_furnace|3 0 3 0|fire|arrow|r|
+pyrolyse_oven|2 1 1 1|fire|arrow|r|
+research_station|2 0 1 0|computation|arrow|r|scanner_overlay scanner_overlay research_station_overlay
+rock_breaker|1 0 4 0|fire|macerate|rs|dust_overlay crushed_ore_overlay crushed_ore_overlay crushed_ore_overlay crushed_ore_overlay
+scanner|2 1 1 0|electrolyzer|arrow|r|data_orb_overlay scanner_overlay
+sifter|1 0 6 0|minecraft:block.sand.place|sift|d|
+steam_boiler|1 1 0 1|furnace|boiler_fuel|u|
+steam_turbine|0 1 0 1|turbine|gas_collector|r|centrifuge_overlay
+thermal_centrifuge|1 0 3 0|centrifuge|arrow|r|crushed_ore_overlay dust_overlay dust_overlay dust_overlay
+vacuum_freezer|1 2 1 1|cooling|arrow|r|
+wiremill|2 0 1 0|motor|wiremill|r|wiremill_overlay wiremill_overlay
+"""

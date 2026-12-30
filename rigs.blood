@@ -1,0 +1,115 @@
+namespace gregtech
+
+@derive(Eq)
+pub enum Job {
+    Nothing
+    Steam
+    SolidBoiler
+    LiquidBoiler
+    SolarBoiler
+}
+
+pub struct RecipeKind {
+    pub id: u64
+    pub name: str
+    pub items_in: u64
+    pub fluids_in: u64
+    pub items_out: u64
+    pub fluids_out: u64
+    pub sound: str
+    pub progress: str
+    pub direction: str
+    pub steam: bool
+    pub overlays: Vec<str>
+}
+
+pub struct Rig {
+    pub id: u64
+    pub name: str
+    pub job: Job
+    pub tier: u8
+    pub steel: bool
+    pub turn: Turn
+    pub rolls: bool
+    pub pictures: u64
+    pub vents: bool
+    pub recipes: Vec<u64>
+    pub items_in: u64 = 0
+    pub items_out: u64 = 0
+    pub tanks: Vec<u32> = []
+}
+
+pub struct Rigs {
+    pub all: Vec<Rig>
+    pub by_block: Map<u64, u16>
+    pub kinds: Vec<RecipeKind>
+}
+
+pub const STEAM_TANK: u32 = 16000
+
+pub fn read_recipe_kinds() -> Vec<RecipeKind> {
+    let out: Vec<RecipeKind> = []
+    for c in rows(RECIPE_KINDS) {
+        let n: Vec<u64> = []
+        for word in c[1].split(" ") { n.push(std.num.parse_u64(word) ?? 0) }
+        out.push(RecipeKind {
+            id: id_of("$NS:${c[0]}")
+            name: c[0].clone()
+            items_in: n[0]
+            fluids_in: n[1]
+            items_out: n[2]
+            fluids_out: n[3]
+            sound: if c[2].is_empty() || c[2].contains(":") { c[2].clone() } else { "$NS:${c[2]}" }
+            progress: c[3].clone()
+            direction: c[4].replace("s", "")
+            steam: c[4].ends_with("s")
+            overlays: words(c[5])
+        })
+    }
+    move out
+}
+
+priv fn job_of(kind: str) -> Job {
+    match kind {
+        "SimpleSteam" => .Steam,
+        "SteamSolidBoiler" => .SolidBoiler,
+        "SteamLiquidBoiler" => .LiquidBoiler,
+        "SteamSolarBoiler" => .SolarBoiler,
+        _ => .Nothing,
+    }
+}
+
+pub fn Rigs.kind(rigs: Rigs, id: u64) -> Option<view RecipeKind> {
+    for i in 0..rigs.kinds.len() {
+        if rigs.kinds[i].id == id { return rigs.kinds.get_view(i) }
+    }
+    .None
+}
+
+pub fn Rigs.load() -> Rigs {
+    let rigs: Rigs = Rigs { all: [], by_block: Map.new(), kinds: read_recipe_kinds() }
+    for m in read_machines() {
+        let rig: Rig = Rig {
+            id: content.id_hash(NS, m.id)
+            name: m.id.clone()
+            job: job_of(m.kind)
+            tier: m.tier
+            steel: m.steel
+            turn: m.turn
+            rolls: m.rolls
+            pictures: m.pictures()
+            vents: m.steam_powered()
+            recipes: []
+        }
+        for r in m.recipes { rig.recipes.push(id_of("$NS:$r")) }
+        if rig.job is .Steam {
+            let .Some(kind) = rigs.kind(rig.recipes[0]) else { continue }
+            rig.items_in = kind.items_in
+            rig.items_out = kind.items_out
+            rig.tanks = [STEAM_TANK]
+        }
+        rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
+        rigs.all.push(move rig)
+    }
+    move rigs
+}

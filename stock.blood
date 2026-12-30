@@ -1,0 +1,61 @@
+namespace gregtech
+
+@derive(Copy, Eq)
+pub struct Stack {
+    pub item: u64 = 0
+    pub count: u32 = 0
+    pub meta: u32 = 0
+}
+
+@derive(Copy, Eq)
+pub struct Tank {
+    pub fluid: u64 = 0
+    pub amount: u32 = 0
+    pub size: u32 = 0
+}
+
+pub const FULL_STACK: u32 = 64
+
+pub fn Stack.is_empty(s: Stack) -> bool {
+    s.item == 0 || s.count == 0
+}
+
+pub fn Stack.of(s: Stack, count: u32) -> Stack {
+    if count == 0 { Stack {} } else { Stack { count, ..s } }
+}
+
+pub fn Stack.same(a: Stack, b: Stack) -> bool {
+    a.item == b.item && a.meta == b.meta
+}
+
+pub fn put_stack(mut slots: [Stack], s: Stack, most: u32) -> Stack {
+    let left: u32 = s.count
+    for i in 0..slots.len() {
+        if left == 0 { break }
+        let here: Stack = slots[i]
+        if !here.is_empty() && !here.same(s) || here.count >= most { continue }
+        let moved: u32 = std.num.min(most - here.count, left)
+        slots[i] = s.of(here.count + moved)
+        left -= moved
+    }
+    s.of(left)
+}
+
+pub fn pour(mut tanks: [Tank], fluid: u64, amount: u32) -> u32 {
+    let at: Option<u64> = .None
+    for i in 0..tanks.len() {
+        if tanks[i].amount > 0 && tanks[i].fluid == fluid { at = .Some(i); break }
+        if tanks[i].amount == 0 && at is .None { at = .Some(i) }
+    }
+    let .Some(i) = at else { return amount }
+    let moved: u32 = std.num.min(tanks[i].size - tanks[i].amount, amount)
+    tanks[i] = Tank { fluid, amount: tanks[i].amount + moved, size: tanks[i].size }
+    amount - moved
+}
+
+pub fn Tank.drain(mut t: Tank, most: u32) -> u32 {
+    let moved: u32 = std.num.min(t.amount, most)
+    t.amount -= moved
+    if t.amount == 0 { t.fluid = 0 }
+    moved
+}

@@ -109,3 +109,40 @@ test "bedrock prospection toggles the held item, reads one deposit per chunk and
         assert c.fluids[24].0 == 0
     }
 }
+
+test "bedrock HV and EV rigs sleep without power and deplete once per two and eight operations on average" {
+    let p: Plant = production_plant()?
+    for (name, tier, factor, chance) in [("hv", 3u8, 16u32, 2u64), ("ev", 4, 64, 8)] {
+        let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+        defer marrow.sim_close(move sim)
+        small_world(sim)
+        p.forget()
+        provide { marrow.SimHost(sim) } {
+            let _ = build(mut p, "${name}_fluid_drilling_rig", [(0, "${name}_energy_input_hatch"), (1, "ev_output_hatch")])
+            let j: u64 = part_of(p, 0, .Output)
+            let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+            let key: (i32, i32, i32) = p.machines[0].spot.chunk()
+            p.bedrock.fluids.insert(key, Deposit { kind: 3, amount: 240 })
+            p.tick()
+            assert !p.machines[0].awake && p.machines[0].work.progress == 0
+            let cost: i64 = volts(tier) * 15 / 16
+            p.machines[h].energy = cost * 20 * 512
+            p.wake(h.to_u32())
+            p.tick()
+            assert p.machines[0].awake && p.machines[0].work.progress == 1
+            p.dice = noise.SplitMix64.from_seed(1234)
+            let expected: noise.SplitMix64 = noise.SplitMix64.from_seed(1234)
+            let left: u32 = OPERATIONS
+            for batch in 0..512u32 {
+                for _ in (if batch == 0 { 1u32 } else { 0u32 })..20 { assert p.run_multi(0) }
+                assert p.machines[j].tanks[0].amount == (240 * left / OPERATIONS) * factor
+                let _ = p.machines[j].tanks[0].drain(20000)
+                if expected.next_u64() % chance == 0 { left -= 1 }
+            }
+            assert p.machines[h].energy == 0
+            restore(mut p)?
+            let .Some(d) = p.bedrock.fluids.lookup(key) else { assert false; return }
+            assert d.left == left && left < OPERATIONS
+        }
+    }
+}

@@ -198,11 +198,16 @@ priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marro
             picked.push(m)
         }
     }
-    if picked.is_empty() { return }
+    let _ = w.lay_ores(dim, cx, cz, picked, low, high)
+}
+
+priv fn World.lay_ores(w: World, dim: i32, cx: i32, cz: i32, picked: [Mark], low: i32, high: i32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if picked.is_empty() { return false }
+    let laid: bool = false
     let patch: Patch = Patch.new(low, high)
     let tall: u64 = patch.palettes.len() * 16
     let blocks: Vec<u32> = Vec.filled(tall * 256, 0)
-    if marrow.WorldRead.get_blocks(dim, cx * 16, patch.from * 16, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return }
+    if marrow.WorldRead.get_blocks(dim, cx * 16, patch.from * 16, cz * 16, 16, tall.to_u32(), 16, mut blocks.view_of_mut()) == 0 { return false }
     for m in picked {
         let s: Spot = m.spot
         if s.material == FILLER { continue }
@@ -213,10 +218,32 @@ priv fn World.place_ores(mut w: World, dim: i32, cx: i32, cz: i32) needs { marro
             if ore == 0 { break }
             patch.set(s.x, s.y, s.z, ore)
             blocks[cell] = ore
+            laid = true
             break
         }
     }
     patch.write(dim, cx, cz)
+    laid
+}
+
+pub fn World.place_vein(w: World, name: str, dim: i32, c: Cell, seed: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(n) = w.veins.all.find_index({ v => v.id == name }) else { return false }
+    let spots: Vec<Spot> = w.veins.spots(Heart { vein: n.to_u16(), x: c.x, y: c.y, z: c.z, seed })
+    let laid: bool = false
+    for cx in (c.x >> 4) - REACH_CHUNKS..=(c.x >> 4) + REACH_CHUNKS {
+        for cz in (c.z >> 4) - REACH_CHUNKS..=(c.z >> 4) + REACH_CHUNKS {
+            let (low, high): (i32, i32) = (1000, -1000)
+            let here: Vec<Mark> = []
+            for s in spots {
+                if s.x >> 4 != cx || s.z >> 4 != cz { continue }
+                low = std.num.min(low, s.y)
+                high = std.num.max(high, s.y)
+                here.push(Mark { spot: s, layer: 255 })
+            }
+            laid = w.lay_ores(dim, cx, cz, here, low, high) || laid
+        }
+    }
+    laid
 }
 
 priv fn World.survey(mut w: World, dim: i32, cx: i32, cz: i32) needs { marrow.WorldRead } {

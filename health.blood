@@ -48,6 +48,14 @@ pub fn Exposure.check(mut e: Exposure, rigs: Rigs, s: Stack, slot: u16) needs { 
     if rigs.hazards.lookup(bucket) is .Some(h) { e.sources.push(h) }
 }
 
+pub fn Health.permanent(h: Health, k: u64) -> bool {
+    HEALING[k] > 0 && h.levels[k] >= LIMITS[k] * 4
+}
+
+pub fn Health.add(mut h: Health, k: u64, more: f64) {
+    h.levels[k] = std.num.min(LIMITS[k] * 4, h.levels[k] + (more * 2.0).to_u32())
+}
+
 pub fn Health.treat(mut h: Health, radiation: bool) {
     if radiation { h.levels[5] = 0; return }
     h.remainder = 0
@@ -116,7 +124,7 @@ pub fn Health.symptoms(h: Health, player: u32, mut dice: noise.SplitMix64) needs
     symptom(player, "blindness", h.stage(10, 2, 25))
 }
 
-priv fn patient(player: u32) -> (u64, u64) needs { marrow.WorldRead } {
+pub fn patient(player: u32) -> (u64, u64) needs { marrow.WorldRead } {
     marrow.WorldRead.player_uuid(player) ?? (0, player.to_u64())
 }
 

@@ -97,6 +97,15 @@ priv fn Plant.hint_to_add(p: Plant, i: u32, held: u64) -> ToolHint needs { marro
     h
 }
 
+priv fn hint_to_turn(cell: Cell, state: u32) -> ToolHint needs { marrow.WorldRead } {
+    let h: ToolHint = ToolHint { cell, grid: true }
+    let name: str = block_name(state)
+    let now: str = prop_of(state, "facing")
+    let ways: [u64; 6] = if TURNS_ALL_WAYS.split(" ").contains(name) { [1; 6] } else if TURNS_FLAT.split(" ").contains(name) { [0, 0, 1, 1, 1, 1] } else if name == "minecraft:hopper" { [1, 0, 1, 1, 1, 1] } else { [0; 6] }
+    for side in 0..6u64 { if ways[side] != 0 && FACES[side] != now { h.signs[side] = TURN_FRONT } }
+    h
+}
+
 priv fn Mod.hint_for(m: Mod, player: u32) -> Option<ToolHint> needs { marrow.WorldRead } {
     let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, main_hand(player)))
     let tool: str = if m.tools.lookup(held.item) is .Some(t) { m.kinds[t.kind].like.clone() } else { "" }
@@ -105,9 +114,12 @@ priv fn Mod.hint_for(m: Mod, player: u32) -> Option<ToolHint> needs { marrow.Wor
     let sneaks: bool = v.flags & marrow.PLAYER_FLAG_SNEAKING != 0
     if tool.is_empty() && !adds && !(held.is_empty() && sneaks) { return .None }
     let .Some(hit) = User { player, dim: marrow.WorldRead.player_dim(player), slot: 0, creative: false }.sees() else { return .None }
-    let .Some(i) = m.plant.find(Place { dim: hit.dim, cell: Cell { x: hit.x, y: hit.y, z: hit.z } }) else { return .None }
-    let h: ToolHint = if adds { m.plant.hint_to_add(i, held.item) } else { m.plant.hint(i, tool, sneaks) }
-    if h.grid || h.signs != [0; 6] { .Some(h) } else { .None }
+    let cell: Cell = Cell { x: hit.x, y: hit.y, z: hit.z }
+    let h: ToolHint = match m.plant.find(Place { dim: hit.dim, cell }) {
+        .Some(i) => if adds { m.plant.hint_to_add(i, held.item) } else { m.plant.hint(i, tool, sneaks) },
+        .None => if tool == "wrench" && !sneaks { hint_to_turn(cell, hit.block_id) } else { ToolHint {} },
+    }
+    if h.signs == [0; 6] { .None } else { .Some(h) }
 }
 
 pub fn Mod.serve_hints(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {

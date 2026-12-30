@@ -74,6 +74,25 @@ pub fn Plant.deposit(mut p: Plant, i: u32, s: Stack, preview: bool) -> u32 {
     if store.voiding { s.count } else { moved }
 }
 
+pub fn Mod.take_out(mut m: Mod, ev: marrow.EventContext) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(i) = m.plant.find(Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }) else { return }
+    let n: u64 = i.to_u64()
+    let kind: StoreKind = m.plant.rig(i).store
+    if !(kind is .Chest | .CreativeChest) || ev.face != m.plant.machines[n].facing { return }
+    if m.tools.lookup(ev.item_hash) is .Some(t) { if m.kinds[t.kind].like == "wrench" { return } }
+    let here: Stack = m.plant.machines[n].items[0]
+    if here.is_empty() { return }
+    let taken: u32 = if ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { std.num.min(here.count, most_of(here.item, here.meta)) } else { 1 }
+    if kind == .Chest { m.plant.machines[n].items[0] = here.of(here.count - taken) }
+    give(ev.player_id, here.of(taken))
+    m.plant.wake(i)
+}
+
+pub fn on_block_attack() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    with_mod { m => m.take_out(ev) }
+}
+
 pub fn Plant.store_fluid(mut p: Plant, i: u32, fluid: u64, amount: u32) -> u32 {
     if p.rig(i).store == .CreativeTank { return amount }
     let n: u64 = i.to_u64()

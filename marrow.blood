@@ -12,7 +12,31 @@ Mod {
     caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .InputWrite, .Render, .Assets]
     hooks: [
         .Init, .ServerTick, .ChunkDecorate, .FeaturePlace, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad,
-        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .WorldRenderInstanced, .PlayerLeave, .ItemTooltip, .LivingDamaged, .CraftEval, .ProjectileEvent, .CombatDamage, .EntitySpawn, .ClientTick,
+        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .WorldRenderInstanced, .PlayerLeave, .ItemTooltip, .LivingDamaged, .CraftEval, .ProjectileEvent, .CombatDamage, .EntitySpawn, .ClientTick, .BlockAttack, .CommandExec,
     ]
     deps: []
+    commands: [
+        Command { name: "gtceu", children: [
+            Literal { name: "place_vein", perm_level: 3, children: [
+                Arg { name: "vein", kind: .Ident, executable: true, children: [Arg { name: "position", kind: .BlockPos, executable: true }] }
+            ] }
+        ] },
+        Command { name: "medical_condition", children: [
+            Literal { name: "query", executable: true, children: [Arg { name: "targets", kind: .Player, perm_level: 2, executable: true }] },
+            Literal { name: "clear", perm_level: 3, executable: true, children: [
+                Arg { name: "targets", kind: .Players, executable: true, children: [Arg { name: "condition", kind: .Word, executable: true }] }
+            ] },
+            Literal { name: "apply", perm_level: 2, children: [
+                Arg { name: "targets", kind: .Players, children: [
+                    Arg { name: "condition", kind: .Word, executable: true, children: [Arg { name: "progression_multiplier", kind: .Float, min: 0.0, executable: true }] }
+                ] }
+            ] }
+        ] },
+        Command { name: "environmental_hazard", perm_level: 3, children: [
+            Literal { name: "place", children: [
+                Arg { name: "source", kind: .BlockPos, children: [Arg { name: "strength", kind: .Int, min: 1, max: 4000000, executable: true }] }
+            ] },
+            Literal { name: "clear", children: [Arg { name: "source", kind: .BlockPos, executable: true }] }
+        ] }
+    ]
 }

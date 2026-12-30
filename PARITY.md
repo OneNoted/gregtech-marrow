@@ -13,7 +13,7 @@ The numbers come from the running original, not from its source.
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
-| Covers | 67 | 0 |
+| Covers | 67 | 67 |
 | Sounds | 39 | 39 |
 | Names and tooltips, in six languages | 8,808 | 8,808 |
 
@@ -26,7 +26,7 @@ An age is done when it can be played from its first item to its last one in surv
 | 1. Stone | Materials and their forms, ores in the world, rubber trees, stones, hand tools, armour | done |
 | 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | works, a play-through in survival is still missing |
 | 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | works, a play-through in survival is still missing |
-| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | turbines, engines, substation, terminal, prospector and armour work, the rest is in work |
+| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | everything works, a play-through in survival is still missing |
 | 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | the large machines, lasers and the active transformer work |
 | 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | open |
 | 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | open |
@@ -44,6 +44,10 @@ An age is done when it can be played from its first item to its last one in surv
 - The brewery does not brew potions, because a potion is not a fluid here yet.
 - The nano and quark suits do not change their look when an advanced chestplate is worn with them.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
+
+- Coils, glass, casings and lamps do not join their textures with their neighbours (Marrow issue 4092).
+- Capes, as Marrow has no way to give a player one.
+- A hatch in a burning firebox shows no fire of its own.
 
 ## Different on purpose
 

@@ -8,10 +8,15 @@ const read = (path: string): Words => JSON.parse(readFileSync(path, "utf8"))
 const [generated, written] = originals.split(",")
 const english = read(`${generated}/en_us.json`)
 const own = read(ours)
-const unused = /^(config|command|curios|ldlib|gtceu\.(jei|top|placeholder_info)|(block|item|entity)\.gtceu\.[^.]+$)/
+const unused = /^(config|command\\.gtceu\\.(cape|dump_data|share_prospection_data)|curios|ldlib|gtceu\.(jei|top|placeholder_info)|(block|item|entity)\.gtceu\.[^.]+$)/
 const texts = Object.keys(english).filter(key => !unused.test(key) && !(key in own))
 const patterns = Object.keys(own).filter(key => /^item\.gtceu\.\w+$/.test(key) && english[key]?.includes("%s"))
-const filled = (words: Words) => Object.fromEntries(patterns.filter(key => words[key]).map(key => [key.replace("item.gtceu.", "gtceu.filled."), words[key]]))
+const keys = Object.keys(english).filter(key => key.startsWith("gtceu.key."))
+const filled = (words: Words) => Object.fromEntries([
+  ...patterns.map(key => [key.replace("item.gtceu.", "gtceu.filled."), words[key]]),
+  ...keys.map(key => [key.replace("gtceu.key.", "key.gtceu."), words[key]]),
+  ["key.category.gtceu.keys", "GregTech CEu"],
+].filter(([, text]) => text))
 const save = (folder: string, language: string, words: Words) => {
   mkdirSync(`${out}/${folder}/lang`, { recursive: true })
   writeFileSync(`${out}/${folder}/lang/${language}.json`, JSON.stringify(words, null, 1) + "\n")

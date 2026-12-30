@@ -22,4 +22,9 @@ The lab scenes are `primitives` and `production` in `weigh/multi_steps.py`. They
 
 ## Presentation
 
-The controller has its normal working state. Hatches retain their own models. A full block mimic would hide the overlay. Marrow's client material slots can replace just the base textures, but require the Render capability and a client update when ownership changes. The current manifest lacks that capability. Dynamic fireboxes, the furnace lava surface and looping machine sounds are still missing. Smoke and crackles use world events.
+A hatch in a finished multiblock wears the casing of its controller. The server sends each player the coat of every nearby machine: its paint, its kind, the controller it belongs to, and whether it sits in the firebox row. The client gives these to `Gpu.set_block_materials`, which swaps only the hull textures and keeps the picture of the hatch on top. In boilers and the steam oven, the row below the controller takes the look of the firebox. Coke oven hatches keep their own look. See `outfits.blood` and `paint.blood`.
+
+Coils, fireboxes, engine intakes and other blocks that can glow do so while the controller works. The cells are collected when the structure forms. The changes the mod makes itself are remembered in `Structures.own`, so they do not cause another look at the whole structure.
+
+`showcase.blood` draws the lava in the primitive blast furnace, the fluid in the large mixer and chemical bath, and what super chests and tanks hold.
+

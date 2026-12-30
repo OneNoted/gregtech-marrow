@@ -110,13 +110,16 @@ pub fn on_chunk_decorate() needs { marrow.Core, marrow.Data, marrow.WorldRead, m
     if !layers_of(ev.dim).is_empty() { with_mod { m => m.decorate(ev) } }
 }
 
-priv fn Mod.decorate(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.open_world(mut m: Mod) needs { marrow.Core, marrow.Data, marrow.WorldRead } {
     let seed: u64 = marrow.Core.rng_seed()
-    if m.worlds.is_empty() || m.worlds[0].veins.seed != seed {
-        let w: World = World.open(m.materials, seed) catch { BadMaterial { .. } => return }
-        m.worlds = [move w]
-    }
-    m.worlds[0].decorate(marrow.chunk_gen_stage(ev), ev.dim, ev.cx, ev.cz)
+    if !m.worlds.is_empty() && m.worlds[0].veins.seed == seed { return }
+    let w: World = World.open(m.materials, seed) catch { BadMaterial { .. } => return }
+    m.worlds = [move w]
+}
+
+priv fn Mod.decorate(mut m: Mod, ev: marrow.EventContext) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    m.open_world()
+    if !m.worlds.is_empty() { m.worlds[0].decorate(marrow.chunk_gen_stage(ev), ev.dim, ev.cx, ev.cz) }
 }
 
 pub fn on_feature_place(ev: marrow.FeaturePlaceEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -280,8 +283,10 @@ pub fn on_world_load() needs { marrow.Core } {
     with_mod { m => m.forget() }
 }
 
-priv fn Mod.open_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+priv fn Mod.wake_world(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     m.opened = true
+    m.open_world()
+    m.offer_words()
     m.plant.book = RecipeBook.load()
     m.plant.read_biomes()
     m.plant.bedrock.biomes()
@@ -312,7 +317,7 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
 
 pub fn on_server_tick() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Net, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     with_mod { m =>
-        if !m.opened { m.open_world() }
+        if !m.opened { m.wake_world() }
         m.tick()
         m.run_plant()
     }

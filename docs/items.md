@@ -62,3 +62,22 @@ With its default settings the original deletes 85 recipes of the game: blocks pa
 ## Treasure
 
 `treasure.blood` holds the nine chests the original adds to. Every stack drawn from the first pool of such a chest is swapped for one of ours with the chance ours have among all entries, which gives the same odds as adding them to the pool.
+
+## The grid and the outlines
+
+With a tool, a cover or a pipe in hand, the face of a machine shows a grid of nine fields. The middle stands for the side you look at, the four edges for the sides next to it, the corners for the far side. A sign in each field says what a click there will do. `hints.blood` works out the signs on the server every four ticks, and only for players who hold something that needs them. `outlines.blood` draws them, so moving the crosshair never waits for the server.
+
+Ordinary blocks that a wrench can turn show the same grid.
+
+The outline of a block takes the colour of its material or voltage. A tool with an area outlines every block it will take.
+
+## Commands
+
+| Command | Right | What it does |
+| --- | --- | --- |
+| `/gtceu place_vein <vein> [x y z]` | 3 | puts an ore vein into the stone |
+| `/medical_condition query [player]` | none, 2 for others | lists illnesses |
+| `/medical_condition apply <players> <condition> [amount]` | 2 | adds to an illness |
+| `/medical_condition clear [players] [condition]` | 3 | heals |
+| `/environmental_hazard place <x y z> <amount>`, `clear <x y z>` | 3 | pollutes or cleans the air of a chunk |
+

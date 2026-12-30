@@ -27,9 +27,9 @@ dripstone_block|pointed_dripstone|4
 hay_block|wheat|9
 """
 
-priv const TURNS_ALL_WAYS: str = "minecraft:piston minecraft:sticky_piston minecraft:dropper minecraft:dispenser minecraft:observer"
+pub const TURNS_ALL_WAYS: str = "minecraft:piston minecraft:sticky_piston minecraft:dropper minecraft:dispenser minecraft:observer"
 priv const JOINED: str = "extended=true short=true short=false type=left type=right part=head part=foot half=upper half=lower"
-priv const TURNS_FLAT: str = "minecraft:furnace minecraft:carved_pumpkin minecraft:jack_o_lantern minecraft:chest minecraft:trapped_chest minecraft:ender_chest"
+pub const TURNS_FLAT: str = "minecraft:furnace minecraft:carved_pumpkin minecraft:jack_o_lantern minecraft:chest minecraft:trapped_chest minecraft:ender_chest"
 
 pub fn read_crushed() -> Map<u64, (u64, i64)> {
     let out: Map<u64, (u64, i64)> = Map.new()

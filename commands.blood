@@ -1,0 +1,121 @@
+namespace gregtech
+
+pub const CONDITIONS: [str; 12] = [
+    "chemical_burns", "poison", "weak_poison", "irritant", "nausea", "carcinogen", "asbestosis", "arsenicosis", "silicosis", "berylliosis", "methanol_poisoning", "carbon_monoxide_poisoning",
+]
+priv const GAME_MASTER: u8 = 2
+priv const ADMIN: u8 = 3
+
+pub struct Wish {
+    pub words: Vec<str>
+    pub sender: u32
+    pub level: u8
+    pub targets: Vec<u32>
+}
+
+priv fn told(key: str, args: Vec<str>) -> str {
+    let parts: Vec<str> = []
+    for a in args { parts.push(if a.starts_with("{") { a.clone() } else { "\"$a\"" }) }
+    "{\"translate\":\"command.gtceu.$key\",\"with\":[${std.text.join(parts, ",")}]}"
+}
+
+priv fn coordinate(word: str, own: f64) -> Option<i32> {
+    let near: bool = word.starts_with("~")
+    if word == "~" { return .Some(std.f64.floor(own).to_i32()) }
+    let n: i32 = std.num.parse_i32(if near { word[1..].clone() } else { word.clone() }) catch { _ => return .None }
+    .Some(if near { std.f64.floor(own).to_i32() + n } else { n })
+}
+
+priv fn Wish.place(o: Wish, from: u64) -> Option<Cell> needs { marrow.WorldRead } {
+    let own: marrow.Vec3d = marrow.WorldRead.player_pos(o.sender)
+    if o.words.len() <= from { return .Some(Cell { x: std.f64.floor(own.x).to_i32(), y: std.f64.floor(own.y).to_i32(), z: std.f64.floor(own.z).to_i32() }) }
+    if o.words.len() < from + 3 { return .None }
+    let (.Some(x), .Some(y), .Some(z)) = (coordinate(o.words[from], own.x), coordinate(o.words[from + 1], own.y), coordinate(o.words[from + 2], own.z)) else { return .None }
+    .Some(Cell { x, y, z })
+}
+
+priv fn Mod.place_vein(mut m: Mod, o: Wish) -> Option<str> needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(c) = o.place(3) else { return .None }
+    m.open_world()
+    if m.worlds.is_empty() { return .None }
+    let name: str = o.words[2].replace("$NS:", "")
+    let done: bool = m.worlds[0].place_vein(name, marrow.WorldRead.player_dim(o.sender), c, m.dice.next_u64())
+    .Some(told("place_vein.${if done { "success" } else { "failure" }}", ["$NS:$name", "${c.x}, ${c.y}, ${c.z}"]))
+}
+
+pub fn Health.told(h: Health, name: str) -> Vec<str> {
+    let out: Vec<str> = [told("medical_condition.get${if h == (Health {}) { ".empty" } else { "" }}", [name.clone()])]
+    for k in 0..CONDITIONS.len() {
+        if h.levels[k] == 0 { continue }
+        let seconds: u32 = h.levels[k] / 2
+        out.push(told("medical_condition.get.element${if h.permanent(k) { ".permanent" } else { "" }}", ["{\"translate\":\"gtceu.medical_condition.${CONDITIONS[k]}\"}", "${seconds / 60}", "${seconds % 60}"]))
+    }
+    move out
+}
+
+priv fn Mod.medical(mut m: Mod, o: Wish) -> Vec<str> needs { marrow.WorldRead } {
+    let targets: Vec<u32> = if o.targets.is_empty() { [o.sender] } else { o.targets.clone() }
+    let which: Option<u64> = .None
+    for k in 0..CONDITIONS.len() { if o.words.len() > 3 && CONDITIONS[k] == o.words[3] { which = .Some(k) } }
+    if o.words.len() > 3 && which is .None { return [] }
+    let out: Vec<str> = []
+    for who in targets {
+        let id: (u64, u64) = patient(who)
+        let h: Health = m.plant.patients.lookup(id) ?? Health {}
+        match o.words[1] {
+            "query" => { for one in h.told(marrow.WorldRead.player_name(who)) { out.push(one.clone()) }; continue },
+            "clear" => if which is .Some(k) { h.levels[k] = 0 } else { h = Health {} },
+            _ => if which is .Some(k) { h.add(k, if o.words.len() > 4 { std.num.parse_f64(o.words[4]) ?? 1.0 } else { 1.0 }) },
+        }
+        m.plant.patients.insert(id, h)
+    }
+    if !out.is_empty() { return move out }
+    let count: str = "\"${targets.len()}\""
+    [if o.words[1] == "clear" { "{\"translate\":\"commands.effect.clear.everything.success.multiple\",\"with\":[$count]}" } else { "{\"translate\":\"commands.effect.give.success.multiple\",\"with\":[\"1\",$count]}" }]
+}
+
+priv fn Mod.hazard(mut m: Mod, o: Wish) -> Vec<str> needs { marrow.WorldRead } {
+    let .Some(c) = o.place(2) else { return [] }
+    let chunk: (i32, i32, i32) = (Place { dim: marrow.WorldRead.player_dim(o.sender), cell: c }).chunk()
+    if o.words[1] == "clear" { let _ = m.plant.air.zones.remove(chunk) } else {
+        if o.words.len() < 6 { return [] }
+        m.plant.pollute(chunk, (std.num.parse_u32(o.words[5]) ?? 0) * 1000)
+    }
+    ["{\"translate\":\"gtceu.medical_condition.carbon_monoxide_poisoning\"}"]
+}
+
+pub fn Mod.obey(mut m: Mod, o: Wish) -> Vec<str> needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    if o.words.len() < 2 { return [] }
+    match o.words[0] {
+        "gtceu" if o.words[1] == "place_vein" && o.words.len() > 2 && o.level >= ADMIN => if m.place_vein(o) is .Some(line) { [line] } else { [] },
+        "medical_condition" if o.words[1] == "query" && (o.words.len() == 2 || o.level >= GAME_MASTER) => m.medical(o),
+        "medical_condition" if o.words[1] == "clear" && o.level >= ADMIN || o.words[1] == "apply" && o.words.len() > 3 && o.level >= GAME_MASTER => m.medical(o),
+        "environmental_hazard" if (o.words[1] is "place" | "clear") && o.level >= ADMIN => m.hazard(o),
+        _ => [],
+    }
+}
+
+pub fn Mod.offer_words(m: Mod) needs { marrow.Core } {
+    let veins: Vec<str> = []
+    for w in m.worlds { for v in w.veins.all { veins.push("$NS:${v.id}") } }
+    let _ = marrow.Core.command_suggestions_set("gtceu", "vein", 0, std.text.join(veins, "\n"))
+    let names: Vec<str> = []
+    for name in CONDITIONS { names.push(name.clone()) }
+    let _ = marrow.Core.command_suggestions_set("medical_condition", "condition", 0, std.text.join(names, "\n"))
+}
+
+pub fn on_command_exec() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let sent: marrow.CommandEvent = marrow.current_command_event()
+    if !(sent.text.starts_with("gtceu ") || sent.text.starts_with("medical_condition ") || sent.text.starts_with("environmental_hazard ")) { return }
+    let ids: [ai.EntityId; 256] = [ai.ENTITY_NULL; 256]
+    let targets: Vec<u32> = []
+    for n in 0..std.num.clamp(marrow.WorldRead.command_arg_entities("targets", mut ids), 0, 256).to_u64() {
+        if marrow.entity_player_id(ids[n]) is .Some(who) { targets.push(who) }
+    }
+    let order: Wish = Wish { words: sent.text.split(" "), sender: sent.sender_id, level: sent.perm_level, targets: move targets }
+    let answers: Vec<str> = []
+    with_mod { m => answers = m.obey(order) }
+    if answers.is_empty() { return }
+    marrow.Core.cancel_event()
+    for line in answers { let _ = marrow.WorldWrite.command_send_success(line, false) }
+}

@@ -140,7 +140,7 @@ priv const SUIT_KEYS: [(str, u16); 6] = [("enable_jetpack", 71), ("armor_hover",
 
 pub fn register_suits(mut b: content.ContentPackBuilder) {
     for (name, key) in SUIT_KEYS {
-        b.add_keybind(NS, name, "GregTech", content.KeybindDef { id_hash: 0, name_off: 0, name_len: 0, category_off: 0, category_len: 0, default_key: key, mod_mask: 0, context: content.KEYCTX_INGAME })
+        b.add_keybind(NS, name, "$NS:keys", content.KeybindDef { id_hash: 0, name_off: 0, name_len: 0, category_off: 0, category_len: 0, default_key: key, mod_mask: 0, context: content.KEYCTX_INGAME })
     }
 }
 

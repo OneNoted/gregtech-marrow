@@ -125,13 +125,13 @@ pub fn Mod.pace_of(mut m: Mod, state: u32) -> f64 needs { marrow.Data, marrow.Wo
 
 pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     for player in players() {
-        let .Some(v) = marrow.WorldRead.player_vitals(player) else { continue }
-        let pace: f64 = 0.0
-        if v.flags & (marrow.PLAYER_FLAG_ON_GROUND | marrow.PLAYER_FLAG_IN_WATER | marrow.PLAYER_FLAG_SNEAKING) == marrow.PLAYER_FLAG_ON_GROUND {
-            let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
-            pace = m.pace_of(marrow.WorldRead.get_block(marrow.WorldRead.player_dim(player), std.f64.floor(at.x).to_i32(), std.f64.floor(at.y - 0.00001).to_i32(), std.f64.floor(at.z).to_i32()))
-        }
+        let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+        let pace: f64 = m.pace_of(marrow.WorldRead.get_block(marrow.WorldRead.player_dim(player), std.f64.floor(at.x).to_i32(), std.f64.floor(at.y - 0.00001).to_i32(), std.f64.floor(at.z).to_i32()))
         let k: u64 = m.flyer(player)
+        if pace != 0.0 {
+            let .Some(v) = marrow.WorldRead.player_vitals(player) else { continue }
+            if v.flags & (marrow.PLAYER_FLAG_ON_GROUND | marrow.PLAYER_FLAG_IN_WATER | marrow.PLAYER_FLAG_SNEAKING) != marrow.PLAYER_FLAG_ON_GROUND { pace = 0.0 }
+        }
         if m.flyers[k].pace == pace { continue }
         m.flyers[k].pace = pace
         let who: ai.EntityId = marrow.player_entity(player)

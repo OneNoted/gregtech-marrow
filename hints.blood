@@ -106,13 +106,20 @@ priv fn hint_to_turn(cell: Cell, state: u32) -> ToolHint needs { marrow.WorldRea
     h
 }
 
+pub fn Plant.has_near(p: Plant, dim: i32, at: marrow.Vec3d) -> bool {
+    let (x, z): (i32, i32) = (std.f64.floor(at.x).to_i32() >> 4, std.f64.floor(at.z).to_i32() >> 4)
+    for dx in -1..=1i32 { for dz in -1..=1i32 { if p.by_chunk.contains((dim, x + dx, z + dz)) { return true } } }
+    false
+}
+
 priv fn Mod.hint_for(m: Mod, player: u32) -> Option<ToolHint> needs { marrow.WorldRead } {
     let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, main_hand(player)))
     let tool: str = if m.tools.lookup(held.item) is .Some(t) { m.kinds[t.kind].like.clone() } else { "" }
     let adds: bool = m.plant.covers.types.contains(held.item) || m.plant.rigs.by_block.contains(held.item)
+    if tool.is_empty() && !adds && (!held.is_empty() || !m.plant.has_near(marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player))) { return .None }
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return .None }
     let sneaks: bool = v.flags & marrow.PLAYER_FLAG_SNEAKING != 0
-    if tool.is_empty() && !adds && !(held.is_empty() && sneaks) { return .None }
+    if held.is_empty() && !sneaks { return .None }
     let .Some(hit) = User { player, dim: marrow.WorldRead.player_dim(player), slot: 0, creative: false }.sees() else { return .None }
     let cell: Cell = Cell { x: hit.x, y: hit.y, z: hit.z }
     let h: ToolHint = match m.plant.find(Place { dim: hit.dim, cell }) {

@@ -27,7 +27,7 @@ priv fn machine_word(book: Book, m: u64, word: str) -> Option<Stuff> fails { Bad
         }
     }
     let s: Stuff = Stuff { what: id_of(id), kind }
-    if name.len() == 2 { s.data = id_of(name[1].replace("]", "")) }
+    if name.len() == 2 { s.data = if name[1] is "new_tool]" | "undamaged]" { UNUSED } else { id_of(name[1].replace("]", "")) } }
     if pile.len() == 2 { s.amount = number(pile[1])? }
     if word.starts_with("!") { s.chance = 0 }
     if roll.len() == 2 {

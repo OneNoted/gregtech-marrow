@@ -1,0 +1,180 @@
+namespace gregtech
+
+priv const NAME: str = "minecraft:custom_name"
+priv const SCRAP_EU: i64 = 30
+priv const CANNER_EU: i64 = 4
+priv const PRESS_EU: i64 = 4
+pub const STUDIED: str = "gtceu:research"
+priv const PIECES: str = "sword=2 pickaxe=3 shovel=1 axe=3 hoe=2 mining_hammer=6 spade=3 scythe=3 saw=2 hammer=6 mallet=6 wrench=4 file=2 crowbar=1 screwdriver=1 mortar=2 knife=1 butchery_knife=4"
+
+pub struct Scrap {
+    pub pieces: u32
+    pub mass: u32
+    pub dusts: [u64; 3]
+    pub arc: Option<(u32, u64, u64)> = .None
+}
+
+pub fn Book.scraps(book: Book) -> Map<u64, Scrap> {
+    let out: Map<u64, Scrap> = Map.new()
+    for word in PIECES.split(" ") {
+        let c: Vec<str> = word.split("=")
+        for m in 0..book.materials.all.len() {
+            let .Some(tool) = book.at(c[0], m) else { continue }
+            let mat: view Material = book.materials.all[m]
+            let arc: Option<(u32, u64, u64)> = .None
+            if mat.ingot is .Some(ingot) {
+                if book.materials.by_name.lookup(ingot.arc_smelts_into) is .Some(a) {
+                    arc = .Some((book.materials.all[a.to_u64()].mass, book.hash("ingot", a.to_u64()), book.hash("nugget", a.to_u64())))
+                }
+            }
+            out.insert(id_of(book.ids[tool]), Scrap { pieces: std.num.parse_u32(c[1]) ?? 0, mass: mat.mass, dusts: [book.hash("dust", m), book.hash("small_dust", m), book.hash("tiny_dust", m)], arc })
+        }
+    }
+    move out
+}
+
+priv fn Book.hash(book: Book, form: str, m: u64) -> u64 {
+    if book.at(form, m) is .Some(at) { id_of(book.ids[at]) } else { 0 }
+}
+
+priv fn exact(s: RecipeSlot) -> Stuff {
+    Stuff { kind: EXACT, what: s.what, data: s.meta.to_u64() }
+}
+
+priv fn exactly(s: Stack) -> Stuff {
+    Stuff { kind: EXACT, what: s.item, data: s.meta.to_u64() }
+}
+
+priv fn some(what: u64, amount: u32) -> Stuff {
+    Stuff { kind: ITEM, what, amount }
+}
+
+pub fn RecipeBook.add(mut book: RecipeBook, kind: u64, ticks: u32, eu: i64, inputs: [Stuff], outputs: [Stuff]) -> Option<u64> {
+    if outputs.is_empty() { return .None }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in [kind, ticks.to_u64(), eu.to_u64(), inputs.len()] { b.push_u64_le(v) }
+    for side in [inputs, outputs] {
+        for s in side { for v in [s.kind.to_u64(), s.what, s.data, s.amount.to_u64(), s.chance.to_u64()] { b.push_u64_le(v) } }
+    }
+    let id: u64 = std.hash.xxh64(b.view_of(), 0)
+    if book.added.lookup(id) is .Some(known) { return .Some(known) }
+    let start: u64 = book.table.stuff.len()
+    for side in [inputs, outputs] { for s in side { book.table.stuff.push(s) } }
+    let end: u64 = book.table.stuff.len()
+    book.table.recipes.push(MachineRecipe { id, kind, category: kind, ticks, eu, start, outputs: start + inputs.len(), conditions: end, end })
+    let at: u64 = book.table.recipes.len() - 1
+    book.added.insert(id, at)
+    .Some(at)
+}
+
+pub fn Plant.drafts_in_use(p: Plant) -> MachineTable {
+    let out: MachineTable = MachineTable {}
+    for m in p.machines {
+        let .Some(n) = m.work.recipe else { continue }
+        let r: MachineRecipe = p.book.table.recipes[n]
+        if !m.alive || !p.book.added.contains(r.id) || out.recipes.find_index({ o => o.id == r.id }) is .Some(_) { continue }
+        let start: u64 = out.stuff.len()
+        for s in p.book.table.stuff.view_of()[r.start..r.end] { out.stuff.push(s) }
+        out.recipes.push(MachineRecipe { start, outputs: start + r.outputs - r.start, conditions: start + r.end - r.start, end: start + r.end - r.start, ..r })
+    }
+    move out
+}
+
+pub fn RecipeBook.adopt(mut book: RecipeBook, drafts: MachineTable, metas: Map<u32, u32>) {
+    for r in drafts.recipes {
+        let stuff: Vec<Stuff> = []
+        for s in drafts.stuff.view_of()[r.start..r.end] {
+            stuff.push(if s.kind == EXACT { Stuff { data: (metas.lookup(s.data.to_u32()) ?? 0).to_u64(), ..s } } else { s })
+        }
+        let split: u64 = r.outputs - r.start
+        if book.add(r.kind, r.ticks, r.eu, stuff[..split], stuff[split..]) is .Some(at) { book.table.recipes[at].id = r.id; book.added.insert(r.id, at) }
+    }
+}
+
+priv fn Plant.scrap(mut p: Plant, kind: u64, s: RecipeSlot, arc: bool) -> Option<u64> needs { marrow.WorldRead } {
+    let .Some(info) = p.rigs.scraps.lookup(s.what) else { return .None }
+    let .Some(d) = marrow.WorldRead.item_details_for(s.what, s.meta) else { return .None }
+    if d.max_damage == 0 || d.damage >= d.max_damage { return .None }
+    let amount: f32 = (d.max_damage - d.damage).to_f32() / d.max_damage.to_f32() * info.pieces.to_f32()
+    let whole: u32 = amount.to_u32()
+    let out: Vec<Stuff> = []
+    if arc {
+        let .Some((mass, ingot, nugget)) = info.arc else { return .None }
+        let ticks: u32 = (mass.to_f32() * amount).to_u32() * 2
+        let rest: u32 = ((amount - whole.to_f32()) * 9.0).to_u32()
+        if whole > 0 { out.push(some(ingot, whole)) }
+        if rest > 0 { out.push(some(nugget, rest)) }
+        return p.book.add(kind, ticks, SCRAP_EU, [exact(s), Stuff { kind: FLUID, what: id_of("gtceu:oxygen"), amount: ticks }], out)
+    }
+    let rest: u32 = ((amount - whole.to_f32()) * 36.0).to_u32()
+    let small: bool = rest % 4 >= rest % 9
+    let left: u32 = rest / (if small { 9 } else { 4 })
+    if whole > 0 { out.push(some(info.dusts[0], whole)) }
+    if left > 0 { out.push(some(info.dusts[if small { 1 } else { 2 }], left)) }
+    p.book.add(kind, (info.mass.to_f32() * amount).to_u32() * 2, SCRAP_EU, [exact(s)], out)
+}
+
+priv fn canning(amount: u32) -> u32 {
+    std.num.max(16, amount / 64)
+}
+
+priv fn Plant.can(mut p: Plant, kind: u64, s: RecipeSlot, fluids: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.rigs.buckets.full.lookup(s.what) is .Some(fluid) {
+        return p.book.add(kind, canning(BUCKET), CANNER_EU, [exact(s)], [some(id_of(EMPTY_BUCKET), 1), Stuff { kind: FLUID, what: fluid, amount: BUCKET }])
+    }
+    let (inside, held): (u64, u32) = fluid_in(s.meta)
+    if held > 0 {
+        return p.book.add(kind, canning(held), CANNER_EU, [exact(s)], [some(s.what, 1), Stuff { kind: FLUID, what: inside, amount: held }])
+    }
+    for f in fluids {
+        let full: Option<(Stack, u32)> = .None
+        if s.what == id_of(EMPTY_BUCKET) {
+            if f.amount >= BUCKET { if p.rigs.buckets.of.lookup(f.what) is .Some(b) { full = .Some((Stack { item: b, count: 1 }, BUCKET)) } }
+        } else if p.rigs.vessels.kinds.lookup(s.what) is .Some(v) {
+            let amount: u32 = std.num.min(f.amount, v.size)
+            let bears: bool = if p.rigs.fluids.lookup(f.what) is .Some(fact) { v.bears.holds(fact) } else { false }
+            if bears && (!v.whole || amount == v.size) { if p.rigs.vessels.filled(s.what, f.what, amount) is .Some(made) { full = .Some((made, amount)) } }
+        }
+        if full is .Some(one) { return p.book.add(kind, canning(one.1), CANNER_EU, [exact(s), Stuff { kind: FLUID, what: f.what, amount: one.1 }], [exactly(one.0)]) }
+    }
+    .None
+}
+
+priv fn name_of(meta: u32) -> Vec<u8> needs { marrow.WorldRead } {
+    let room: [u8; 1024] = [0; 1024]
+    if meta == 0 { return [] }
+    let size: i64 = marrow.WorldRead.component_read(meta, id_of(NAME), mut room)
+    if size <= 0 || size > 1024 { [] } else { room[..size.to_u64()].to_vec() }
+}
+
+priv fn RecipeBook.name(mut book: RecipeBook, kind: u64, items: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let mold: u64 = id_of("gtceu:name_casting_mold")
+    let .Some(m) = items.find_index({ s => s.what == mold && s.meta != 0 }) else { return .None }
+    let name: Vec<u8> = name_of(items[m].meta)
+    let .Some(n) = items.find_index({ s => s.what != mold }) else { return .None }
+    let made: Stack = Stack { item: items[n].what, count: 1, meta: items[n].meta }
+    if name.is_empty() || !made.mark(NAME, name) { return .None }
+    book.add(kind, 40, PRESS_EU, [Stuff { chance: 0, ..exact(items[m]) }, exact(items[n])], [exactly(made)])
+}
+
+pub fn Plant.invent(mut p: Plant, kind: u64, items: [RecipeSlot], fluids: [RecipeSlot]) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let arc: bool = kind == id_of("gtceu:arc_furnace")
+    if kind == id_of("gtceu:forming_press") { return p.book.name(kind, items) }
+    let cans: bool = kind == id_of("gtceu:canner")
+    if !arc && !cans && kind != id_of("gtceu:macerator") { return .None }
+    for s in items {
+        let found: Option<u64> = if cans { p.can(kind, s, fluids) } else { p.scrap(kind, s, arc) }
+        if found is .Some(_) { return found }
+    }
+    .None
+}
+
+pub fn slot_of(s: Stack) -> RecipeSlot needs { marrow.WorldRead } {
+    RecipeSlot { what: s.item, amount: s.count, meta: s.meta, data: if s.meta == 0 { UNUSED } else { mark_of(s) } }
+}
+
+priv fn mark_of(s: Stack) -> u64 needs { marrow.WorldRead } {
+    if noted(s.meta, STUDIED) is .Some(research) { return research.to_u64() }
+    let .Some(d) = marrow.WorldRead.item_details_for(s.item, s.meta) else { return 0 }
+    if d.damage == 0 { UNUSED } else { 0 }
+}

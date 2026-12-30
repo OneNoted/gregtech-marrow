@@ -5,6 +5,7 @@ pub struct RecipeSlot {
     pub what: u64
     pub amount: u32
     pub data: u64 = 0
+    pub meta: u32 = 0
 }
 
 pub struct Tags {
@@ -40,6 +41,7 @@ pub struct RecipeBook {
     pub tags: RecipeTags = RecipeTags {}
     revision: u64 = std.u64.MAX
     pub asked: Map<u64, Option<u64>> = Map.new()
+    pub added: Map<u64, u64> = Map.new()
     roots: Map<u64, u64> = Map.new()
     paths: Map<(u64, u8, u64, u64), u64> = Map.new()
     branches: Vec<Branch> = []
@@ -119,7 +121,7 @@ pub fn RecipeBook.forget_cooking(mut book: RecipeBook) {
 
 priv fn accepts(s: Stuff, slot: RecipeSlot, tags: Tags) -> bool {
     if s.kind == ITEM_TAG || s.kind == FLUID_TAG { return tags.holds(s.what, slot.what) }
-    s.what == slot.what && (s.data == 0 || s.data == slot.data)
+    s.what == slot.what && (if s.kind == EXACT { s.data == slot.meta.to_u64() } else { s.data == 0 || s.data == slot.data })
 }
 
 priv fn supplied(inputs: [Stuff], slots: [RecipeSlot], tags: Tags) -> bool {

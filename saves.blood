@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 7
+priv const SAVE_VERSION: u16 = 8
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -66,6 +66,10 @@ pub fn Plant.metas(p: Plant) -> Vec<u32> {
             if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
         }
     }
+    for s in p.drafts_in_use().stuff {
+        let meta: u32 = s.pile(1).meta
+        if meta != 0 && !out.contains(meta) { out.push(meta) }
+    }
     move out
 }
 
@@ -79,6 +83,9 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
         b.push_u32_le(m.1.len().to_u32())
         b.push_bytes(m.1.view_of())
     }
+    let drafts: Vec<u8> = p.drafts_in_use().encode()
+    b.push_u32_le(drafts.len().to_u32())
+    b.push_bytes(drafts.view_of())
     b.push_u32_le((p.machines.len() - p.free.len()).to_u32())
     for m in p.machines {
         if !m.alive { continue }
@@ -125,6 +132,11 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         let size: u64 = word(mut r)?.to_u64()
         let patch: [u8] = r.take(size) ?? fail BadSave {}
         metas.insert(old, known(patch))
+    }
+    if version >= 8 {
+        let size: u64 = word(mut r)?.to_u64()
+        let drafts: MachineTable = MachineTable.decode(r.take(size) ?? fail BadSave {}) catch { _ => fail BadSave {} }
+        p.book.adopt(drafts, metas)
     }
     let recipes: Map<u64, u64> = Map.new()
     for n in 0..p.book.table.recipes.len() { recipes.insert(p.book.table.recipes[n].id, n) }

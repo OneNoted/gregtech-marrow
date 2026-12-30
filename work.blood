@@ -13,13 +13,13 @@ pub struct Order {
     pub outputs: (u64, u64)
 }
 
-priv fn seen(slots: [Stack], mut out: [RecipeSlot]) -> u64 {
+priv fn seen(slots: [Stack], mut out: [RecipeSlot]) -> u64 needs { marrow.WorldRead } {
     let n: u64 = std.num.min(slots.len(), MOST_SLOTS)
-    for i in 0..n { out[i] = RecipeSlot { what: slots[i].item, amount: slots[i].count, data: slots[i].meta.to_u64() } }
+    for i in 0..n { out[i] = slot_of(slots[i]) }
     n
 }
 
-priv fn Plant.inputs(p: Plant, i: u32, mut out: [RecipeSlot]) -> u64 {
+priv fn Plant.inputs(p: Plant, i: u32, mut out: [RecipeSlot]) -> u64 needs { marrow.WorldRead } {
     seen(p.machines[i.to_u64()].items.view_of()[..p.rig(i).items_in], mut out)
 }
 
@@ -60,7 +60,7 @@ priv fn Plant.may_run(p: Plant, i: u32, r: MachineRecipe) -> bool {
     for n in 0..count { slots[n] = m.items[rig.items_in + n] }
     for n in o.outputs.0..o.outputs.1 {
         let s: Stuff = p.book.table.stuff[n]
-        if s.kind != ITEM || !put_stack(mut slots[0..count], Stack { item: s.what, count: s.amount }, FULL_STACK).is_empty() { return false }
+        if s.is_fluid() || !put_stack(mut slots[0..count], s.pile(s.amount), FULL_STACK).is_empty() { return false }
     }
     true
 }
@@ -91,17 +91,20 @@ priv fn Plant.fits_still(p: Plant, i: u32, recipe: u64) -> bool needs { marrow.W
     p.book.matches(r, slots[..n], [], .None) && p.may_run(i, r) && p.lies_right(i, recipe)
 }
 
-priv fn Plant.look_up(mut p: Plant, i: u32) -> Option<u64> needs { marrow.WorldRead } {
+priv fn Plant.look_up(mut p: Plant, i: u32) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
     let slots: [RecipeSlot; 16] = [RecipeSlot { what: 0, amount: 0 }; 16]
     let n: u64 = p.inputs(i, mut slots)
     if p.rig(i).recipes[0] == id_of(COOKS) {
         for s in slots[..n] { let _ = p.book.cook(p.machines[i.to_u64()].spot.dim, s.what) }
     }
-    p.book.search(p.rig(i).recipes[0], slots[..n], [], .None, { r => p.may_run(i, r) })
+    let kind: u64 = p.rig(i).recipes[0]
+    if p.book.search(kind, slots[..n], [], .None, { r => p.may_run(i, r) }) is .Some(found) { return .Some(found) }
+    let .Some(own) = p.invent(kind, slots[..n], []) else { return .None }
+    if p.may_run(i, p.book.table.recipes[own]) { .Some(own) } else { .None }
 }
 
-priv fn Plant.takes(p: Plant, s: Stuff, item: u64) -> bool {
-    if s.kind == ITEM_TAG { p.book.tags.items.holds(s.what, item) } else { s.kind == ITEM && s.what == item }
+priv fn Plant.takes(p: Plant, s: Stuff, here: Stack) -> bool {
+    if s.kind == ITEM_TAG { p.book.tags.items.holds(s.what, here.item) } else { !s.is_fluid() && s.what == here.item && (s.kind != EXACT || s.data == here.meta.to_u64()) }
 }
 
 priv fn Plant.use_inputs(mut p: Plant, i: u32, r: MachineRecipe) {
@@ -111,7 +114,7 @@ priv fn Plant.use_inputs(mut p: Plant, i: u32, r: MachineRecipe) {
         let left: u32 = s.amount
         for slot in 0..p.rig(i).items_in {
             let here: Stack = p.machines[i.to_u64()].items[slot]
-            if left == 0 || here.is_empty() || !p.takes(s, here.item) { continue }
+            if left == 0 || here.is_empty() || !p.takes(s, here) { continue }
             let used: u32 = std.num.min(here.count, left)
             p.machines[i.to_u64()].items[slot] = here.of(here.count - used)
             left -= used
@@ -141,7 +144,7 @@ priv fn Plant.make_outputs(mut p: Plant, i: u32, o: Order) {
         if p.times(i, n) == 0 { continue }
         let s: Stuff = p.book.table.stuff[n]
         let slots: [Stack] = p.machines[i.to_u64()].items.view_of_mut()
-        let _ = put_stack(mut slots[from..], Stack { item: s.what, count: s.amount }, FULL_STACK)
+        let _ = put_stack(mut slots[from..], s.pile(s.amount), FULL_STACK)
     }
 }
 

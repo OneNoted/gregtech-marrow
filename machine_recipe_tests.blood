@@ -170,7 +170,7 @@ test "items try their id before tags and data, fluids try tags first" {
     emit_machine(mut t, source, 0, "mixer/plain", 10, 2, "~minecraft:water", "gtceu:tin_dust", "")?
     emit_machine(mut t, source, 0, "mixer/tag", 10, 2, "~#c:water", "gtceu:iron_dust", "")?
     let tags: RecipeTags = RecipeTags {}
-    let drill: RecipeSlot = RecipeSlot { what: id_of("gtceu:drill"), data: id_of("new_tool"), amount: 1 }
+    let drill: RecipeSlot = RecipeSlot { what: id_of("gtceu:drill"), data: UNUSED, amount: 1 }
     let water: RecipeSlot = RecipeSlot { what: id_of("minecraft:water"), amount: 1 }
     tags.items.add(id_of("c:tools"), drill.what)
     tags.fluids.add(id_of("c:water"), water.what)

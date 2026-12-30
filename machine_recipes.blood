@@ -1,6 +1,7 @@
 namespace gregtech
 
 pub const MACHINE_FILE: str = "assets/gtceu/data/machine_recipes.bin"
+pub const EXACT: u8 = 0
 pub const ITEM: u8 = 1
 pub const ITEM_TAG: u8 = 2
 pub const CIRCUIT: u8 = 3
@@ -51,6 +52,16 @@ pub struct MachineTable {
 }
 
 pub struct BadRecipeFile {}
+
+pub const UNUSED: u64 = 1
+
+pub fn Stuff.is_fluid(s: Stuff) -> bool {
+    s.kind == FLUID || s.kind == FLUID_TAG
+}
+
+pub fn Stuff.pile(s: Stuff, count: u32) -> Stack {
+    Stack { item: s.what, count, meta: if s.kind == EXACT { s.data.to_u32() } else { 0 } }
+}
 
 priv const RECIPE_MAGIC: u32 = 0x31525447
 priv const MAX_INPUTS: u64 = 16
@@ -140,7 +151,7 @@ pub fn MachineTable.decode(bytes: [u8]) -> MachineTable fails { BadRecipeFile } 
             boost: (b.u16_le() ?? 0).to_i16()
             kind: b.u8() ?? 0
         }
-        if s.kind < ITEM || s.kind > HAZARD || s.amount == 0 || s.max_chance == 0 { fail BadRecipeFile {} }
+        if s.kind > HAZARD || s.amount == 0 || s.max_chance == 0 { fail BadRecipeFile {} }
         stuff.push(s)
     }
     MachineTable { recipes: move recipes, stuff: move stuff }

@@ -1,0 +1,75 @@
+namespace gregtech
+
+priv fn workshop() -> Mod fails { BadMaterial } {
+    let m: Mod = Mod.load()?
+    m.plant.book = RecipeBook.index(MachineTable {}, RecipeTags {})
+    move m
+}
+
+priv fn Mod.start(mut m: Mod, name: str, put: Vec<Stack>) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let i: u64 = m.plant.add(Place { dim: 0, cell: Cell { x: m.plant.machines.len().to_i32() * 3, y: 64, z: 0 } }, m.plant.rigs.by_block.lookup(id_of(name)) ?? 0, 2).to_u64()
+    for n in 0..put.len() { m.plant.machines[i].items[n] = put[n] }
+    m.plant.machines[i].energy = 2048
+    m.plant.machines[i].multi.search = true
+    let _ = m.plant.run_batch(i.to_u32())
+    i
+}
+
+priv fn Mod.go_on(mut m: Mod, i: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for _ in 0..4000 {
+        m.plant.machines[i].energy = 2048
+        if !m.plant.run_batch(i.to_u32()) { return }
+    }
+}
+
+priv fn Mod.made(m: Mod, i: u64, n: u64) -> Stack {
+    m.plant.machines[i].items[m.plant.rig(i.to_u32()).items_in + n]
+}
+
+test "the macerator and the arc furnace give back what is left of a worn tool" {
+    let m: Mod = workshop()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let pick: u64 = id_of("gtceu:iron_pickaxe")
+    marrow.sim_set_item_details_for(sim, pick, 5, marrow.sim_item_details_new(1, 100, 400, 0, 0, "", "", [], [], "", "", []))
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = m.start("gtceu:lv_macerator", [Stack { item: pick, count: 1, meta: 5 }])
+        assert m.plant.machines[i].work.status == .Working && m.plant.machines[i].work.ticks == 56 * 9 / 4 * 2 && m.plant.machines[i].work.eu == 30
+        m.go_on(i)
+        assert m.made(i, 0) == Stack { item: id_of("gtceu:iron_dust"), count: 2 }
+        let j: u64 = m.start("gtceu:lv_arc_furnace", [Stack { item: pick, count: 1, meta: 5 }])
+        assert m.plant.machines[j].work.status == .Idle
+        m.plant.machines[j].tanks[0] = Tank { fluid: id_of("gtceu:oxygen"), amount: 1000, size: 8000 }
+        m.plant.machines[j].multi.search = true
+        m.go_on(j)
+        assert m.made(j, 0) == Stack { item: id_of("gtceu:wrought_iron_ingot"), count: 2 } && m.made(j, 1).count == 2
+    }
+}
+
+test "the canner fills a cell, saves halfway, and empties it again" {
+    let m: Mod = workshop()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = m.start("gtceu:lv_canner", [Stack { item: id_of("gtceu:steel_fluid_cell"), count: 1 }])
+        let water: u64 = id_of("minecraft:water")
+        m.plant.machines[i].tanks[0] = Tank { fluid: water, amount: 6400, size: 16000 }
+        m.plant.machines[i].multi.search = true
+        let _ = m.plant.run_batch(i.to_u32())
+        assert m.plant.machines[i].work.ticks == 100 && m.plant.machines[i].tanks[0].amount == 0 && m.plant.machines[i].items[0].is_empty()
+        for _ in 0..30 { let _ = m.plant.run_batch(i.to_u32()) }
+        let metas: Vec<(u32, Vec<u8>)> = []
+        for meta in m.plant.metas() { if patch_of(meta) is .Some(bytes) { metas.push((meta, move bytes)) } }
+        assert metas.len() == 1
+        let saved: Vec<u8> = m.plant.save(metas)
+        let n: Mod = workshop()?
+        n.plant.load(saved, { patch => marrow.WorldWrite.component_merge(0, patch) })?
+        assert n.plant.machines[0].work.progress == 30
+        n.go_on(0)
+        let full: Stack = n.made(0, 0)
+        assert full.item == id_of("gtceu:steel_fluid_cell") && fluid_in(full.meta) == (water, 6400)
+        let j: u64 = n.start("gtceu:lv_canner", [full])
+        n.go_on(j)
+        assert n.made(j, 0) == Stack { item: full.item, count: 1 } && n.plant.machines[j].tanks[1].amount == 6400
+    }
+}

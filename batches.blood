@@ -11,7 +11,7 @@ priv fn handler(m: Machine, i: u32, j: u64) -> u32 {
     if j == 0 { i } else { m.multi.parts[j - 1] }
 }
 
-priv fn Plant.batch_inputs(p: Plant, i: u32, mut items: [RecipeSlot], mut fluids: [RecipeSlot]) -> (u64, u64) {
+priv fn Plant.batch_inputs(p: Plant, i: u32, mut items: [RecipeSlot], mut fluids: [RecipeSlot]) -> (u64, u64) needs { marrow.WorldRead } {
     let (a, b): (u64, u64) = (0, 0)
     let m: view Machine = p.machines[i.to_u64()]
     for j in 0..=m.multi.parts.len() {
@@ -23,7 +23,7 @@ priv fn Plant.batch_inputs(p: Plant, i: u32, mut items: [RecipeSlot], mut fluids
             let s: Stack = h.items[k]
             if s.is_empty() { continue }
             if a == items.len() { return (0, 0) }
-            items[a] = RecipeSlot { what: s.item, amount: s.count, data: s.meta.to_u64() }
+            items[a] = slot_of(s)
             a += 1
         }
         if r.role != .Input && r.job != .Electric { continue }
@@ -62,9 +62,9 @@ pub fn Plant.room(p: Plant, i: u32, order: Order, runs: u32) -> bool {
     for n in order.outputs.0..order.outputs.1 {
         let s: Stuff = p.book.table.stuff[n]
         if runs > 0 && s.amount > std.u32.MAX / runs { return false }
-        if s.kind == FLUID {
+        if s.is_fluid() {
             if m.multi.voiding & 2 == 0 && pour(mut liquids[..b], s.what, s.amount * runs) != 0 { return false }
-        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { item: s.what, count: s.amount * runs, meta: if s.data > 0 { marrow.META_ID_INVALID } else { 0 } }, FULL_STACK).is_empty() { return false }
+        } else if m.multi.voiding & 1 == 0 && !put_stack(mut items[..a], Stack { meta: if s.kind != EXACT && s.data > UNUSED { marrow.META_ID_INVALID } else { s.pile(1).meta }, ..s.pile(s.amount * runs) }, FULL_STACK).is_empty() { return false }
     }
     true
 }
@@ -97,7 +97,7 @@ priv fn Plant.batch_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot
 }
 
 @budget(max_heap_allocs: 0)
-priv fn Plant.batch(p: Plant, i: u32) -> Option<Batch> {
+priv fn Plant.batch(p: Plant, i: u32) -> Option<Batch> needs { marrow.WorldRead } {
     let items: [RecipeSlot; 256] = [RecipeSlot { what: 0, amount: 0 }; 256]
     let fluids: [RecipeSlot; 64] = [RecipeSlot { what: 0, amount: 0 }; 64]
     let (a, b): (u64, u64) = p.batch_inputs(i, mut items, mut fluids)
@@ -111,6 +111,17 @@ priv fn Plant.batch(p: Plant, i: u32) -> Option<Batch> {
         }
     }
     let .Some(recipe) = p.book.search(kind, items[..a], fluids[..b], circuit, { r => p.batch_order(i, r, items[..a], fluids[..b]) is .Some(_) }) else { return .None }
+    let .Some((order, runs)) = p.batch_order(i, p.book.table.recipes[recipe], items[..a], fluids[..b]) else { return .None }
+    .Some(Batch { recipe, runs, order })
+}
+
+priv fn Plant.invented_batch(mut p: Plant, i: u32) -> Option<Batch> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let items: [RecipeSlot; 256] = [RecipeSlot { what: 0, amount: 0 }; 256]
+    let fluids: [RecipeSlot; 64] = [RecipeSlot { what: 0, amount: 0 }; 64]
+    let (a, b): (u64, u64) = p.batch_inputs(i, mut items, mut fluids)
+    let kind: u64 = p.rig(i).recipes[p.machines[i.to_u64()].current.recipe_type.to_u64()]
+    let .Some(recipe) = p.invent(kind, items[..a], fluids[..b]) else { return .None }
+    if !p.book.matches(p.book.table.recipes[recipe], items[..a], fluids[..b], .None) { return .None }
     let .Some((order, runs)) = p.batch_order(i, p.book.table.recipes[recipe], items[..a], fluids[..b]) else { return .None }
     .Some(Batch { recipe, runs, order })
 }
@@ -131,13 +142,13 @@ pub fn Plant.draw_fluid(mut p: Plant, i: u32, s: Stuff, amount: u32) -> u32 {
     amount - left
 }
 
-priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
+priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) needs { marrow.WorldRead } {
     let r: MachineRecipe = p.book.table.recipes[batch.recipe]
     for k in r.start..r.outputs {
         let s: Stuff = p.book.table.stuff[k]
         if s.chance == 0 || s.kind == CIRCUIT { continue }
         let left: u32 = s.amount * batch.runs
-        if s.kind >= FLUID {
+        if s.is_fluid() {
             if p.rig(i).job == .Electric {
                 for a in 0..p.rig(i).fluids_in {
                     let t: Tank = p.machines[i.to_u64()].tanks[a]
@@ -154,7 +165,7 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
             let n: u64 = part.to_u64()
             for a in 0..p.rig(part).items_in {
                 let t: Stack = p.machines[n].items[a]
-                if t.is_empty() || !accepts(s, RecipeSlot { what: t.item, amount: t.count, data: t.meta.to_u64() }, p.book.tags.items) { continue }
+                if t.is_empty() || !accepts(s, slot_of(t), p.book.tags.items) { continue }
                 let used: u32 = std.num.min(t.count, left)
                 p.machines[n].items[a] = t.of(t.count - used)
                 left -= used
@@ -168,18 +179,14 @@ priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) {
     p.machines[i.to_u64()].work.parallel = batch.runs
 }
 
-priv fn product_meta(data: u64) -> u32 needs { marrow.WorldWrite } {
-    if data == 0 || data == id_of("undamaged") || data == id_of("new_tool") { return 0 }
-    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
-    bytes.push_u64_le(data)
-    let patch: component.ComponentPatch = component.ComponentPatch.new()
-    component.ComponentPatch.set_key(mut patch, "gtceu:research", bytes.into_vec())
-    let meta: u32 = marrow.WorldWrite.component_merge(0, component.encode_patch(patch))
-    if meta == marrow.META_ID_INVALID { 0 } else { meta }
+priv fn product(s: Stuff, count: u32) -> Stack needs { marrow.WorldWrite } {
+    let made: Stack = s.pile(count)
+    if s.kind != EXACT && s.data > UNUSED { let _ = made.note(STUDIED, s.data.to_i64()) }
+    made
 }
 
 pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marrow.WorldWrite } {
-    let meta: u32 = product_meta(s.data)
+    let made: Stack = product(s, count)
     let n: u64 = i.to_u64()
     let left: u32 = count
     for occupied in [true, false] {
@@ -197,7 +204,7 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) needs { marr
             } else {
                 let end: u64 = from + p.rig(part).items_out
                 let slots: [Stack] = p.machines[part.to_u64()].items.view_of_mut()
-                left = put_stack(mut slots[from..end], Stack { item: s.what, count: left, meta }, FULL_STACK).count
+                left = put_stack(mut slots[from..end], made.of(left), FULL_STACK).count
             }
             p.wake(part)
             if left == 0 { return }
@@ -275,7 +282,9 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         let (count, _): (u64, u64) = p.batch_inputs(i, mut items, mut none)
         for s in items[..count] { let _ = p.book.cook(p.machines[n].spot.dim, s.what) }
     }
-    let .Some(batch) = p.batch(i) else { return false }
+    let next: Option<Batch> = p.batch(i)
+    if next is .None { next = p.invented_batch(i) }
+    let .Some(batch) = next else { return false }
     if (p.rig(i).job is .Electric | .Grid) && !p.right_place(i, p.book.table.recipes[batch.recipe]) {
         p.machines[n].multi.search = true
         return true

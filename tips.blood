@@ -139,7 +139,7 @@ pub fn on_item_tooltip() needs { marrow.Assets, marrow.Core, marrow.Ui, marrow.W
         let own: Told = Told {
             battery: battery_of(m.plant.rigs.cells, Stack { item: c.item_hash, count: 1, meta: c.meta_id })
             area: m.area_line(c.item_hash, c.meta_id)
-            fluid: m.vessels.line(c.meta_id)
+            fluid: m.plant.rigs.vessels.line(c.meta_id)
         }
         m.tips.lines_for(c.item_hash, c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0, own)
         if m.tools.contains(c.item_hash) { let _ = marrow.Ui.tooltip_hide_component(id_of("minecraft:attribute_modifiers")) }

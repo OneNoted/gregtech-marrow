@@ -41,6 +41,7 @@ An age is done when it can be played from its first item to its last one in surv
 
 - A powered tool in the crafting grid loses durability like a hand tool. It should pay with its charge (Marrow issue 4088).
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
+- The brewery does not brew potions, because a potion is not a fluid here yet.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
 ## Different on purpose

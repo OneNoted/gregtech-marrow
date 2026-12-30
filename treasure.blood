@@ -1,0 +1,74 @@
+namespace gregtech
+
+priv const TREASURE: str = """
+spawn_bonus_chest|4|0|stone_axe wooden_axe|purple_drink=8-16*2
+simple_dungeon|144|0|book copper_horse_armor diamond_horse_armor enchanted_golden_apple golden_apple golden_horse_armor iron_horse_armor leather music_disc_13 music_disc_cat music_disc_otherside name_tag|purple_drink=4-8*80 silver_ingot=1-6*120 lead_ingot=1-6*30 steel_ingot=1-6*60 bronze_ingot=1-6*60 manganese_ingot=1-6*60 damascus_steel_ingot=1-6*10 minecraft:emerald=1-6*20 ruby_gem=1-6*20 sapphire_gem=1-6*20 green_sapphire_gem=1-6*20 olivine_gem=1-6*20 red_garnet_gem=1-6*40 yellow_garnet_gem=1-6*40 neodymium_dust=1-6*40 chromium_dust=1-3*40
+desert_pyramid|247|15|bone book copper_horse_armor diamond diamond_horse_armor emerald enchanted_golden_apple gold_ingot golden_apple golden_horse_armor iron_horse_armor iron_ingot leather rotten_flesh spider_eye|silver_ingot=4-16*12 platinum_ingot=2-8*4 ruby_gem=2-8*2 sapphire_gem=2-8*2 green_sapphire_gem=2-8*2 olivine_gem=2-8*2 red_garnet_gem=2-8*4 yellow_garnet_gem=2-8*4
+jungle_temple|89|0|bamboo bone book copper_horse_armor diamond diamond_horse_armor emerald gold_ingot golden_horse_armor iron_horse_armor iron_ingot leather rotten_flesh|zero_point_module=1-1*1 bronze_ingot=4-16*12 ruby_gem=2-8*2 sapphire_gem=2-8*2 green_sapphire_gem=2-8*2 olivine_gem=2-8*2 red_garnet_gem=2-8*4 yellow_garnet_gem=2-8*4
+jungle_temple_dispenser|30|0|arrow|minecraft:fire_charge=2-8*30
+abandoned_mineshaft|71|5|book enchanted_golden_apple golden_apple iron_pickaxe name_tag|silver_ingot=1-4*12 lead_ingot=1-4*3 steel_ingot=1-4*6 bronze_ingot=1-4*6 sapphire_gem=1-4*2 green_sapphire_gem=1-4*2 olivine_gem=1-4*2 red_garnet_gem=1-4*4 yellow_garnet_gem=1-4*4 ruby_gem=1-4*2 minecraft:emerald=1-4*2 damascus_steel_ingot=3-12*1 damascus_steel_ingot=1-4*1
+village/village_weaponsmith|107|0|apple bread copper_horse_armor copper_spear diamond diamond_horse_armor gold_ingot golden_horse_armor iron_boots iron_chestplate iron_helmet iron_horse_armor iron_ingot iron_leggings iron_pickaxe iron_spear iron_sword oak_sapling obsidian saddle|chromium_dust=1-4*6 neodymium_dust=2-8*6 manganese_ingot=2-8*12 steel_ingot=4-12*12 bronze_ingot=4-12*12 brass_ingot=4-12*12 damascus_steel_ingot=4-12*1
+stronghold_crossing|62|0|apple book bread coal gold_ingot iron_ingot iron_pickaxe redstone|damascus_steel_ingot=4-8*6 steel_ingot=8-16*12 bronze_ingot=8-16*12 manganese_ingot=4-8*12 neodymium_dust=4-8*6 chromium_dust=2-4*6
+stronghold_corridor|101|0|apple book bread copper_horse_armor diamond diamond_horse_armor ender_pearl gold_ingot golden_apple golden_horse_armor iron_boots iron_chestplate iron_helmet iron_horse_armor iron_ingot iron_leggings iron_pickaxe iron_sword leather music_disc_otherside redstone|damascus_steel_ingot=2-8*6 damascus_steel_ingot=3-12*6
+"""
+
+pub struct Prize {
+    pub item: u64
+    pub least: u32
+    pub most: u32
+    pub weight: u32
+}
+
+pub struct Chest {
+    pub full: u32
+    pub empty: u32
+    pub first: Set<u64> = Set.new()
+    pub prizes: Vec<Prize> = []
+    pub more: u32 = 0
+}
+
+pub fn chests() -> Map<u64, Chest> {
+    let out: Map<u64, Chest> = Map.new()
+    for c in rows(TREASURE) {
+        let chest: Chest = Chest { full: std.num.parse_u32(c[1]) ?? 1, empty: std.num.parse_u32(c[2]) ?? 0 }
+        for name in c[3].split(" ") { let _ = chest.first.insert(id_of("minecraft:$name")) }
+        for word in c[4].split(" ") {
+            let (item, rest): (str, str) = (word.split("=")[0].clone(), word.split("=")[1].clone())
+            let (span, weight): (str, u32) = (rest.split("*")[0].clone(), std.num.parse_u32(rest.split("*")[1]) ?? 0)
+            chest.more += weight
+            chest.prizes.push(Prize { item: pattern_id(item), least: std.num.parse_u32(span.split("-")[0]) ?? 1, most: std.num.parse_u32(span.split("-")[1]) ?? 1, weight })
+        }
+        out.insert(id_of("minecraft:chests/${c[0]}"), move chest)
+    }
+    move out
+}
+
+pub fn Chest.prize(c: Chest, luck: u64, amount: u64) -> Stack {
+    let left: u32 = (luck % c.more.to_u64()).to_u32()
+    for p in c.prizes {
+        if left < p.weight { return Stack { item: p.item, count: p.least + (amount % (p.most - p.least + 1).to_u64()).to_u32() } }
+        left -= p.weight
+    }
+    Stack {}
+}
+
+pub fn Mod.hide_treasure(mut m: Mod, table: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(c) = m.chests.get_view(table) else { return }
+    let stacks: [marrow.LootStack; 64] = [marrow.loot_stack_empty(); 64]
+    let count: u64 = std.num.min(marrow.WorldWrite.loot_stacks(mut stacks), 64).to_u64()
+    let (ours, all): (u64, u64) = (c.more.to_u64(), (c.full + c.more).to_u64())
+    let prizes: Vec<Stack> = []
+    for n in 0..count {
+        if !c.first.contains(stacks[n].item_hash) { continue }
+        if m.dice.next_u64() % all < ours {
+            let _ = marrow.WorldWrite.loot_edit(marrow.LootEdit { op: marrow.LOOT_EDIT_REMOVE, count: stacks[n].count, meta_id: 0, flags: 0, a_hash: stacks[n].item_hash, b_hash: 0 })
+            prizes.push(c.prize(m.dice.next_u64(), m.dice.next_u64()))
+        }
+        if m.dice.next_u64() % (all * (c.full - c.empty).to_u64()) < ours * c.empty.to_u64() { prizes.push(c.prize(m.dice.next_u64(), m.dice.next_u64())) }
+    }
+    for p in prizes {
+        let s: Stack = p
+        if battery_of(m.plant.rigs.cells, s) is .Some(b) { let _ = b.fill(mut s, b.capacity) }
+        let _ = marrow.WorldWrite.loot_edit(marrow.LootEdit { op: marrow.LOOT_EDIT_ADD, count: s.count, meta_id: s.meta, flags: 0, a_hash: s.item, b_hash: 0 })
+    }
+}

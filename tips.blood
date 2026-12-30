@@ -143,6 +143,7 @@ priv fn as_it_is(line: str, meta: u32) -> str needs { marrow.WorldRead } {
             return if (suit_flags(meta) & bit != 0) == normal { line.replace("disabled}", "enabled}") } else { line.replace("enabled}", "disabled}") }
         }
     }
+    if line.contains("{behavior.portable_scanner.mode.caption|") { return line.replace("all_info", SCAN_MODES[mode_of(meta).to_u64() % 6]) }
     if meta == 0 || !line.contains("{behavio") && !line.contains("{metaitem.int_circuit") { return line.clone() }
     if line.contains("behavior.item_magnet.") && is_on(meta) { return line.replace("disabled", "enabled") }
     for one in ["{behaviour.paintspray.uses|", "{behaviour.lighter.uses|", "{metaitem.int_circuit.configuration|"] {

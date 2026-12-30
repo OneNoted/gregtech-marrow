@@ -283,6 +283,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
     write_suits(mut clot)
+    clear_old_recipes(mut clot)
     write_sounds(mut clot)
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)

@@ -208,3 +208,27 @@ test "a memory card carries the settings and covers of one machine to the next" 
         assert m.use_card(u, Cell { x: 9, y: 9, z: 9 }, true) && pocket(0).meta == 0
     }
 }
+
+test "every prize in a treasure chest is a real thing and comes as often as its weight says" {
+    let book: Book = Book.load()?
+    let known: Set<u64> = Set.new()
+    for id in book.ids { let _ = known.insert(id_of(id)) }
+    for p in read_parts()? { let _ = known.insert(content.id_hash(NS, p.id)) }
+    let all: Map<u64, Chest> = chests()
+    assert all.len() == 9
+    let dice: noise.SplitMix64 = noise.SplitMix64.from_seed(5)
+    for c in all.values_view() {
+        assert c.empty < c.full && c.more > 0 && !c.first.is_empty()
+        let seen: Map<u64, u32> = Map.new()
+        for _ in 0..20000u64 {
+            let s: Stack = c.prize(dice.next_u64(), dice.next_u64())
+            seen.insert(s.item, (seen.lookup(s.item) ?? 0) + 1)
+        }
+        for p in c.prizes {
+            assert known.contains(p.item) || p.item == id_of("minecraft:emerald") || p.item == id_of("minecraft:fire_charge")
+            let want: u32 = 20000 * p.weight / c.more
+            let got: u32 = seen.lookup(p.item) ?? 0
+            assert got * 10 > want * 7
+        }
+    }
+}

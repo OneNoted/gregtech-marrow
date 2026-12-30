@@ -94,6 +94,7 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -
                     }
                 }
                 for c in m.covers {
+                    if c.spec.kind == .Facade { put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.channel.to_u64(), layer: FACADE_LAYER }); continue }
                     put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.item.item, layer: if c.inward { 1 } else { 0 } })
                 }
             }
@@ -127,7 +128,7 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
         let layer: u8 = small(mut r)?
         let item: u64 = long(mut r)?
         let count: u32 = word(mut r)?
-        if layer == 2 {
+        if layer is 2 | FACADE_LAYER {
             f.visible.push(FacePicture { cell, side, layer, sprite: item, count })
         } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
             f.visible.push(FacePicture { cell, side, sprite: pair.0 })
@@ -194,6 +195,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
         let y: f64 = c.y + distance * dy.to_f64()
         let z: f64 = c.z + distance * dz.to_f64()
         if (x - camera.x) * dx.to_f64() + (y - camera.y) * dy.to_f64() + (z - camera.z) * dz.to_f64() >= 0.0 { continue }
+        if pic.layer == FACADE_LAYER { draw_facade(pic); continue }
         if pic.count != 0 { draw_stock(pic, x, y, z); continue }
         let mesh: u32 = f.mesh(pic.sprite)
         if mesh == 0 { continue }

@@ -68,7 +68,6 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Data, marrow.Net, marrow.WorldRe
     m.serve_eyes()
     m.serve_faces()
     m.mind_ground()
-    m.arm_recruits()
     m.mind_pockets()
     m.serve_prospects()
 }
@@ -92,6 +91,7 @@ pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.World
     }
     for i in 0..m.plant.machines.len() {
         let s: Place = m.plant.machines[i].spot
+        m.plant.know_facades(i)
         m.plant.machines[i].away = marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z) == marrow.BLOCK_UNLOADED
     }
 }

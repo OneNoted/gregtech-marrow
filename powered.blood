@@ -9,6 +9,7 @@ pub fn unit_of(tier: u8) -> str {
 }
 
 pub fn Book.powered_recipes(book: Book, tools: Map<str, ToolType>, mut out: Vec<Recipe>) {
+    out.push(facade_recipe())
     out.push(Recipe { id: "crafting/replace_tool_head", json: "{\"type\":\"marrow:custom_crafting\",\"id\":\"$HEAD_RECIPE\"}" })
     for t in tools.values() {
         if t.power == 0 { continue }
@@ -127,13 +128,14 @@ pub fn Mod.with_new_head(m: Mod, grid: [Stack]) -> Option<Stack> needs { marrow.
     .None
 }
 
-pub fn on_craft_eval() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+pub fn on_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(input) = marrow.WorldWrite.craft_input() else { return }
-    if input.recipe_hash != id_of(HEAD_RECIPE) { return }
+    if input.recipe_hash != id_of(HEAD_RECIPE) && input.recipe_hash != id_of(FACADE_RECIPE) { return }
     let grid: Vec<Stack> = []
     for s in input.slots { grid.push(from_handle(s)) }
     with_mod { m =>
-        if m.with_new_head(grid) is .Some(made) {
+        let result: Option<Stack> = if input.recipe_hash == id_of(HEAD_RECIPE) { m.with_new_head(grid) } else { m.make_facade(grid) }
+        if result is .Some(made) {
             let _ = marrow.WorldWrite.set_craft_output(to_handle(made), Vec.filled(grid.len(), marrow.stack_handle_empty()))
         }
     }

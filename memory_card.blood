@@ -147,6 +147,7 @@ priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { mar
         if c.expression.size > 0 { m.plant.covers.changed = true }
         if c.spec.kind == .Controller { m.plant.controller(i, c.mode) }
     }
+    m.plant.know_facades(n)
     m.plant.redraw(i)
     m.plant.wake(i)
 }

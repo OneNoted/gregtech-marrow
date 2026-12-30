@@ -1,0 +1,29 @@
+namespace gregtech
+
+priv const OLD_RECIPES: str = """
+tnt soul_torch soul_lantern leather_horse_armor white_dye
+gold_block gold_nugget gold_ingot_from_gold_block gold_ingot_from_nuggets
+iron_block iron_nugget iron_ingot_from_iron_block iron_ingot_from_nuggets
+copper_block copper_nugget copper_ingot copper_ingot_from_nuggets copper_ingot_from_waxed_copper_block
+netherite_block netherite_ingot_from_netherite_block
+coal_block coal redstone_block redstone lapis_block lapis_lazuli emerald_block emerald diamond_block diamond quartz_block amethyst_block
+clay nether_brick glowstone honeycomb_block snow_block dripstone_block
+cauldron hopper iron_bars bucket iron_chain copper_chain iron_door anvil iron_trapdoor minecart flint_and_steel
+glass glass_bottle glass_pane tinted_glass
+paper sugar_from_sugar_cane charcoal
+"""
+priv const HARMLESS: str = "{\"type\":\"minecraft:crafting_special_shielddecoration\",\"banner\":\"#minecraft:banners\",\"result\":{\"id\":\"minecraft:shield\"},\"target\":\"minecraft:shield\"}"
+
+pub fn old_recipes() -> Vec<str> {
+    let out: Vec<str> = []
+    for line in rows(OLD_RECIPES) { for name in line[0].split(" ") { out.push(name.clone()) } }
+    for dye in COLOURS {
+        out.push("${dye}_stained_glass_pane")
+        out.push("${dye}_stained_glass_pane_from_glass_pane")
+    }
+    move out
+}
+
+pub fn clear_old_recipes(mut clot: pack.ClotBuilder) {
+    for name in old_recipes() { clot.add_asset("data/minecraft/recipe/$name.json", HARMLESS) }
+}

@@ -189,11 +189,13 @@ pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marro
     if ev.flags & marrow.EV_FLAG_USE_FIRST != 0 {
         if m.spray(u, c, ev.item_hash, sneaks) { return true }
         if is_card(ev.item_hash) { return m.use_card(u, c, sneaks) }
+        if scanner_level(ev.item_hash) is .Some(_) { return !sneaks && m.scan(u, c) }
         let .Some(kind) = lighter_of(ev.item_hash) else { return false }
         return !sneaks && u.set_alight(kind, c, ev.face.to_u64())
     }
     if ev.face <= 5 && u.fertilize(c, ev.face.to_u64()) { return true }
     if ev.item_hash == id_of("gtceu:terminal") { return ev.face <= 5 && sneaks && m.build_up(u, c) }
+    if scanner_level(ev.item_hash) is .Some(_) { return sneaks && u.next_scan_mode() }
     if prospector_of(ev.item_hash) is .Some(_) { return m.open_prospector(u) }
     if is_circuit(ev.item_hash) { return ev.face <= 5 && sneaks && m.program(u, c) || u.open_sheet(SETTINGS_MARK) }
     if sneaks && m.switch_on(u) || m.open_held(u) { return true }

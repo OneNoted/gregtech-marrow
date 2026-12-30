@@ -57,9 +57,13 @@ pub fn Plant.mallet(mut p: Plant, i: u32, player: u32, sneaks: bool) -> bool nee
     true
 }
 
-pub fn Plant.hush(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+pub fn Plant.makes_noise(p: Plant, i: u32) -> bool {
     let r: view Rig = p.rig(i)
-    if r.recipes.is_empty() || !(r.job is .Steam | .Electric | .Grid) && r.pattern is .None { return false }
+    !r.recipes.is_empty() && (r.job is .Steam | .Electric | .Grid || r.pattern.is_some())
+}
+
+pub fn Plant.hush(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+    if !p.makes_noise(i) { return false }
     let quiet: bool = !p.machines[i.to_u64()].quiet
     p.machines[i.to_u64()].quiet = quiet
     say(player, "gtceu.machine.muffle.${if quiet { "on" } else { "off" }}")

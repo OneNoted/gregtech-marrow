@@ -79,7 +79,7 @@ pub fn register_parts(mut b: content.ContentPackBuilder) fails { BadMaterial } {
     for p in read_parts()? {
         let def: content.ItemDef = content.ItemDef { rarity: p.rarity, ..item_def(p.stack, p.durability, false) }
         if food_of(p.id) is .Some(f) { def = content.ItemDef { category: content.ITEM_FOOD, nutrition: f.0, saturation: f.1, ..def } }
-        if p.id == "machine_memory_card" || p.id.ends_with("_spray_can") || lighter_of(content.id_hash(NS, p.id)) is .Some(_) { def.flags |= content.ITEM_USE_FIRST }
+        if p.id == "machine_memory_card" || scanner_level(content.id_hash(NS, p.id)) is .Some(_) || p.id.ends_with("_spray_can") || lighter_of(content.id_hash(NS, p.id)) is .Some(_) { def.flags |= content.ITEM_USE_FIRST }
         if suit_def(p.id, def) is .Some((suit, look)) {
             b.add_item_in_tab(NS, p.id, suit, NS, TAB_TOOLS)
             let _ = b.set_item_armor_material(NS, p.id, "$NS:$look", "minecraft:item.armor.equip_generic", "")
@@ -138,7 +138,7 @@ priv fn Writer.write_part(mut w: Writer, mut clot: pack.ClotBuilder, p: Thing) {
         "{\"type\":\"minecraft:model\",\"model\":\"${w.model(mut clot, "item/$id", flat(if p.look.is_empty() { id.clone() } else { p.look.clone() }))}\"}"
     }
     clot.add_asset("assets/gtceu/items/$id.json", "{\"model\":$model}")
-    w.lang.push("\"item.gtceu.$id\":\"${if p.look == "cell" { p.title.replace("%s", "Empty") } else { p.title.clone() }}\"")
+    w.lang.push("\"item.gtceu.$id\":\"${p.title.replace("%s", if p.look == "cell" { "Empty" } else { "Stone" })}\"")
     for tag in p.tags { put_tag(mut w.item_tags, tag, "$NS:$id") }
 }
 

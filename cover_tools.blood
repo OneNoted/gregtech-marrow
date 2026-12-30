@@ -34,6 +34,7 @@ pub fn Mod.cover_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool need
             m.plant.machines[n].covers[m.plant.machines[n].covers.len() - 1].read_setup(held.meta)
             m.plant.covers.changed = true
         }
+        if spec.kind == .Facade { m.plant.know_facades(n) }
         if m.plant.rig(i).job == .Pipe && spec.kind != .Facade { m.plant.join(i, side, true) } else { m.plant.redraw(i) }
         m.plant.wake(i)
         return true

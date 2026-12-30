@@ -9,7 +9,7 @@ The numbers come from the running original, not from its source.
 | Items | 8,808 | 8,801 |
 | Blocks | 3,920 | 3,914 |
 | Fluids of its own | 435 | 435 |
-| Recipes by hand and in furnaces | 10,783 | 10,770 |
+| Recipes by hand and in furnaces | 10,783 | 10,771 |
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
@@ -43,7 +43,7 @@ An age is done when it can be played from its first item to its last one in surv
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
 - The brewery does not brew potions, because a potion is not a fluid here yet.
 - The nano and quark suits do not change their look when an advanced chestplate is worn with them.
-- The portable scanners do nothing yet.
+- A facade in the bag looks like a stone facade, only its name tells the block.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
 ## Different on purpose

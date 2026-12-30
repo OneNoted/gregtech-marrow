@@ -1,0 +1,140 @@
+namespace gregtech
+
+priv const SCAN_MODES: [str; 6] = ["all_info", "block_info", "machine_info", "electrical_info", "recipe_info", "environmental_info"]
+priv const SCAN: str = "behavior.portable_scanner"
+priv const TANK_COST: i64 = 500
+priv const WORK_COST: i64 = 400
+
+pub fn scanner_level(item: u64) -> Option<u8> {
+    if item == id_of("gtceu:portable_scanner") { return .Some(0) }
+    if item == id_of("gtceu:portable_debug_scanner") { .Some(1) } else { .None }
+}
+
+priv fn painted(text: str, colour: str) -> str {
+    "{\"text\":\"$text\",\"color\":\"$colour\"}"
+}
+
+priv fn named(key: str, colour: str) -> str {
+    "{\"translate\":\"$key\",\"color\":\"$colour\"}"
+}
+
+priv fn line(key: str, args: Vec<str>) -> str {
+    "{\"translate\":\"$key\",\"with\":[${std.text.join(args, ",")}]}"
+}
+
+priv fn count_of(n: i64, colour: str) -> str {
+    painted(if n < 0 { "-${grouped(-n)}" } else { grouped(n) }, colour)
+}
+
+pub fn User.next_scan_mode(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = u.held()
+    let mode: u8 = (mode_of(tool.meta) + 1) % SCAN_MODES.len().to_u8()
+    if !tool.mark(MODE, [mode]) || !u.hold(tool) { return false }
+    u.tell(line("$SCAN.mode.caption", [named("$SCAN.mode.show_${SCAN_MODES[mode.to_u64()]}", "aqua")]))
+    true
+}
+
+pub fn Mod.scan(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(c)
+    if facts_of(state).flags & marrow.BLOCK_AIR != 0 { return false }
+    let tool: Stack = u.held()
+    let mode: u8 = mode_of(tool.meta)
+    let out: Vec<str> = []
+    let cost: i64 = 0
+    if mode is 0 | 1 { m.scan_block(u.dim, c, state, mut out) }
+    let there: Option<u32> = m.plant.find(Place { dim: u.dim, cell: c })
+    out.push(named("block.${block_name(state).replace(":", ".")}", "blue"))
+    if there is .Some(i) {
+        if mode is 0 | 2 { cost += m.scan_body(i, mut out) }
+        if mode is 0 | 3 { m.plant.scan_power(i, mut out) }
+        if mode is 0 | 4 { cost += m.plant.scan_work(i, mut out) }
+    }
+    if mode is 0 | 5 { scan_ground(mut out) }
+    if !u.creative && cost > 0 {
+        if charge_of(tool.meta) < cost { u.tell(line("behavior.prospector.not_enough_energy", [])); return true }
+        if battery_of(m.plant.rigs.cells, tool) is .Some(b) { if b.fill(mut tool, charge_of(tool.meta) - cost) { let _ = u.hold(tool) } }
+    }
+    for one in out { u.tell(one) }
+    u.sound("gtceu:portable_scanner", c)
+    true
+}
+
+priv fn split(mut out: Vec<str>) {
+    out.push(line("$SCAN.divider", []))
+}
+
+priv fn Mod.scan_block(m: Mod, dim: i32, c: Cell, state: u32, mut out: Vec<str>) needs { marrow.WorldRead } {
+    let raw: [u8; 256] = [0; 256]
+    let size: u64 = std.num.clamp(marrow.WorldRead.dimension_name(dim, mut raw), 0, 256).to_u64()
+    out.push(line("$SCAN.position", [count_of(c.x.to_i64(), "aqua"), count_of(c.y.to_i64(), "aqua"), count_of(c.z.to_i64(), "aqua"), painted(std.text.from_utf8_lossy(raw[..size]), "aqua")]))
+    if marrow.WorldRead.block_properties(state) is .Some(p) { out.push(line("$SCAN.block_hardness", [painted("${p.destroy_time}", "yellow"), painted("${p.explosion_resistance}", "yellow")])) }
+}
+
+priv fn Mod.scan_body(m: Mod, i: u32, mut out: Vec<str>) -> i64 needs { marrow.WorldRead } {
+    let (b, r): (view Machine, view Rig) = (m.plant.machines[i.to_u64()], m.plant.rig(i))
+    let cost: i64 = if r.job == .Pipe { TANK_COST } else { 0 }
+    if r.turn == .Anywhere {
+        split(mut out)
+        out.push(line("$SCAN.machine_front_facing", [painted(FACES[b.facing.to_u64()], "white")]))
+        if r.rolls { out.push(line("$SCAN.machine_upwards_facing", [painted(["north", "east", "south", "west"][b.roll.to_u64()], "white")])) }
+    }
+    if !b.tanks.is_empty() {
+        split(mut out)
+        let empty: bool = true
+        for n in 0..b.tanks.len() {
+            let t: Tank = b.tanks[n]
+            if t.amount == 0 { continue }
+            if r.job != .Pipe { cost += TANK_COST }
+            empty = false
+            let title: str = if m.plant.rigs.vessels.names.get_view(t.fluid) is .Some(name) { name.0.clone() } else { "?" }
+            out.push(line("$SCAN.tank", [painted("$n", "white"), count_of(t.amount.to_i64(), "green"), count_of(t.size.to_i64(), "yellow"), named(title, "gold")]))
+        }
+        if empty { out.push(line("$SCAN.tanks_empty", [])) }
+    }
+    if m.plant.makes_noise(i) {
+        cost += TANK_COST
+        if b.quiet { split(mut out); out.push(named("$SCAN.muffled", "green")) }
+    }
+    if r.mines() {
+        let wide: i32 = b.drill.radius * 2 + 1
+        out.push(line("gtceu.universal.tooltip.working_area", ["$wide", "$wide"]))
+    }
+    if r.job is .SolidBoiler | .LiquidBoiler | .SolarBoiler { out.push(line("gtceu.machine.steam_boiler.heat_amount", ["${b.boiler.heat * 100 / most_heat(r.steel)}"])) }
+    cost
+}
+
+priv fn Plant.scan_power(p: Plant, i: u32, mut out: Vec<str>) {
+    let (m, r): (view Machine, view Rig) = (p.machines[i.to_u64()], p.rig(i))
+    if r.job == .Cable {
+        let amps: i64 = p.amps_lately(i)
+        split(mut out)
+        out.push(line("$SCAN.eu_per_sec", [count_of(amps * m.wiring.volts / 20, "red")]))
+        out.push(line("$SCAN.amp_per_sec", [count_of(amps / 20, "red")]))
+        return
+    }
+    if r.power.kind == .None { return }
+    let volts_told: Vec<str> = [count_of(r.power.voltage, "red"), painted(voltage_name(voltage_tier(r.power.voltage)), "red"), count_of(r.power.amps, "red")]
+    if !(r.power.kind is .Generator | .Outlet) { split(mut out); out.push(line("$SCAN.energy_container_in", volts_told.clone())) }
+    if r.power.kind is .Generator | .Outlet | .Buffer { split(mut out); out.push(line("$SCAN.energy_container_out", volts_told)) }
+    out.push(line("$SCAN.energy_container_storage", [count_of(m.energy, "green"), count_of(r.power.capacity, "yellow")]))
+}
+
+priv fn Plant.scan_work(p: Plant, i: u32, mut out: Vec<str>) -> i64 {
+    let (m, r): (view Machine, view Rig) = (p.machines[i.to_u64()], p.rig(i))
+    if r.recipes.is_empty() { return 0 }
+    if m.work.status == .Paused { split(mut out); out.push(named("$SCAN.machine_disabled", "red")) }
+    if m.work.ticks > 0 { split(mut out); out.push(line("$SCAN.machine_progress", [count_of(m.work.progress.to_i64(), "green"), count_of(m.work.ticks.to_i64(), "yellow")])) }
+    if m.work.status == .Waiting {
+        split(mut out)
+        out.push(line("gtceu.multiblock.waiting", []))
+    } else if m.work.eu != 0 {
+        split(mut out)
+        out.push(line("$SCAN.workable_${if m.work.eu > 0 { "consumption" } else { "production" }}", [count_of(if m.work.eu < 0 { -m.work.eu } else { m.work.eu }, "red"), count_of(1, "red")]))
+    }
+    WORK_COST
+}
+
+priv fn scan_ground(mut out: Vec<str>) {
+    split(mut out)
+    for key in ["bedrock_fluid.nothing", "environmental_hazard.nothing", "local_hazard.nothing"] { out.push(line("$SCAN.$key", [])) }
+}

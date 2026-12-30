@@ -14,27 +14,27 @@ priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {
 }
 
 priv fn Mod.fly(mut m: Mod) needs { marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
-    let who: ai.EntityId = marrow.WorldRead.local_player_entity()
-    let .Some(body) = marrow.WorldRead.entity_get(who) else { return }
-    let me: u32 = (who.bits & std.u32.MAX.to_u64()).to_u32()
+    let .Some(body) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
+    let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
+    let (yaw, _): (f32, f32) = marrow.Input.view_angles()
     for n in 0..SUIT_KEYS.len() { if marrow.Input.keybind_just_pressed(content.id_hash(NS, SUIT_KEYS[n].0)) { ask_suit(ASK_SUIT, n.to_u8()) } }
     let (jump, sneak, forward): (bool, bool, bool) = (marrow.Input.action_down(marrow.ACTION_JUMP), marrow.Input.action_down(marrow.ACTION_SNEAK), marrow.Input.action_down(marrow.ACTION_FORWARD))
-    let sprint: bool = body.flags & marrow.ENTITY_FLAG_SPRINTING != 0
-    let ground: bool = body.flags & marrow.ENTITY_FLAG_ON_GROUND != 0
-    let wet: bool = body.flags & marrow.ENTITY_FLAG_IN_WATER != 0
-    let v: marrow.Vec3d = body.vel
+    let sprint: bool = body.flags & marrow.PLAYER_FLAG_SPRINTING != 0
+    let ground: bool = body.flags & marrow.PLAYER_FLAG_ON_GROUND != 0
+    let wet: bool = body.flags & marrow.PLAYER_FLAG_IN_WATER != 0
+    let v: marrow.Vec3d = marrow.Vec3d { x: body.vx, y: body.vy, z: body.vz }
     let changed: bool = false
     let now: u8 = 0
     if m.worn_at(me, CHEST_SLOT) is .Some((s, suit)) {
         if m.wardrobe.jets.lookup(s.item) is .Some(jet) {
             if m.jet_ready(s, suit) && !ground && suit_flags(s.meta) & ENGINE_OFF == 0 {
-                changed = jet.steer(mut v, suit_flags(s.meta) & HOVER != 0, jump, sneak, sprint, wet, body.yaw)
+                changed = jet.steer(mut v, suit_flags(s.meta) & HOVER != 0, jump, sneak, sprint, wet, yaw)
                 if changed { now = 1 + (if sprint { 2 } else { 0 }) }
             }
         }
     }
     if m.worn_at(me, FEET_SLOT + 1) is .Some((s, suit)) {
-        if suit.kind == .Quark && charge_of(s.meta) >= suit.use_eu / 100 && run(mut v, sprint && forward, ground, wet, jump, sneak, body.yaw) { changed = true }
+        if suit.kind == .Quark && charge_of(s.meta) >= suit.use_eu / 100 && run(mut v, sprint && forward, ground, wet, jump, sneak, yaw) { changed = true }
     }
     if m.worn_at(me, FEET_SLOT) is .Some((s, suit)) {
         if suit.kind == .Quark && suit_flags(s.meta) & LEAP != 0 && m.flight.leap(mut v, ground, wet, jump, charge_of(s.meta) >= suit.use_eu / 100) { changed = true }

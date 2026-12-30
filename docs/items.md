@@ -14,6 +14,7 @@ What an item remembers lives in components of its stack. Every component is writ
 | `gtceu:circuit` | the setting, 1 to 32. No component means 0 | programmed circuit |
 | `gtceu:filter` | the whole setup of a filter | filters and magnets |
 | `gtceu:card` | settings and covers of a machine | machine memory card |
+| `gtceu:facade` | the name of a block | facades |
 | `gtceu:suit` | one bit each for engine off, hover, sharing, night vision, step assist off, leaping | powered armour |
 
 Two of them hold stacks (`filter`, `card`). A stack inside a component keeps its own components as bytes, because the numbers the game gives them change with every start (`put_metas`, `take_metas`).
@@ -34,6 +35,14 @@ A window that only shows and sets one value opens with one byte (`open_sheet`): 
 
 One chunk a tick is read from a snapshot (`Mod.look_under`), section by section from the top. A section without an ore in its palette is skipped. The client gets for every column which ores it holds and how many, and paints them into a texture. The topmost ore gives the colour.
 
+## Portable scanner
+
+`Mod.scan` gathers lines for the block, the machine, its power, its work and the ground, and sends them only when the scanner can pay: 500 EU for every filled tank, 500 for a machine that makes noise, 400 for one that works on recipes.
+
+## Facades
+
+An iron plate and any block without a block entity make six facades of it. The cover keeps the state of the block in `channel`, worked out again when a world loads, and is drawn as a plate one sixteenth thick with the model of the block.
+
 ## Powered armour
 
 The numbers stand in three tables in `suits.blood`. Armour points change when the charge falls below one use, so `Battery.fill` rewrites them at that point.
@@ -45,3 +54,11 @@ A step of one block, faster floors and digging in the air without a penalty are 
 ## Ordinary ores
 
 The original removes the ores of the game itself. `clear_old_ores` in `blobs.blood` replaces their features and the density of the large copper and iron veins with nothing.
+
+## Ordinary recipes
+
+With its default settings the original deletes 85 recipes of the game: blocks packed and unpacked by hand, buckets, bars and chains from bare iron, glass from a furnace, paper, charcoal, TNT. `old_recipes.blood` lists them. A pack cannot delete a recipe, so each one is replaced with a copy of a special recipe the game has anyway (a banner on a shield): nothing is lost, nothing is added, and neither the recipe book nor JEI shows it.
+
+## Treasure
+
+`treasure.blood` holds the nine chests the original adds to. Every stack drawn from the first pool of such a chest is swapped for one of ours with the chance ours have among all entries, which gives the same odds as adding them to the pool.

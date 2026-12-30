@@ -31,8 +31,8 @@ pub struct Mod {
     pub listeners: Vec<Listener> = []
     pub prospects: Vec<Prospect> = []
     pub wardrobe: Wardrobe = Wardrobe {}
+    pub chests: Map<u64, Chest> = chests()
     pub flyers: Vec<Flyer> = []
-    pub recruits: Vec<ai.EntityId> = []
     pub paces: Map<u32, f64> = Map.new()
     pub flight: Flight = Flight {}
     pub ore_names: OreNames = OreNames {}
@@ -247,6 +247,7 @@ pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.Net, marrow.Wor
 
 pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
+    if info.table_hash != 0 && info.block_hash == 0 && info.entity_type_hash == 0 { with_mod { m => m.hide_treasure(info.table_hash) } }
     if info.block_hash == id_of("gtceu:brittle_charcoal") {
         with_mod { m => let _ = marrow.loot_replace(info.block_hash, id_of("minecraft:charcoal"), 1 + (m.dice.next_u64() % 3).to_u32()) }
     }
@@ -291,7 +292,6 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.listeners.clear()
     m.prospects.clear()
     m.flyers.clear()
-    m.recruits.clear()
     m.paces.clear()
     m.flight = Flight {}
     m.ore_names = OreNames {}

@@ -1,0 +1,190 @@
+namespace gregtech
+
+priv const CARD: str = "gtceu:card"
+priv const CARD_WORDS: str = "behaviour.memory_card.client_msg"
+
+pub struct Settings {
+    pub block: u64
+    pub pipe: bool
+    pub facing: u8 = 0
+    pub side: u8 = 0
+    pub automatic: u8 = 0
+    pub allow: u8 = 0
+    pub circuit: u8 = 255
+    pub open: u8 = 0
+    pub shut: u8 = 0
+    pub covers: Vec<Cover> = []
+}
+
+pub fn is_card(item: u64) -> bool {
+    item == id_of("gtceu:machine_memory_card")
+}
+
+pub fn Plant.settings_of(p: Plant, i: u32) -> Vec<u8> needs { marrow.WorldRead } {
+    let (m, r): (view Machine, view Rig) = (p.machines[i.to_u64()], p.rig(i))
+    let ids: Vec<u32> = []
+    for c in m.covers {
+        cover_meta(mut ids, c.item)
+        cover_meta(mut ids, c.filter)
+        for s in c.samples { cover_meta(mut ids, s) }
+    }
+    let metas: std.bytes.Bytes = std.bytes.Bytes.new()
+    if !put_metas(mut metas, ids) { return [] }
+    let names: Vec<u8> = metas.into_vec()
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_u32_le(names.len().to_u32())
+    b.push_bytes(names)
+    b.push_u64_le(r.id)
+    let pipe: u8 = if r.job is .Pipe | .Cable { 1 } else { 0 }
+    for n in [pipe, m.facing, m.side, m.current.automatic, m.current.allow, m.current.circuit ?? 255, m.open, m.shut, m.covers.len().to_u8()] { b.push_byte(n) }
+    for c in m.covers { put_cover(mut b, c) }
+    b.into_vec()
+}
+
+pub fn read_settings(bytes: [u8], names: ([u8]) -> Map<u32, u32>) -> Settings fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    let size: u64 = word(mut r)?.to_u64()
+    let metas: Map<u32, u32> = names(r.take(size) ?? fail BadSave {})
+    let s: Settings = Settings { block: long(mut r)?, pipe: small(mut r)? == 1 }
+    s.facing = small(mut r)?
+    s.side = small(mut r)?
+    s.automatic = small(mut r)?
+    s.allow = small(mut r)?
+    s.circuit = small(mut r)?
+    s.open = small(mut r)?
+    s.shut = small(mut r)?
+    if s.facing >= 6 || s.side >= 6 { fail BadSave {} }
+    let types: Map<u64, CoverType> = cover_types()
+    for _ in 0..std.num.min(small(mut r)?, 6) { s.covers.push(read_cover(mut r, metas, types)?) }
+    move s
+}
+
+priv fn metas_in(bytes: [u8]) -> Map<u32, u32> needs { marrow.WorldWrite } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    take_metas(mut r) catch { _ => Map.new() }
+}
+
+pub fn Settings.needs_items(s: Settings) -> Vec<Stack> {
+    let out: Vec<Stack> = []
+    for c in s.covers {
+        for item in [c.item, (if c.spec.kind is .ItemFilter | .FluidFilter { Stack {} } else { c.filter })] {
+            if item.is_empty() { continue }
+            if out.find_index({ x => x.item == item.item }) is .Some(k) { out[k].count += 1 } else { out.push(Stack { item: item.item, count: 1 }) }
+        }
+    }
+    move out
+}
+
+priv fn User.take_all(u: User, wanted: Vec<Stack>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    for real in [false, true] {
+        for w in wanted {
+            let left: u32 = w.count
+            for slot in 0..BAG {
+                let s: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, slot))
+                if left == 0 { break }
+                if s.item != w.item { continue }
+                let part: u32 = std.num.min(left, s.count)
+                if real && !marrow.WorldWrite.set_player_slot(u.player, slot, to_handle(s.of(s.count - part))) { return false }
+                left -= part
+            }
+            if left > 0 { return false }
+        }
+    }
+    true
+}
+
+pub fn Mod.use_card(mut m: Mod, u: User, c: Cell, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let card: Stack = u.held()
+    let there: Option<u32> = m.plant.find(Place { dim: u.dim, cell: c })
+    if sneaks {
+        let bytes: Vec<u8> = if there is .Some(i) { m.plant.settings_of(i) } else { [] }
+        if bytes.is_empty() && component_bytes(card.meta, CARD).is_empty() { return true }
+        let kept: bool = !bytes.is_empty()
+        if kept { if !card.mark(CARD, bytes) { return true } } else { card = Stack { item: card.item, count: card.count } }
+        if u.hold(card) { u.note("{\"translate\":\"$CARD_WORDS.${if kept { "copied" } else { "cleared" }}\"}") }
+        return true
+    }
+    let bytes: Vec<u8> = component_bytes(card.meta, CARD)
+    let .Some(i) = there else { return false }
+    if bytes.is_empty() || !u.may(c) { return false }
+    let s: Settings = read_settings(bytes, { names => metas_in(names) }) catch { _ => return false }
+    if !u.creative && !u.take_all(s.needs_items()) { u.note("{\"translate\":\"$CARD_WORDS.missing_items\"}"); return true }
+    m.apply_settings(u, i, s)
+    u.note("{\"translate\":\"$CARD_WORDS.pasted\"}")
+    true
+}
+
+priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let spot: Place = m.plant.machines[n].spot
+    for side in 0..6u64 {
+        if m.plant.unmount(i, side) is .Some(old) { if !u.creative { drop_cover(spot, old) } }
+    }
+    if m.plant.rig(i).job is .Pipe | .Cable {
+        if s.pipe {
+            for side in 0..6u64 { if s.open & 1 << side.to_u8() != 0 { m.plant.join(i, side, true) } }
+            m.plant.machines[n].shut |= s.shut
+            m.plant.paths.clear()
+        }
+    } else if !s.pipe {
+        if m.plant.can_face(i, s.facing.to_u64()) { m.plant.machines[n].facing = s.facing }
+        m.plant.machines[n].side = s.side
+        m.plant.machines[n].current.automatic = s.automatic
+        m.plant.machines[n].current.allow = s.allow
+        if s.circuit <= 32 && m.plant.rig(i).takes_circuit() { m.plant.machines[n].current.circuit = .Some(s.circuit) }
+    }
+    for c in s.covers {
+        if !m.plant.mount(i, c.side, c.item) {
+            if !u.creative { drop_cover(spot, c) }
+            continue
+        }
+        let k: u64 = m.plant.machines[n].covers.len() - 1
+        m.plant.machines[n].covers[k] = c
+        if c.expression.size > 0 { m.plant.covers.changed = true }
+        if c.spec.kind == .Controller { m.plant.controller(i, c.mode) }
+    }
+    m.plant.redraw(i)
+    m.plant.wake(i)
+}
+
+priv fn sides_in(bits: u8) -> str {
+    let out: Vec<str> = []
+    for n in 0..6u64 { if bits & 1 << n.to_u8() != 0 { out.push("§e${title_of(FACES[n])}§r") } }
+    std.text.join(out, ", ")
+}
+
+priv fn Settings.outlet_line(s: Settings, bit: u8, name: str) -> str needs { marrow.Assets } {
+    let (out, back): (bool, bool) = (s.automatic & bit != 0, s.allow & bit != 0)
+    let how: str = if out && back { "auto_output_allow_input" } else if out { "auto_output" } else if back { "allow_input" } else { "" }
+    filled(localized("behaviour.setting.tooltip.${name}_io"), [sides_in(1 << s.side), if how.is_empty() { "" } else { localized("behaviour.setting.tooltip.$how") }])
+}
+
+pub fn Rigs.card_lines(rigs: Rigs, meta: u32, open: bool) -> Vec<str> needs { marrow.Assets, marrow.WorldRead } {
+    let bytes: Vec<u8> = component_bytes(meta, CARD)
+    if bytes.is_empty() { return [] }
+    if !open { return [localized("behaviour.memory_card.tooltip.view_stored")] }
+    let s: Settings = read_settings(bytes, { _ => Map.new() }) catch { _ => return [] }
+    let .Some(rig) = rigs.by_block.lookup(s.block) else { return [] }
+    let r: view Rig = rigs.all[rig.to_u64()]
+    let out: Vec<str> = ["", filled(localized("behaviour.memory_card.copy_target"), [localized("block.$NS.${r.name}")]), ""]
+    if s.pipe {
+        if s.open != 0 { out.push(filled(localized("behaviour.setting.tooltip.pipe_connections"), [sides_in(s.open)])) }
+        if s.shut != 0 { out.push(filled(localized("behaviour.setting.tooltip.pipe_blocked_connections"), [sides_in(s.shut)])) }
+    } else {
+        if r.items_out > 0 { out.push(s.outlet_line(1, "item")) }
+        if r.tanks.len() > r.fluids_in { out.push(s.outlet_line(2, "fluid")) }
+    }
+    if s.circuit <= 32 { out.push("${localized("behaviour.setting.tooltip.circuit_config")}§e${s.circuit}") }
+    let wanted: Vec<Stack> = s.needs_items()
+    if wanted.is_empty() { return move out }
+    out.push("")
+    out.push(localized("behaviour.memory_card.tooltip.items_to_paste"))
+    for w in wanted { out.push("§2- ${w.count}x ${item_title(w)}") }
+    move out
+}
+
+priv fn item_title(s: Stack) -> str needs { marrow.WorldRead } {
+    let name: [u8; 256] = [0; 256]
+    let size: u32 = marrow.WorldRead.item_text_for(s.item, s.meta, marrow.ITEM_TEXT_DISPLAY_NAME, 0, mut name)
+    std.text.from_utf8_lossy(name[..std.num.min(size, 256).to_u64()])
+}

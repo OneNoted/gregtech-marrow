@@ -80,7 +80,7 @@ pub fn Window.electric_panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32, c
     if r.job != .Electric && r.job != .Grid && r.job != .Field && r.power.kind != .Buffer { return }
     let left: f32 = x - 23.0
     let row: f32 = y + l.size.1 - 25.0
-    if r.job != .Field && r.power.kind != .Generator && r.power.kind != .Buffer { w.circuits(left, row); row -= 26.0 }
+    if r.takes_circuit() { w.circuits(left, row); row -= 26.0 }
     if r.items_out > 0 {
         let on: bool = w.view.outputs & 1 != 0
         w.toggle(left, row, 6, on, if on { "gtceu.gui.item_auto_output.enabled" } else { "gtceu.gui.item_auto_output.disabled" })

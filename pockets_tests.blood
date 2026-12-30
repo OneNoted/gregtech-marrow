@@ -1,0 +1,210 @@
+namespace gregtech
+
+priv fn owner(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> User {
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 5.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    User { player: 7, dim: 0, slot: 0, creative: false }
+}
+
+priv fn pocket(slot: u16) -> Stack needs { marrow.WorldRead } {
+    from_handle(marrow.WorldRead.player_slot_get(7, slot))
+}
+
+priv fn put(slot: u16, s: Stack) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.set_player_slot(7, slot, to_handle(s))
+}
+
+test "a battery that is switched on charges the tools in the same bag and shows how full it is" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let cell: Stack = Stack { item: id_of("gtceu:lv_lithium_battery"), count: 1 }
+        let .Some(b) = battery_of(m.plant.rigs.cells, cell) else { assert false; return }
+        assert b.fill(mut cell, 120000)
+        put(0, cell)
+        put(5, Stack { item: id_of("gtceu:lv_steel_drill"), count: 1 })
+        put(6, Stack { item: id_of("gtceu:mv_steel_drill"), count: 1 })
+        m.plant.clock = 3
+        m.mind_pockets()
+        assert charge_of(pocket(5).meta) == 0
+        assert m.switch_on(u) && is_on(pocket(0).meta)
+        m.mind_pockets()
+        assert charge_of(pocket(5).meta) == 320 && charge_of(pocket(6).meta) == 0 && charge_of(pocket(0).meta) == 119680
+        m.plant.clock = 4
+        m.mind_pockets()
+        assert charge_of(pocket(5).meta) == 320
+        assert m.switch_on(u) && !is_on(pocket(0).meta)
+    }
+}
+
+test "the nano saber burns its charge while it is lit and goes out when it is empty" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let saber: Stack = Stack { item: id_of("gtceu:nano_saber"), count: 1 }
+        put(0, saber)
+        assert !m.switch_on(u)
+        assert saber.note(CHARGE, 1000)
+        put(0, saber)
+        assert m.switch_on(u) && is_on(pocket(0).meta)
+        m.plant.clock = 3
+        m.mind_pockets()
+        assert charge_of(pocket(0).meta) == 360 && is_on(pocket(0).meta)
+        m.mind_pockets()
+        assert charge_of(pocket(0).meta) == 0 && !is_on(pocket(0).meta)
+    }
+}
+
+test "a filter keeps its settings in the hand, in a cover and back in the hand" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        put(0, Stack { item: id_of("gtceu:item_filter"), count: 1 })
+        m.viewers.push(Viewer { player: 7, place: Place { dim: 0, cell: Cell { x: 0, y: 0, z: 0 } }, face: IN_HAND })
+        let worn: Stack = Stack { item: id_of("gtceu:lv_steel_drill"), count: 1 }
+        assert worn.note(CHARGE, 100)
+        m.viewers[0].carried = worn
+        m.on_ask(7, [ASK_COVER, 20])
+        m.on_ask(7, [ASK_COVER, 7])
+        m.on_ask(7, [ASK_COVER, 2])
+        let .Some(c) = m.in_hand(7) else { assert false; return }
+        assert c.blacklist && c.mode == 0 && c.samples[0].item == worn.item && charge_of(c.samples[0].meta) == 100
+        assert !m.plant.matches_filter(c, worn, false) && m.plant.matches_filter(c, Stack { item: worn.item, count: 1 }, false)
+        m.on_ask(7, [ASK_COVER, 19])
+        let .Some(d) = m.in_hand(7) else { assert false; return }
+        assert d.loose && !m.plant.matches_filter(d, Stack { item: worn.item, count: 1 }, false)
+        let plain: Stack = d.filter
+        assert d.write_setup(plain).meta != 0
+        let again: Cover = d
+        again.read_setup(d.write_setup(plain).meta)
+        assert again.loose && again.blacklist && again.samples[0].item == worn.item
+        d.clear_filter()
+        assert d.write_setup(plain) == plain
+    }
+}
+
+test "a magnet pulls only what its filter lets through and pays for it" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let magnet: Stack = Stack { item: id_of("gtceu:lv_item_magnet"), count: 1 }
+        assert magnet.note(CHARGE, 100)
+        put(0, magnet)
+        assert m.switch_on(u)
+        m.viewers.push(Viewer { player: 7, place: Place { dim: 0, cell: Cell { x: 0, y: 0, z: 0 } }, face: IN_HAND, carried: Stack { item: id_of("minecraft:coal"), count: 1 } })
+        m.on_ask(7, [ASK_COVER, 20])
+        let .Some(c) = m.in_hand(7) else { assert false; return }
+        assert m.plant.matches_filter(c, Stack { item: id_of("minecraft:coal"), count: 9 }, false)
+        assert !m.plant.matches_filter(c, Stack { item: id_of("minecraft:dirt"), count: 9 }, false)
+        m.on_ask(7, [ASK_COVER, 18])
+        let .Some(tagged) = m.in_hand(7) else { assert false; return }
+        assert tagged.filter.item == id_of("gtceu:item_tag_filter") && is_on(pocket(0).meta) && charge_of(pocket(0).meta) == 100
+    }
+}
+
+test "a programmed circuit in a slot counts like the ghost circuit" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        put(0, circuit(0, 5))
+        assert pocket(0).meta == 0
+        m.on_ask(7, [ASK_CIRCUIT, 24])
+        assert setting_of(pocket(0).meta) == 24 && pocket(0).count == 5
+        m.on_ask(7, [ASK_CIRCUIT, 33])
+        assert setting_of(pocket(0).meta) == 24
+        let spot: Place = Place { dim: 0, cell: Cell { x: 1, y: 64, z: 1 } }
+        let i: u32 = m.plant.add(spot, m.plant.rigs.by_block.lookup(id_of("gtceu:lv_assembler")) ?? 0, 2)
+        assert m.program(u, spot.cell) && m.plant.machines[i.to_u64()].current.circuit == .Some(24)
+    }
+}
+
+test "the terminal's shopping list completes every structure" {
+    for p in read_patterns() {
+        let at: Cell = Cell { x: 7, y: 64, z: -5 }
+        let plan: Plan = p.plan(at, 2, 0, false, 0)
+        let blocks: Vec<u64> = Vec.filled(plan.bounds.volume(), 0)
+        blocks[plan.bounds.index(at).to_u64()] = pattern_id(p.name)
+        for gap in p.gaps(plan, blocks) { blocks[gap.index.to_u64()] = gap.blocks[0] }
+        assert "${p.name} ${p.check(plan, blocks) == .Formed}" == "${p.name} true"
+        assert p.gaps(plan, blocks).is_empty()
+    }
+}
+
+test "an ore block tells its material whatever stone it sits in" {
+    let all: Materials = Materials.load()?
+    for (block, name) in [("minecraft:iron_ore", "iron"), ("minecraft:deepslate_iron_ore", "iron"), ("minecraft:nether_gold_ore", "gold"), ("minecraft:nether_quartz_ore", "nether_quartz"), ("gtceu:granite_tin_ore", "tin"), ("gtceu:red_granite_yellow_limonite_ore", "yellow_limonite"), ("gtceu:lead_ore", "lead")] {
+        let .Some(i) = all.ore_named(block) else { assert block == ""; return }
+        assert all.all[i.to_u64()].name == name
+    }
+    assert all.ore_named("minecraft:stone") is .None && all.ore_named("other:mythril_ore") is .None
+}
+
+test "the chart draws the topmost ore, the chosen ore and the chunk lines" {
+    let all: Materials = Materials.load()?
+    let open: std.bytes.Bytes = std.bytes.Bytes.new()
+    open.push_byte(PROSPECT_MARK)
+    open.push_byte(3)
+    for n in [100i32, -20] { open.push_u32_le(n.to_u32()) }
+    open.push_byte(3)
+    let c: Chart = Chart.opened(open.into_vec())?
+    assert c.wide() == 80 && c.cells.len() == 6400 && c.facing == 3
+    let (iron, tin): (u32, u32) = ((all.by_name.lookup("iron") ?? 0) + 1, (all.by_name.lookup("tin") ?? 0) + 1)
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(CHUNK_MARK)
+    for n in [6i32, -2] { b.push_u32_le(n.to_u32()) }
+    b.push_byte(2)
+    b.push_u32_le(iron)
+    b.push_u32_le(tin)
+    for n in 0..256u64 {
+        if n == 17 { for x in [2u8, 1, 4, 0, 9] { b.push_byte(x) } } else { b.push_byte(0) }
+    }
+    c.learn(b.into_vec())?
+    let at: u64 = (2 * 16 + 1) * 80 + 2 * 16 + 1
+    assert c.cells[at].len() == 2 && c.kinds.len() == 2
+    let rgb: u32 = all.all[tin.to_u64() - 1].rgb
+    let seen: Vec<u8> = c.pixels(all)
+    assert seen[at * 4] == (rgb >> 16 & 0xff).to_u8() && seen[at * 4 + 2] == (rgb & 0xff).to_u8() && seen[0] == 127 && seen[(at + 1) * 4] == 255
+    c.chosen = iron
+    assert c.pixels(all)[at * 4] == (all.all[iron.to_u64() - 1].rgb >> 16 & 0xff).to_u8()
+}
+
+test "a memory card carries the settings and covers of one machine to the next" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let u: User = owner(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let (a, b): (Place, Place) = (Place { dim: 0, cell: Cell { x: 1, y: 64, z: 1 } }, Place { dim: 0, cell: Cell { x: 3, y: 64, z: 1 } })
+        let rig: u16 = m.plant.rigs.by_block.lookup(id_of("gtceu:lv_assembler")) ?? 0
+        let (i, j): (u32, u32) = (m.plant.add(a, rig, 2), m.plant.add(b, rig, 3))
+        let n: u64 = i.to_u64()
+        assert m.plant.mount(i, 1, Stack { item: id_of("gtceu:lv_conveyor_module"), count: 1 })
+        m.plant.machines[n].covers[0].inward = true
+        m.plant.machines[n].covers[0].filter = Stack { item: id_of("gtceu:item_filter"), count: 1 }
+        m.plant.machines[n].covers[0].samples[4] = Stack { item: id_of("minecraft:coal"), count: 2 }
+        m.plant.machines[n].side = 5
+        m.plant.machines[n].current.automatic = 3
+        m.plant.machines[n].current.circuit = .Some(7)
+        put(0, Stack { item: id_of("gtceu:machine_memory_card"), count: 1 })
+        assert m.use_card(u, a.cell, true) && pocket(0).meta != 0
+        assert m.use_card(u, b.cell, false) && m.plant.machines[j.to_u64()].covers.is_empty()
+        put(4, Stack { item: id_of("gtceu:lv_conveyor_module"), count: 3 })
+        put(5, Stack { item: id_of("gtceu:item_filter"), count: 1 })
+        assert m.use_card(u, b.cell, false)
+        assert pocket(4).count == 2 && pocket(5).is_empty()
+        let t: view Machine = m.plant.machines[j.to_u64()]
+        assert t.facing == 2 && t.side == 5 && t.current.automatic == 3 && t.current.circuit == .Some(7) && t.covers.len() == 1
+        assert t.covers[0].inward && t.covers[0].samples[4].item == id_of("minecraft:coal")
+        assert m.use_card(u, Cell { x: 9, y: 9, z: 9 }, true) && pocket(0).meta == 0
+    }
+}

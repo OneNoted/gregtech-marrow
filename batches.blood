@@ -30,6 +30,7 @@ priv fn Plant.batch_inputs(p: Plant, i: u32, bus: Option<u32>, mut items: [Recip
         for k in 0..r.items_in {
             let s: Stack = h.items[k]
             if s.is_empty() { continue }
+            if is_circuit(s.item) { circuits |= 1u64 << setting_of(s.meta).to_u64(); continue }
             if a == items.len() { return (0, 0, 0) }
             items[a] = slot_of(s)
             a += 1

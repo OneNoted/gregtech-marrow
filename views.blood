@@ -57,6 +57,9 @@ pub struct Layout {
 
 priv const VIEW_MARK: u8 = 3
 pub const AREA_MARK: u8 = 4
+pub const SETTINGS_MARK: u8 = 5
+pub const PROSPECT_MARK: u8 = 6
+pub const CHUNK_MARK: u8 = 7
 priv const STEAM_WINDOW: (f32, f32) = (176.0, 166.0)
 priv const STEAM_BAG: (f32, f32) = (7.0, 84.0)
 

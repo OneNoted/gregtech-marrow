@@ -1,0 +1,57 @@
+namespace gregtech
+
+priv const SETTING: str = "gtceu:circuit"
+priv const MOST_SETTING: u8 = 32
+priv const SETTINGS_SIZE: (f32, f32) = (184.0, 132.0)
+
+pub fn is_circuit(item: u64) -> bool {
+    item == id_of("gtceu:programmed_circuit")
+}
+
+pub fn setting_of(meta: u32) -> u8 needs { marrow.WorldRead } {
+    let n: [u8; 1] = [0]
+    if meta != 0 && marrow.WorldRead.component_read(meta, id_of(SETTING), mut n) == 1 { std.num.min(n[0], MOST_SETTING) } else { 0 }
+}
+
+pub fn circuit(n: u8, count: u32) -> Stack needs { marrow.WorldWrite } {
+    let plain: Stack = Stack { item: id_of("gtceu:programmed_circuit"), count }
+    if n == 0 || n > MOST_SETTING { return plain }
+    let s: Stack = plain
+    s.meta = marrow.WorldWrite.component_intern_snbt(0, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:custom_model_data\":{\"floats\":[${n}f]}}")
+    if s.meta != marrow.META_ID_INVALID && s.mark(SETTING, [n]) { s } else { plain }
+}
+
+pub fn set_circuit(player: u32, n: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let slot: u16 = main_hand(player)
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    if is_circuit(held.item) && n <= MOST_SETTING { let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(circuit(n, held.count))) }
+}
+
+pub fn Mod.program(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRead } {
+    let .Some(i) = m.plant.find(Place { dim: u.dim, cell: c }) else { return false }
+    if !m.plant.rig(i).takes_circuit() { return false }
+    m.plant.control(i, 11 + setting_of(u.held().meta))
+    true
+}
+
+pub fn Mod.draw_settings(mut m: Mod) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(m.window.me, main_hand(m.window.me)))
+    if !is_circuit(held.item) { return }
+    let (wide, high): (f32, f32) = marrow.Ui.viewport()
+    let (x, y): (f32, f32) = (std.f32.floor((wide - SETTINGS_SIZE.0) / 2.0), std.f32.floor((high - SETTINGS_SIZE.1) / 2.0))
+    frame("base/background", (x, y), SETTINGS_SIZE)
+    write_text("gt.setting.title", localized("gtceu.gui.circuit.title"), x + 9.0, y + 8.0, 1.0, INK)
+    picture_at("base/slot", (18.0, 18.0), (x + 82.0, y + 20.0))
+    number_plate(setting_of(held.meta), x + 83.0, y + 21.0)
+    for n in 0..=MOST_SETTING {
+        let area: marrow.Rect = marrow.rect(x + 10.0 + (n % 9 * 18).to_f32(), y + 48.0 + (n / 9 * 18).to_f32(), 18.0, 18.0)
+        picture_at("base/slot", (18.0, 18.0), (area.x, area.y))
+        number_plate(n, area.x + 1.0, area.y + 1.0)
+        if marrow.Ui.sense("gt.setting.$n", marrow.UiRole.Button, "$n", area).clicked { m.window.asks.push([ASK_CIRCUIT, n]) }
+    }
+}
+
+priv fn number_plate(n: u8, x: f32, y: f32) needs { marrow.Ui } {
+    let picture: u64 = std.hash.xxh64("$NS:textures/item/programmed_circuit/${n + 1}.png", 0)
+    let _ = marrow.Ui.sprite(picture, marrow.rect(0.0, 0.0, 16.0, 16.0), marrow.rect(x, y, 16.0, 16.0), WHITE_INK)
+}

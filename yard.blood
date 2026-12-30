@@ -59,7 +59,7 @@ priv fn Mod.follow_chunks(mut m: Mod) needs { marrow.WorldRead } {
     }
 }
 
-pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.run_plant(mut m: Mod) needs { marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     m.follow_chunks()
     m.hear_myself()
     m.plant.tick()
@@ -67,6 +67,8 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.Wo
     m.serve_ears()
     m.serve_eyes()
     m.serve_faces()
+    m.mind_pockets()
+    m.serve_prospects()
 }
 
 pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
@@ -165,10 +167,12 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marr
     }
 }
 
-pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Gpu, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
-        if m.window.area && m.window.seen { m.draw_area() }
+        if m.window.seen {
+            match m.window.sheet { AREA_MARK => m.draw_area(), SETTINGS_MARK => m.draw_settings(), PROSPECT_MARK => m.draw_chart(), _ => {} }
+        }
         m.ears.keep()
         if m.window.asks.is_empty() || m.sees_own_plant() { return }
         for one in m.window.asks { let _ = marrow.Net.send_server(id_of(TO_SERVER), one) }

@@ -76,6 +76,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
             if p.rig(i).items_in == 0 { return }
             p.machines[n].multi.distinct = !p.machines[n].multi.distinct
         } else {
+            if !p.rig(i).takes_circuit() { return }
             p.machines[n].current.circuit = if action == 10 { .None } else { .Some(action - 11) }
         }
         p.wake(i)
@@ -99,8 +100,8 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
                 p.machines[n].work.dirty = true
             },
             44 if p.rig(i).task == .Fish => p.machines[n].current.mode ^= 1,
-            10 => p.machines[n].current.circuit = .None,
-            x if x >= 11 && x <= 43 => p.machines[n].current.circuit = .Some(x - 11),
+            10 if p.rig(i).takes_circuit() => p.machines[n].current.circuit = .None,
+            x if x >= 11 && x <= 43 && p.rig(i).takes_circuit() => p.machines[n].current.circuit = .Some(x - 11),
             _ => return,
         }
         p.wake(i)
@@ -208,7 +209,7 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
             kit_vanilla.mc_tooltip_sdk("gt.parallel", localized("gtceu.machine.parallel_hatch.display"), [])
         }
     }
-    if r.role == .Input && r.name != "steam_input_bus" {
+    if r.role == .Input && r.takes_circuit() {
         if r.items_in > 0 {
             w.toggle(x - 23.0, y + l.size.1 - 51.0, 45, w.view.distinct, "gtceu.multiblock.universal.distinct")
         }

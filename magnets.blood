@@ -1,11 +1,8 @@
 namespace gregtech
 
-priv const ACTIVE: str = "gtceu:active"
-priv const MAGNET_BEAT: u64 = 10
 priv const TOSS_REST: i32 = 60
 priv const CROWD: f64 = 4.0
 priv const MOST_PULLED: u64 = 256
-priv const BAG: u16 = 41
 priv const CLING: str = "minecraft:entity.experience_orb.pickup"
 
 @derive(Copy)
@@ -19,43 +16,12 @@ pub fn magnet_of(item: u64) -> Option<Magnet> {
     if item == id_of("gtceu:hv_item_magnet") { .Some(Magnet { range: 32.0, cost: volts(3) }) } else { .None }
 }
 
-pub fn is_on(meta: u32) -> bool needs { marrow.WorldRead } {
-    let on: [u8; 1] = [0]
-    meta != 0 && marrow.WorldRead.component_read(meta, id_of(ACTIVE), mut on) == 1 && on[0] == 1
-}
-
-pub fn magnet_state(meta: u32) -> str needs { marrow.WorldRead } {
-    "behavior.item_magnet.${if is_on(meta) { "enabled" } else { "disabled" }}"
-}
-
-pub fn User.switch_magnet(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    let magnet: Stack = u.held()
-    if magnet_of(magnet.item) is .None || !magnet.mark(ACTIVE, [if is_on(magnet.meta) { 0 } else { 1 }]) || !u.hold(magnet) { return false }
-    u.note("{\"translate\":\"${magnet_state(magnet.meta)}\"}")
-    true
-}
-
 priv fn far(a: marrow.Vec3d, b: marrow.Vec3d) -> f64 {
     let (x, y, z): (f64, f64, f64) = (a.x - b.x, a.y - b.y, a.z - b.z)
     x * x + y * y + z * z
 }
 
-pub fn Mod.pull_to_magnets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let players: [u32; 256] = [0; 256]
-    let count: u64 = std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64()
-    for n in 0..count {
-        if (m.plant.clock + players[n].to_u64()) % MAGNET_BEAT != 0 { continue }
-        for slot in 0..BAG {
-            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
-            let .Some(magnet) = magnet_of(s.item) else { continue }
-            let charge: i64 = charge_of(s.meta)
-            if charge < magnet.cost || !is_on(s.meta) || !m.pull(players[..count], n, magnet, s) { continue }
-            if s.note(CHARGE, charge - magnet.cost) { let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s)) }
-        }
-    }
-}
-
-priv fn Mod.pull(mut m: Mod, players: [u32], n: u64, magnet: Magnet, held: Stack) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.pull(mut m: Mod, players: [u32], n: u64, magnet: Magnet, held: Stack) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let me: ai.EntityId = marrow.player_entity(players[n])
     let .Some(body) = marrow.WorldRead.entity_get(me) else { return false }
     if body.flags & marrow.ENTITY_FLAG_SNEAKING != 0 { return false }

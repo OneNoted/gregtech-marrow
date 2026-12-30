@@ -1,0 +1,179 @@
+namespace gregtech
+
+priv const CHART_SIZE: (f32, f32) = (332.0, 200.0)
+priv const ROW_HIGH: f32 = 15.0
+priv const LIST_HIGH: f32 = 160.0
+priv const LIGHT: u32 = 0xffffff
+priv const DARK: u32 = 0x666666
+priv const CROSSHAIR: u32 = 0xff0000ff
+priv const HOVER: u32 = 0x6c6c6c4b
+priv const VANILLA_ORES: str = " coal iron copper gold redstone lapis diamond emerald "
+
+pub struct Chart {
+    pub ring: i32 = 0
+    pub x: i32 = 0
+    pub z: i32 = 0
+    pub facing: u8 = 2
+    pub cells: Vec<Vec<(u32, u8)>> = []
+    pub kinds: Vec<u32> = []
+    pub chosen: u32 = 0
+    pub search: str = ""
+    pub scroll: f32 = 0.0
+    pub dark: bool = false
+    pub stale: bool = false
+    pub texture: u32 = 0
+}
+
+pub fn Chart.wide(c: Chart) -> u64 {
+    ((c.ring * 2 - 1) * 16).to_u64()
+}
+
+pub fn Chart.opened(bytes: [u8]) -> Chart fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
+    let c: Chart = Chart { ring: small(mut r)?.to_i32(), stale: true }
+    if c.ring < 1 || c.ring > 8 { fail BadSave {} }
+    c.x = word(mut r)?.to_i32()
+    c.z = word(mut r)?.to_i32()
+    c.facing = small(mut r)? % 6
+    for _ in 0..c.wide() * c.wide() { c.cells.push([]) }
+    move c
+}
+
+pub fn Chart.learn(mut c: Chart, bytes: [u8]) fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
+    let (cx, cz): (i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32())
+    let (left, top): (i32, i32) = ((cx - (c.x >> 4) + c.ring - 1) * 16, (cz - (c.z >> 4) + c.ring - 1) * 16)
+    let here: Vec<u32> = []
+    for _ in 0..small(mut r)? { here.push(word(mut r)?) }
+    for k in here { if !c.kinds.contains(k) { c.kinds.push(k) } }
+    let wide: i32 = c.wide().to_i32()
+    if left < 0 || top < 0 || left + 16 > wide || top + 16 > wide { return }
+    for n in 0..256i32 {
+        let at: u64 = ((top + n / 16) * wide + left + n % 16).to_u64()
+        c.cells[at].clear()
+        for _ in 0..small(mut r)? {
+            let (k, count): (u64, u8) = (small(mut r)?.to_u64(), small(mut r)?)
+            if k >= here.len() { fail BadSave {} }
+            c.cells[at].push((here[k], count))
+        }
+    }
+    c.stale = true
+}
+
+priv fn Materials.ore_rgb(all: Materials, kind: u32) -> u32 {
+    if kind == 0 || kind.to_u64() > all.all.len() { 0x808080 } else { all.all[kind.to_u64() - 1].rgb }
+}
+
+pub fn Chart.pixels(c: Chart, all: Materials) -> Vec<u8> {
+    let wide: u64 = c.wide()
+    let out: Vec<u8> = Vec.with_capacity(wide * wide * 4)
+    for n in 0..wide * wide {
+        let rgb: u32 = if c.dark { DARK } else { LIGHT }
+        for pair in c.cells[n] { if c.chosen == 0 || c.chosen == pair.0 { rgb = all.ore_rgb(pair.0); break } }
+        if n % wide % 16 == 0 || n / wide % 16 == 0 { rgb = rgb >> 1 & 0x7f7f7f }
+        for shift in [16u32, 8, 0] { out.push((rgb >> shift & 0xff).to_u8()) }
+        out.push(255)
+    }
+    move out
+}
+
+priv fn Materials.ore_title(all: Materials, kind: u32) -> str needs { marrow.Assets } {
+    if kind == 0 || kind.to_u64() > all.all.len() { return "?" }
+    localized("material.$NS.${all.all[kind.to_u64() - 1].name}")
+}
+
+priv fn Materials.ore_item(all: Materials, kind: u32) -> Stack {
+    if kind == 0 || kind.to_u64() > all.all.len() { return Stack {} }
+    let name: str = all.all[kind.to_u64() - 1].name.clone()
+    let space: str = if VANILLA_ORES.contains(" $name ") || name == "nether_quartz" { "minecraft" } else { NS.clone() }
+    Stack { item: id_of("$space:${name}_ore"), count: 1 }
+}
+
+pub fn Mod.draw_chart(mut m: Mod) needs { marrow.Assets, marrow.Gpu, marrow.Input, marrow.Ui } {
+    let wide: u64 = m.window.chart.wide()
+    if wide == 0 || m.window.chart.ring == 0 { return }
+    if m.window.chart.stale {
+        let pixels: Vec<u8> = m.window.chart.pixels(m.materials)
+        if m.window.chart.texture == 0 {
+            m.window.chart.texture = marrow.Gpu.texture_upload_rgba8(wide.to_u32(), wide.to_u32(), pixels, 0)
+        } else { let _ = marrow.Gpu.texture_write_rgba8(m.window.chart.texture, 0, 0, wide.to_u32(), wide.to_u32(), pixels) }
+        m.window.chart.stale = false
+    }
+    let (over_x, over_y): (f32, f32) = marrow.Ui.viewport()
+    let (x, y): (f32, f32) = (std.f32.floor((over_x - CHART_SIZE.0) / 2.0), std.f32.floor((over_y - CHART_SIZE.1) / 2.0))
+    let side: f32 = wide.to_f32()
+    frame("base/background", (x, y), CHART_SIZE)
+    let top: f32 = std.f32.floor(y + 4.0 + (192.0 - side) / 2.0)
+    frame("base/background_inverse", (x + 4.0, top - 4.0), (side + 8.0, side + 8.0))
+    let map: marrow.Rect = marrow.rect(x + 8.0, top, side, side)
+    let _ = marrow.Ui.draw_gpu_tex(m.window.chart.texture, map, 0.0, 0.0, 1.0, 1.0, WHITE_INK, 0)
+    m.draw_me(map)
+    m.chart_tip(map)
+    m.draw_ore_list(x + side + 14.0, y + 4.0, 314.0 - side)
+    let lamp: marrow.Rect = marrow.rect(x - 21.0, y + 4.0, 18.0, 18.0)
+    picture_at("widget/toggle_button_background", (18.0, 18.0), (lamp.x, lamp.y))
+    let _ = marrow.Ui.sprite(gui("progress_bar/progress_bar_solar_steel"), marrow.rect(0.0, if m.window.chart.dark { 20.0 } else { 0.0 }, 20.0, 20.0), marrow.rect(lamp.x + 2.0, lamp.y + 2.0, 14.0, 14.0), WHITE_INK)
+    if marrow.Ui.sense("gt.chart.dark", marrow.UiRole.Button, "dark", lamp).clicked {
+        m.window.chart.dark = !m.window.chart.dark
+        m.window.chart.stale = true
+    }
+}
+
+priv fn Mod.draw_me(m: Mod, map: marrow.Rect) needs { marrow.Ui } {
+    let c: view Chart = m.window.chart
+    let (px, pz): (f32, f32) = ((c.x & 15).to_f32() + ((c.ring - 1) * 16).to_f32(), (c.z & 15).to_f32() + ((c.ring - 1) * 16).to_f32())
+    solid(marrow.rect(map.x + px, map.y, 1.0, map.h), CROSSHAIR)
+    solid(marrow.rect(map.x, map.y + pz, map.w, 1.0), CROSSHAIR)
+    let turn: u8 = match c.facing { 3 => marrow.SPRITE_ROT_180, 4 => marrow.SPRITE_ROT_270_CW, 5 => marrow.SPRITE_ROT_90_CW, _ => 0 }
+    let _ = marrow.Ui.sprite_ex(gui("base/up"), marrow.rect(0.0, 0.0, 32.0, 32.0), marrow.rect(map.x + px - 7.5, map.y + pz - 7.5, 16.0, 16.0), CROSSHAIR, turn)
+}
+
+priv fn Mod.chart_tip(m: Mod, map: marrow.Rect) needs { marrow.Assets, marrow.Input, marrow.Ui } {
+    if !marrow.Ui.hit_test(map) { return }
+    let c: view Chart = m.window.chart
+    let (mx, my): (f32, f32) = marrow.Input.mouse_pos()
+    let (cx, cz): (u64, u64) = (std.f32.floor((mx - map.x) / 16.0).to_u64(), std.f32.floor((my - map.y) / 16.0).to_u64())
+    let wide: u64 = c.wide()
+    if cx * 16 >= wide || cz * 16 >= wide { return }
+    solid(marrow.rect(map.x + (cx * 16).to_f32(), map.y + (cz * 16).to_f32(), 16.0, 16.0), HOVER)
+    let totals: Vec<(u32, u32)> = []
+    for n in 0..256u64 {
+        for pair in c.cells[(cz * 16 + n / 16) * wide + cx * 16 + n % 16] {
+            if c.chosen != 0 && c.chosen != pair.0 { continue }
+            if totals.find_index({ t => t.0 == pair.0 }) is .Some(k) { totals[k] = (pair.0, totals[k].1 + pair.1.to_u32()) } else { totals.push((pair.0, pair.1.to_u32())) }
+        }
+    }
+    let lines: Vec<str> = []
+    for t in totals { lines.push("${m.materials.ore_title(t.0)} --- ${t.1}") }
+    kit_vanilla.mc_tooltip_sdk("gt.chart.tip", localized("metaitem.prospector.mode.ores"), lines)
+}
+
+priv fn Mod.draw_ore_list(mut m: Mod, x: f32, y: f32, wide: f32) needs { marrow.Assets, marrow.Input, marrow.Ui } {
+    frame("base/background_inverse", (x, y), (wide, 192.0))
+    let field: marrow.InputResult = marrow.Ui.text_edit("gt.chart.search", m.window.chart.search, "", 64, marrow.rect(x + 6.0, y + 6.0, wide - 12.0, 18.0), 0)
+    if field.changed { m.window.chart.search = field.value.clone(); m.window.chart.scroll = 0.0 }
+    let looked: str = m.window.chart.search.lower()
+    let list: marrow.Rect = marrow.rect(x + 4.0, y + 28.0, wide - 8.0, LIST_HIGH)
+    let rows: Vec<(u32, str)> = [(0, "[all]")]
+    for k in m.window.chart.kinds {
+        let title: str = m.materials.ore_title(k)
+        if looked.is_empty() || title.lower().contains(looked) { rows.push((k, move title)) }
+    }
+    let most: f32 = std.num.max(0.0, rows.len().to_f32() * ROW_HIGH - LIST_HIGH)
+    if marrow.Ui.hit_test(list) { m.window.chart.scroll -= marrow.Input.scroll_delta() * ROW_HIGH }
+    m.window.chart.scroll = std.num.clamp(m.window.chart.scroll, 0.0, most)
+    marrow.Ui.push_clip(list)
+    for n in 0..rows.len() {
+        let row: marrow.Rect = marrow.rect(list.x, list.y + n.to_f32() * ROW_HIGH - m.window.chart.scroll, list.w, ROW_HIGH)
+        if row.y + ROW_HIGH < list.y || row.y > list.y + LIST_HIGH { continue }
+        let (kind, title): (u32, str) = (rows[n].0, rows[n].1.clone())
+        if kind == m.window.chart.chosen { solid(row, 0xffffff40) }
+        if kind != 0 { marrow.Ui.item("gt.chart.ore.$kind", item_view(m.materials.ore_item(kind)), marrow.rect(row.x + 1.0, row.y + 1.0, 13.0, 13.0)) }
+        marrow.Ui.glyph_run("gt.chart.name.$kind", title, row.x + 17.0, row.y + 4.0, 0, 0.9, WHITE_INK, 1)
+        if marrow.Ui.sense("gt.chart.pick.$kind", marrow.UiRole.Button, title, row).clicked && m.window.chart.chosen != kind {
+            m.window.chart.chosen = kind
+            m.window.chart.stale = true
+        }
+    }
+    marrow.Ui.pop_clip()
+}

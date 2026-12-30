@@ -14,6 +14,7 @@ pub struct Told {
     pub battery: Option<Battery> = .None
     pub area: str = ""
     pub fluid: str = ""
+    pub more: Vec<str> = []
 }
 
 pub fn read_tips(text: str) -> Tips {
@@ -118,7 +119,7 @@ pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool, own: Told 
     if marrow.WorldRead.item_details_for(item, meta) is .Some(d) { left = d.max_damage - std.num.min(d.damage, d.max_damage) + 1 }
     let told: bool = false
     for n in list {
-        let line: view str = t.lines[n.to_u64()]
+        let line: str = as_it_is(t.lines[n.to_u64()], meta)
         if line.starts_with(if shift { "-" } else { "+" }) { continue }
         if own.battery is .Some(b) {
             if charge_line(line, b, charge_of(meta)) is .Some(text) { t.shown.push(text); continue }
@@ -130,6 +131,18 @@ pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool, own: Told 
             told = true
         }
     }
+    for line in own.more { t.shown.push(line.clone()) }
+}
+
+priv fn as_it_is(line: str, meta: u32) -> str needs { marrow.WorldRead } {
+    if meta == 0 || !line.contains("{behavio") && !line.contains("{metaitem.int_circuit") { return line.clone() }
+    if line.contains("behavior.item_magnet.") && is_on(meta) { return line.replace("disabled", "enabled") }
+    for one in ["{behaviour.paintspray.uses|", "{behaviour.lighter.uses|", "{metaitem.int_circuit.configuration|"] {
+        if !line.contains(one) { continue }
+        if one.starts_with("{metaitem") { return " $one${setting_of(meta)}}" }
+        return if noted(meta, "gtceu:uses") is .Some(left) { " $one$left}" } else { line.clone() }
+    }
+    line.clone()
 }
 
 pub fn on_item_tooltip() needs { marrow.Assets, marrow.Core, marrow.Ui, marrow.WorldRead } {
@@ -140,6 +153,7 @@ pub fn on_item_tooltip() needs { marrow.Assets, marrow.Core, marrow.Ui, marrow.W
             battery: battery_of(m.plant.rigs.cells, Stack { item: c.item_hash, count: 1, meta: c.meta_id })
             area: m.area_line(c.item_hash, c.meta_id)
             fluid: m.plant.rigs.vessels.line(c.meta_id)
+            more: if is_card(c.item_hash) { m.plant.rigs.card_lines(c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0) } else { [] }
         }
         m.tips.lines_for(c.item_hash, c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0, own)
         if m.tools.contains(c.item_hash) { let _ = marrow.Ui.tooltip_hide_component(id_of("minecraft:attribute_modifiers")) }

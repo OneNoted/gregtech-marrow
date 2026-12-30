@@ -1,0 +1,105 @@
+namespace gregtech
+
+priv const WAYS: [u64; 6] = [3, 2, 4, 5, UP, DOWN]
+
+pub struct Gap {
+    pub index: u32
+    pub blocks: Vec<u64>
+}
+
+pub fn Pattern.gaps(p: Pattern, plan: Plan, blocks: [u64]) -> Vec<Gap> {
+    let counts: [u32; 64] = [0; 64]
+    let out: Vec<Gap> = []
+    let start: u64 = 0
+    for end in plan.ends {
+        let local: [u32; 64] = [0; 64]
+        for j in start..end {
+            let c: Check = plan.checks[j]
+            let legend: view Vec<u8> = p.legend[c.letter.to_u64()]
+            let here: u64 = blocks[c.index.to_u64()]
+            if here != 0 {
+                if legend.find_index({ key => p.choices[key.to_u64()].blocks.contains(here) }) is .Some(k) {
+                    counts[legend[k].to_u64()] += 1
+                    local[legend[k].to_u64()] += 1
+                }
+                continue
+            }
+            let due: Option<u8> = .None
+            for key in legend {
+                let (n, choice): (u64, view Choice) = (key.to_u64(), p.choices[key.to_u64()])
+                if local[n] < choice.layer_min && local[n] < choice.layer_max { due = .Some(key); break }
+            }
+            if due is .None {
+                for key in legend {
+                    let (n, choice): (u64, view Choice) = (key.to_u64(), p.choices[key.to_u64()])
+                    if counts[n] < choice.least && counts[n] < choice.most { due = .Some(key); break }
+                }
+            }
+            let wanted: Vec<u64> = []
+            for key in legend {
+                let (n, choice): (u64, view Choice) = (key.to_u64(), p.choices[key.to_u64()])
+                if due is .Some(one) { if one != key { continue } }
+                if local[n] >= choice.layer_max || counts[n] >= choice.most { continue }
+                counts[n] += 1
+                local[n] += 1
+                for b in choice.blocks { if b != 0 && !wanted.contains(b) { wanted.push(b) } }
+            }
+            if !wanted.is_empty() { out.push(Gap { index: c.index, blocks: move wanted }) }
+        }
+        start = end
+    }
+    move out
+}
+
+priv fn User.supply(u: User, wanted: Vec<u64>, used: Vec<u64>) -> Option<(u16, u64)> needs { marrow.WorldRead } {
+    if u.creative { return .Some((0, wanted[0])) }
+    let first: Option<(u16, u64)> = .None
+    for slot in 0..BAG {
+        let item: u64 = marrow.WorldRead.player_slot_get(u.player, slot).key.bits
+        if item == 0 || !wanted.contains(item) { continue }
+        if used.contains(item) { return .Some((slot, item)) }
+        if first is .None { first = .Some((slot, item)) }
+    }
+    first
+}
+
+pub fn Mod.build_up(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(i) = m.plant.find(Place { dim: u.dim, cell: c }) else { return false }
+    let .Some(k) = m.plant.rig(i).pattern else { return false }
+    let (front, roll): (u64, u64) = (m.plant.machines[i.to_u64()].facing.to_u64(), m.plant.machines[i.to_u64()].roll.to_u64())
+    if m.plant.machines[i.to_u64()].multi.formed || m.plant.rig(i).role == .Pile { return false }
+    let plan: Plan = m.plant.rigs.patterns[k].plan(c, front, roll, false, 0)
+    let (blocks, _): (Vec<u64>, Vec<u32>) = m.plant.read_box(u.dim, plan.bounds)
+    let placed: Vec<Cell> = []
+    let used: Vec<u64> = []
+    for gap in m.plant.rigs.patterns[k].gaps(plan, blocks) {
+        let at: Cell = plan.bounds.cell(gap.index)
+        if blocks[gap.index.to_u64()] == std.u64.MAX || !u.may(at) { continue }
+        let .Some((slot, item)) = u.supply(gap.blocks, used) else { continue }
+        let .Some(state) = marrow.WorldRead.block_placement_state(u.player, u.dim, at.x, at.y, at.z, UP.to_u8(), 0.5, 0.5, 0.5, item) else { continue }
+        if !u.creative {
+            let have: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, slot))
+            if !marrow.WorldWrite.set_player_slot(u.player, slot, to_handle(have.of(have.count - 1))) { continue }
+        }
+        u.put(at, state)
+        blocks[gap.index.to_u64()] = item
+        placed.push(at)
+        if !used.contains(item) { used.push(item) }
+    }
+    for at in placed { u.face_outward(at, front, plan.bounds, blocks) }
+    if placed.len() > 0 { u.sound("minecraft:block.metal.place", c) }
+    true
+}
+
+priv fn User.face_outward(u: User, at: Cell, front: u64, b: Bounds, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state: u32 = u.at(at)
+    if prop_of(state, "facing").is_empty() { return }
+    for n in 0..7u64 {
+        let side: u64 = if n == 0 { front } else { WAYS[n - 1] }
+        let next: Cell = at.step(side, 1)
+        if b.contains(next) && blocks[b.index(next).to_u64()] != 0 { continue }
+        let .Some(turned) = marrow.WorldRead.block_state_with(state, "facing", FACES[side]) else { continue }
+        if turned != state { u.put(at, turned) }
+        return
+    }
+}

@@ -61,6 +61,10 @@ pub struct Rig {
     pub bears: Bearing
 }
 
+pub fn Rig.takes_circuit(r: Rig) -> bool {
+    r.role == .Input && r.name != "steam_input_bus" || r.job == .Electric && !(r.power.kind is .Generator | .Buffer)
+}
+
 pub struct Rigs {
     pub wheels: Map<u64, Wheel> = Map.new()
     pub buckets: Buckets = Buckets {}

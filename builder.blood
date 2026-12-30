@@ -278,6 +278,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     write_trees(mut clot)
     write_blobs(mut clot)
     w.write_forms(mut clot, book)?
+    for m in book.materials.all { if m.ore is .Some(_) { w.lang.push("\"material.gtceu.${m.name}\":\"${w.titles.material(m.name)}\"") } }
     w.tag_extras(book)
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)

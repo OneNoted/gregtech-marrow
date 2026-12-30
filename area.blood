@@ -33,8 +33,8 @@ pub fn Mod.set_area(m: Mod, player: u32, axis: u8, grow: bool) needs { marrow.Wo
     let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(tool))
 }
 
-pub fn User.open_area(u: User) -> bool needs { marrow.Net, marrow.WorldWrite } {
-    marrow.Net.send_player(u.player, id_of(TO_PLAYER), [AREA_MARK]) && marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
+pub fn User.open_sheet(u: User, mark: u8) -> bool needs { marrow.Net, marrow.WorldWrite } {
+    marrow.Net.send_player(u.player, id_of(TO_PLAYER), [mark]) && marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
 }
 
 pub fn Mod.draw_area(mut m: Mod) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {

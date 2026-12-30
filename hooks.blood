@@ -29,6 +29,8 @@ pub struct Mod {
     pub faces: Faces = Faces {}
     pub window: Window = Window {}
     pub listeners: Vec<Listener> = []
+    pub prospects: Vec<Prospect> = []
+    pub ore_names: OreNames = OreNames {}
     pub ears: Ears = Ears {}
     pub tips: Tips = Tips {}
     pub chunks_seen: u64 = 0
@@ -193,7 +195,7 @@ pub fn Mod.on_use(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Co
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     let area: Reach = t.area(marrow.event_item_meta_id(ev))
     if ev.face > 5 {
-        if sneaks && !t.reach.is_one() { return u.open_area() }
+        if sneaks && !t.reach.is_one() { return u.open_sheet(AREA_MARK) }
         return sneaks && t.can(.Fell) && u.switch_felling()
     }
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
@@ -282,6 +284,8 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.opened = false
     m.viewers.clear()
     m.listeners.clear()
+    m.prospects.clear()
+    m.ore_names = OreNames {}
     m.faces.sent.clear()
     m.faces.visible.clear()
     m.window.open = false

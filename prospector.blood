@@ -1,0 +1,140 @@
+namespace gregtech
+
+pub const CHUNK_WIDE: u64 = 16
+priv const PROSPECT_BEAT: u64 = 10
+priv const FOREIGN: u32 = 0xffffffff
+
+pub struct Prospect {
+    pub player: u32
+    pub item: u64
+    pub ring: i32
+    pub cx: i32
+    pub cz: i32
+    pub next: i32 = 0
+}
+
+pub struct OreNames {
+    pub kinds: Map<u32, u32> = Map.new()
+}
+
+pub fn prospector_of(item: u64) -> Option<(i32, i64)> {
+    if item == id_of("gtceu:prospector.lv") { return .Some((3, volts(1) / 16)) }
+    if item == id_of("gtceu:prospector.hv") { return .Some((4, volts(3) / 16)) }
+    if item == id_of("gtceu:prospector.luv") { .Some((6, volts(6) / 16)) } else { .None }
+}
+
+pub fn Materials.ore_named(all: Materials, block: str) -> Option<u32> {
+    let path: str = if block.contains(":") { block.split(":")[1].clone() } else { block.clone() }
+    if !path.ends_with("_ore") { return if path == "ancient_debris" { all.by_name.lookup("ancient_debris") } else { .None } }
+    let name: str = path[..path.len() - 4].clone()
+    for _ in 0..8u64 {
+        if all.by_name.lookup(name) is .Some(i) { return .Some(i) }
+        let from: u64 = 0
+        while from < name.len() && name.byte(from) != '_' { from += 1 }
+        if from >= name.len() { return .None }
+        name = name[from + 1..].clone()
+    }
+    .None
+}
+
+pub fn Mod.open_prospector(mut m: Mod, u: User) -> bool needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let held: Stack = u.held()
+    let .Some((ring, cost)) = prospector_of(held.item) else { return false }
+    if !u.creative && charge_of(held.meta) < cost { u.tell("{\"translate\":\"behavior.prospector.not_enough_energy\"}"); return true }
+    let .Some((feet, yaw, _)) = marrow.WorldRead.player_pose(u.player) else { return false }
+    let (x, z): (i32, i32) = (std.f64.floor(feet.x).to_i32(), std.f64.floor(feet.z).to_i32())
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(PROSPECT_MARK)
+    b.push_byte(ring.to_u8())
+    for n in [x, z] { b.push_u32_le(n.to_u32()) }
+    b.push_byte(face_of_yaw(yaw).to_u8())
+    if !marrow.Net.send_player(u.player, id_of(TO_PLAYER), b.into_vec()) { return false }
+    m.prospects.retain({ p => p.player != u.player })
+    m.prospects.push(Prospect { player: u.player, item: held.item, ring, cx: x >> 4, cz: z >> 4 })
+    marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, 0, 0, 0)
+}
+
+pub fn Mod.serve_prospects(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = 0
+    while n < m.prospects.len() {
+        let p: Prospect = m.prospects[n]
+        if !m.pay_prospect(p) {
+            let _ = marrow.WorldWrite.close_screen(p.player)
+            m.prospects.retain({ one => one.player != p.player })
+            continue
+        }
+        let wide: i32 = p.ring * 2 - 1
+        if p.next < wide * wide {
+            m.prospects[n].next += 1
+            let _ = marrow.Net.send_player(p.player, id_of(TO_PLAYER), m.look_under(marrow.WorldRead.player_dim(p.player), p.cx + p.next % wide - p.ring + 1, p.cz + p.next / wide - p.ring + 1))
+        }
+        n += 1
+    }
+}
+
+priv fn Mod.pay_prospect(m: Mod, p: Prospect) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let slot: u16 = main_hand(p.player)
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(p.player, slot))
+    let (.Some((_, cost)), .Some(v)) = (prospector_of(held.item), marrow.WorldRead.player_vitals(p.player)) else { return false }
+    if held.item != p.item { return false }
+    if v.game_mode == marrow.GAME_MODE_CREATIVE || m.plant.clock % PROSPECT_BEAT != 0 { return true }
+    let left: i64 = charge_of(held.meta) - cost * PROSPECT_BEAT.to_i64()
+    if left < 0 { return false }
+    held.note(CHARGE, left) && marrow.WorldWrite.set_player_slot(p.player, slot, to_handle(held))
+}
+
+priv fn Mod.ore_kind(mut m: Mod, state: u32) -> u32 needs { marrow.WorldRead } {
+    if m.ore_names.kinds.lookup(state) is .Some(kind) { return kind }
+    let kind: u32 = 0
+    if m.plant.ores.blocks.contains(m.plant.identify(state)) { kind = 1 + (m.materials.ore_named(block_name(state)) ?? FOREIGN - 1) }
+    m.ore_names.kinds.insert(state, kind)
+    kind
+}
+
+pub fn Mod.look_under(mut m: Mod, dim: i32, cx: i32, cz: i32) -> Vec<u8> needs { marrow.WorldRead } {
+    let columns: Vec<Vec<(u8, u8)>> = []
+    for _ in 0..CHUNK_WIDE * CHUNK_WIDE { columns.push([]) }
+    let kinds: Vec<u32> = []
+    let flags: u32 = marrow.CHUNK_SNAPSHOT_NO_LIGHT | marrow.CHUNK_SNAPSHOT_NO_BIOMES
+    let none: [u8; 0] = []
+    let size: i64 = marrow.WorldRead.chunk_snapshot(dim, cx, cz, flags, mut none)
+    if size > 0 {
+        let bytes: Vec<u8> = Vec.zeroed_u8(size.to_u64())
+        if marrow.WorldRead.chunk_snapshot(dim, cx, cz, flags, mut bytes.view_of_mut()) == size { m.read_ores(bytes, mut columns, mut kinds) }
+    }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(CHUNK_MARK)
+    for n in [cx, cz] { b.push_u32_le(n.to_u32()) }
+    b.push_byte(kinds.len().to_u8())
+    for k in kinds { b.push_u32_le(k) }
+    for column in columns {
+        b.push_byte(column.len().to_u8())
+        for pair in column { b.push_byte(pair.0); b.push_byte(pair.1) }
+    }
+    b.into_vec()
+}
+
+priv fn Mod.read_ores(mut m: Mod, bytes: [u8], mut columns: Vec<Vec<(u8, u8)>>, mut kinds: Vec<u32>) needs { marrow.WorldRead } {
+    let .Ok(reader) = marrow.Mcs1Reader.open(bytes) else { return }
+    let states: [u32; 4096] = [0; 4096]
+    for at in 0..reader.header.section_count {
+        let .Ok(section) = reader.section_at(bytes, reader.header.section_count - 1 - at) else { continue }
+        let any: bool = section.palette_len == 0
+        for k in 0..section.palette_len {
+            if section.palette_entry(bytes, k) is .Some(state) { if m.ore_kind(state) != 0 { any = true } }
+        }
+        if !any || !section.unpack_states(bytes, mut states) { continue }
+        for back in 0..4096u64 {
+            let n: u64 = 4095 - back
+            let kind: u32 = m.ore_kind(states[n])
+            if kind == 0 { continue }
+            let k: u64 = kinds.find_index({ x => x == kind }) ?? kinds.len()
+            if k == 255 { continue }
+            if k == kinds.len() { kinds.push(kind) }
+            let c: u64 = n & 255
+            if columns[c].find_index({ pair => pair.0.to_u64() == k }) is .Some(j) {
+                if columns[c][j].1 < 255 { columns[c][j] = (columns[c][j].0, columns[c][j].1 + 1) }
+            } else if columns[c].len() < 255 { columns[c].push((k.to_u8(), 1)) }
+        }
+    }
+}

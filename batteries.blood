@@ -32,6 +32,8 @@ hv_power_unit|3|1600000|tool
 ev_power_unit|4|6400000|tool
 iv_power_unit|5|25600000|tool
 nano_saber|3|4000000|tool
+portable_scanner|2|100000|tool
+portable_debug_scanner|2|1000000|tool
 prospector.lv|1|100000|tool
 prospector.hv|3|1600000|tool
 prospector.luv|6|1000000000|tool
@@ -139,7 +141,7 @@ pub fn Plant.balance(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, mar
     } else if stored * 100 > e.capacity * 66 && b.rechargeable && b.tier <= p.rig(i).tier {
         std.num.min(b.capacity - charge, std.num.min(limit, stored))
     } else { 0 }
-    if delta == 0 || !p.machines[n].items[j].note(CHARGE, charge + delta) { return false }
+    if delta == 0 || !b.fill(mut p.machines[n].items[j], charge + delta) { return false }
     p.machines[n].energy -= delta
     p.machines[n].multi.search = true
     true
@@ -177,7 +179,7 @@ pub fn Plant.share_charge(mut p: Plant, i: u32, cells: i64, packets: i64, voltag
         let delta: i64 = if charging {
             std.num.min(share, std.num.min(limit * per_slot, b.capacity - stored))
         } else { -std.num.min(share, std.num.min(limit, stored)) }
-        if delta != 0 && p.machines[n].items[j].note(CHARGE, stored + delta) { p.machines[n].energy -= delta }
+        if delta != 0 && b.fill(mut p.machines[n].items[j], stored + delta) { p.machines[n].energy -= delta }
     }
 }
 

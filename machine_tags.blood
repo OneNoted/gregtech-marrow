@@ -8,6 +8,7 @@ chests/wooden|minecraft:chest minecraft:trapped_chest
 dough|gtceu:dough
 glass|minecraft:glass minecraft:tinted_glass
 gravel|minecraft:gravel
+pistons|minecraft:piston minecraft:sticky_piston
 sand|minecraft:sand minecraft:red_sand
 storage_blocks/concrete|gtceu:light_concrete
 """

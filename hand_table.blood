@@ -250,10 +250,10 @@ shaped/torch_coke_dust|shaped||C/S|C=#c:dusts/coke S=minecraft:stick|minecraft:t
 shaped/torch_creosote|shaped||WB/S.|W=#minecraft:wool S=minecraft:stick B=gtceu:creosote_bucket|minecraft:torch*16
 shaped/soul_torch|shaped||WB|W=#minecraft:soul_fire_base_blocks B=minecraft:torch|minecraft:soul_torch
 shaped/soul_lantern_from_lantern|shaped||WB|W=#minecraft:soul_fire_base_blocks B=minecraft:lantern|minecraft:soul_lantern
-shaped/chainmail_helmet|shaped||PPP/PhP|P=minecraft:chain|minecraft:chainmail_helmet
-shaped/chainmail_chestplate|shaped||PhP/PPP/PPP|P=minecraft:chain|minecraft:chainmail_chestplate
-shaped/chainmail_leggings|shaped||PPP/PhP/P.P|P=minecraft:chain|minecraft:chainmail_leggings
-shaped/chainmail_boots|shaped||P.P/PhP|P=minecraft:chain|minecraft:chainmail_boots
+shaped/chainmail_helmet|shaped||PPP/PhP|P=minecraft:iron_chain|minecraft:chainmail_helmet
+shaped/chainmail_chestplate|shaped||PhP/PPP/PPP|P=minecraft:iron_chain|minecraft:chainmail_chestplate
+shaped/chainmail_leggings|shaped||PPP/PhP/P.P|P=minecraft:iron_chain|minecraft:chainmail_leggings
+shaped/chainmail_boots|shaped||P.P/PhP|P=minecraft:iron_chain|minecraft:chainmail_boots
 shaped/saddle|shaped||LLL/LCL/RSR|L=minecraft:leather C=#minecraft:wool_carpets R=#c:rings/iron S=minecraft:string|minecraft:saddle
 shapeless/hay_block_to_hay|shapeless||Ak|A=minecraft:hay_block|minecraft:wheat*9
 shaped/treated_wood_stick|shaped||L/L|L=gtceu:treated_wood_planks|gtceu:treated_wood_rod*4
@@ -460,7 +460,7 @@ shaped/coke_oven_hatch|shaped||CBD|C=#c:chests/wooden B=gtceu:coke_oven_bricks D
 shaped/charcoal_pile_igniter|shaped||ERE/EHE/FFF|E=#c:plates/bronze R=#c:rotors/iron H=gtceu:bronze_brick_casing F=minecraft:flint_and_steel|gtceu:charcoal_pile_igniter
 shaped/electric_blast_furnace|shaped||FFF/CMC/WCW|M=gtceu:heatproof_machine_casing F=minecraft:blast_furnace C=#gtceu:circuits/lv W=gtceu:tin_single_cable|gtceu:electric_blast_furnace
 shaped/vacuum_freezer|shaped||PPP/CMC/WCW|M=gtceu:frostproof_machine_casing P=gtceu:hv_electric_pump C=#gtceu:circuits/ev W=gtceu:gold_single_cable|gtceu:vacuum_freezer
-shaped/implosion_compressor|shaped||OOO/CMC/WCW|M=gtceu:solid_machine_casing O=#c:obsidian C=#gtceu:circuits/hv W=gtceu:gold_single_cable|gtceu:implosion_compressor
+shaped/implosion_compressor|shaped||OOO/CMC/WCW|M=gtceu:solid_machine_casing O=#c:obsidians/normal C=#gtceu:circuits/hv W=gtceu:gold_single_cable|gtceu:implosion_compressor
 shaped/distillation_tower|shaped||CBC/FMF/CBC|M=gtceu:hv_machine_hull B=gtceu:stainless_steel_large_fluid_pipe C=#gtceu:circuits/ev F=gtceu:hv_electric_pump|gtceu:distillation_tower
 shaped/cracking_unit|shaped||CEC/PHP/CEC|C=gtceu:cupronickel_coil_block E=gtceu:hv_electric_pump P=#gtceu:circuits/hv H=gtceu:hv_machine_hull|gtceu:cracker
 shaped/pyrolyse_oven|shaped||WEP/EME/WCP|M=gtceu:mv_machine_hull W=gtceu:mv_electric_piston P=gtceu:cupronickel_quadruple_wire E=#gtceu:circuits/mv C=gtceu:mv_electric_pump|gtceu:pyrolyse_oven
@@ -551,9 +551,9 @@ shaped/cauldron|shaped||X.X/XhX/XXX|X=#c:plates/iron|minecraft:cauldron
 shaped/hopper|shaped||XCX/XGX/wXh|X=#c:plates/iron C=#c:chests/wooden G=#c:small_gears/iron|minecraft:hopper
 shaped/iron_bars|shaped||.h./XXX/XXX|X=#c:rods/iron|minecraft:iron_bars*8
 shaped/iron_bucket|shaped||XhX/.X.|X=#c:plates/iron|minecraft:bucket
-shaped/chain_iron|shaped||.R./wR./.R.|R=#c:rings/iron|minecraft:chain
-shaped/chain_wrought_iron|shaped||.R./wR./.R.|R=#c:rings/wrought_iron|minecraft:chain*2
-shaped/chain_steel|shaped||.R./wR./.R.|R=#c:rings/steel|minecraft:chain*3
+shaped/chain_iron|shaped||.R./wR./.R.|R=#c:rings/iron|minecraft:iron_chain
+shaped/chain_wrought_iron|shaped||.R./wR./.R.|R=#c:rings/wrought_iron|minecraft:iron_chain*2
+shaped/chain_steel|shaped||.R./wR./.R.|R=#c:rings/steel|minecraft:iron_chain*3
 shaped/glass_pane|shaped||sG|G=minecraft:glass|minecraft:glass_pane*2
 shaped/paper_dust|shaped||SSS/.m.|S=minecraft:sugar_cane|gtceu:paper_dust*2
 shaped/sugar|shaped||Sm.|S=minecraft:sugar_cane|minecraft:sugar
@@ -570,7 +570,7 @@ shaped/iron_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:iron_helmet P=#c:plates/
 shaped/golden_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:golden_helmet P=#c:plates/gold C=minecraft:golden_chestplate L=minecraft:golden_leggings S=#c:screws/gold|minecraft:golden_horse_armor
 shaped/diamond_horse_armor|shaped||hdH/PCP/LSL|H=minecraft:diamond_helmet P=#c:plates/diamond C=minecraft:diamond_chestplate L=minecraft:diamond_leggings S=#c:bolts/diamond|minecraft:diamond_horse_armor
 shaped/rubber_sign_stick|shaped||PPP/PPP/.S.|P=gtceu:rubber_planks S=#c:rods/wooden|gtceu:rubber_sign*3
-shaped/rubber_hanging_sign|shaped||C.C/LLL/LLL|C=minecraft:chain L=gtceu:stripped_rubber_log|gtceu:rubber_hanging_sign*6
+shaped/rubber_hanging_sign|shaped||C.C/LLL/LLL|C=minecraft:iron_chain L=gtceu:stripped_rubber_log|gtceu:rubber_hanging_sign*6
 shaped/rubber_boat|shaped||P.P/PPP|P=gtceu:rubber_planks|gtceu:rubber_boat
 shapeless/rubber_chest_boat|shapeless||AB|A=gtceu:rubber_boat B=#c:chests/wooden|gtceu:rubber_chest_boat
 shaped/treated_door|shaped||PP/PP/PP|P=gtceu:treated_wood_planks|gtceu:treated_wood_door*3

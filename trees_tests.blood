@@ -39,7 +39,7 @@ test "every stone and wood block has its own name and a place in the lists" {
     }
     assert ids.len() == 56
     for w in woods() { ids.insert(w.id.clone()) }
-    assert ids.len() == 56 + 15
+    assert ids.len() == 56 + 24
 }
 
 test "nobody knows whether a leaf hangs on a log in land that is not loaded" {

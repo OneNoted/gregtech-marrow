@@ -243,6 +243,7 @@ priv fn Plant.show(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldW
     if now == m.shown { return }
     p.machines[i.to_u64()].shown = now
     p.redraw(i)
+    p.light_up(i, now == WORKING)
 }
 
 pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {

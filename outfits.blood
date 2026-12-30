@@ -1,0 +1,72 @@
+namespace gregtech
+
+pub const AT_FIRE: u32 = 0x4000000
+pub const BURNING: u32 = 0x8000000
+priv const BACK: u8 = 3
+priv const HULL_FACES: [u8; 3] = [0, BACK, 1]
+
+pub fn Rig.firebox(r: Rig) -> str {
+    if r.name == "steam_oven" { return "$NS:bronze_firebox_casing" }
+    if r.role == .Large { "$NS:${r.name.replace("large_boiler", "firebox_casing")}" } else { "" }
+}
+
+pub fn Plant.outfit(p: Plant, m: Machine) -> (u16, u32) {
+    if m.multi.owners.is_empty() || p.rigs.all[m.rig.to_u64()].role == .CokeHatch { return (0, 0) }
+    let boss: view Machine = p.machines[m.multi.owners[0].to_u64()]
+    let look: u32 = 0
+    if !p.rigs.all[boss.rig.to_u64()].firebox().is_empty() {
+        let (x, y, z): (i32, i32, i32) = FACE_STEPS[top_of(boss.facing.to_u64(), boss.roll.to_u64())]
+        let (a, b): (Cell, Cell) = (boss.spot.cell, m.spot.cell)
+        if (a.x - b.x) * x + (a.y - b.y) * y + (a.z - b.z) * z == 1 { look = AT_FIRE | (if boss.shown == WORKING { BURNING } else { 0 }) }
+    }
+    (boss.rig + 1, look)
+}
+
+pub fn Coat.dress(c: Coat, dim: i32, rigs: Rigs) needs { marrow.Gpu, marrow.WorldRead } {
+    let slots: Vec<marrow.BlockMaterialSlot> = []
+    let boss: view Rig = rigs.all[(c.boss - 1).to_u64()]
+    let hull: view Vec<str> = rigs.all[c.rig.to_u64()].hull
+    let fire: u32 = if c.rgb & AT_FIRE == 0 { 0 } else { marrow.WorldRead.block_state_id("${boss.firebox()}[active=${c.rgb & BURNING != 0}]") ?? 0 }
+    for k in 0..hull.len() {
+        slots.push(marrow.BlockMaterialSlot {
+            target_sprite_hash: id_of(hull[k]), material_hash: if fire == 0 { boss.id } else { 0 }, material_state_id: fire
+            match_kind: marrow.MAT_MATCH_SPRITE, match_arg: 0, pad: 0
+            source_face: if fire != 0 { marrow.MAT_FACE_AUTO } else if hull.len() == 3 { HULL_FACES[k] } else { BACK }
+        })
+    }
+    let _ = marrow.Gpu.set_block_materials(dim, c.cell.x, c.cell.y, c.cell.z, slots, 0)
+}
+
+pub fn Coat.undress(c: Coat, dim: i32) needs { marrow.Gpu } {
+    let _ = marrow.Gpu.set_block_materials(dim, c.cell.x, c.cell.y, c.cell.z, [], 0)
+}
+
+priv fn Plant.glow_states(mut p: Plant, block: u64) -> (u32, u32) needs { marrow.WorldRead } {
+    if p.structures.glows.lookup(block) is .Some(known) { return known }
+    let .Some(name) = p.rigs.glowing.lookup(block) else { return (0, 0) }
+    let pair: (u32, u32) = (marrow.WorldRead.block_state_id("$name[active=false]") ?? 0, marrow.WorldRead.block_state_id("$name[active=true]") ?? 0)
+    p.structures.glows.insert(block, pair)
+    pair
+}
+
+pub fn Plant.find_lights(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let found: Vec<Cell> = []
+    for c in plan.checks { if p.rigs.glowing.contains(blocks[c.index.to_u64()]) { found.push(plan.bounds.cell(c.index)) } }
+    p.machines[i.to_u64()].multi.lights = move found
+    p.light_up(i, p.machines[i.to_u64()].shown == WORKING)
+}
+
+pub fn Plant.light_up(mut p: Plant, i: u32, on: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for k in 0..p.machines[i.to_u64()].multi.lights.len() {
+        p.set_glow(Place { dim: p.machines[i.to_u64()].spot.dim, cell: p.machines[i.to_u64()].multi.lights[k] }, on)
+    }
+}
+
+pub fn Plant.set_glow(mut p: Plant, s: Place, on: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let now: u32 = marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z)
+    let (dark, bright): (u32, u32) = p.glow_states(p.identify(now))
+    let next: u32 = if on { bright } else { dark }
+    if next == 0 || next == now { return }
+    p.structures.own.insert(s, next)
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, next)
+}

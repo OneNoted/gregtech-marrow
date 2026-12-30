@@ -3,6 +3,7 @@ namespace gregtech
 priv const FACADE: str = "gtceu:facade"
 priv const FACADE_RECIPE: str = "gtceu:crafting/facade_cover"
 priv const FACADE_THICK: f64 = 0.0625
+pub const FACADE_FACE: str = "minecraft:block/stone"
 priv const FACADES_MADE: u32 = 6
 pub const FACADE_LAYER: u8 = 3
 
@@ -18,7 +19,7 @@ pub fn facade_state(meta: u32) -> u32 needs { marrow.WorldRead } {
 pub fn facade(block: str, count: u32) -> Option<Stack> needs { marrow.WorldWrite } {
     let looks: str = "{\"minecraft:item_name\":{\"translate\":\"gtceu.filled.facade_cover\",\"with\":[{\"translate\":\"block.${block.replace(":", ".")}\"}]}}"
     let s: Stack = Stack { item: id_of("gtceu:facade_cover"), count, meta: marrow.WorldWrite.component_intern_snbt(0, marrow.SNBT_ITEM_COMPONENTS, looks) }
-    if s.meta != marrow.META_ID_INVALID && s.mark(FACADE, std.bytes.of_str(block)) { .Some(s) } else { .None }
+    if s.meta != marrow.META_ID_INVALID && s.mark(FACADE, std.bytes.of_str(block)) && s.mark(marrow.MATERIAL_OVERRIDES_KEY, std.bytes.of_str("cover=$block")) { .Some(s) } else { .None }
 }
 
 priv fn block_called(id: u64) -> Option<str> needs { marrow.Data } {

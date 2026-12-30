@@ -83,6 +83,13 @@ pub fn MachineKind.steam_powered(m: MachineKind) -> bool {
     m.kind == "SimpleSteam" || m.kind == "SteamMiner"
 }
 
+pub fn MachineKind.hull(m: MachineKind) -> Vec<str> {
+    if m.casing.ends_with("/") { return ["$NS:block/${m.casing}bottom", "$NS:block/${m.casing}side", "$NS:block/${m.casing}top"] }
+    let out: Vec<str> = []
+    for one in words(m.casing) { out.push("$NS:block/$one") }
+    move out
+}
+
 pub fn MachineKind.pictures(m: MachineKind) -> u64 {
     if !m.looks[2].is_empty() { 3 } else if !m.looks[1].is_empty() { 2 } else { 1 }
 }
@@ -104,7 +111,7 @@ pub fn register_machines(mut b: content.ContentPackBuilder) {
         b.add_block(NS, m.id, content.BlockDef {
             tool_kind_mask: content.TOOL_PICKAXE
             render_layer: content.RENDER_CUTOUT
-            flags: content.BLK_TICKLESS | content.BLK_OPAQUE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR
+            flags: content.BLK_TICKLESS | (if m.showcase() { 0 } else { content.BLK_OPAQUE }) | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR
             state_bits: match m.turn { .Never => 0, .Around => content.STATE_FACING, .Anywhere => content.STATE_FACING_6 }
             ..plain_block(3.5, 3.5, 0x707070)
         })
@@ -160,12 +167,13 @@ priv fn long_face(letter: u8) -> str {
 }
 
 priv fn MachineKind.model(m: MachineKind, status: u8) -> str {
+    if m.showcase() { return m.showcase_model() }
     let textures: Vec<str> = []
     let hull: Vec<str> = []
     for f in FACES { hull.push("\"$f\":{\"texture\":\"#${if f == "up" || f == "down" { f } else { "side" }}\",\"cullface\":\"$f\"${tint_index(PAINT_LAYER.to_u64())}}") }
     let elements: Vec<str> = ["{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{${std.text.join(hull, ",")}}}"]
-    let base: Vec<str> = if m.casing.ends_with("/") { ["${m.casing}bottom", "${m.casing}side", "${m.casing}top"] } else { m.casing.split(" ") }
-    for i in 0..3u64 { textures.push("\"${["down", "side", "up"][i]}\":\"$NS:block/${base[if base.len() == 3 { i } else { 0 }]}\"") }
+    let base: Vec<str> = m.hull()
+    for i in 0..3u64 { textures.push("\"${["down", "side", "up"][i]}\":\"${base[if base.len() == 3 { i } else { 0 }]}\"") }
     let layers: Vec<Layer> = m.layers(status)
     for i in 0..layers.len() {
         let l: view Layer = layers[i]

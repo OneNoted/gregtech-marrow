@@ -130,6 +130,8 @@ priv fn Writer.write_part(mut w: Writer, mut clot: pack.ClotBuilder, p: Thing) {
     } else if p.look == "lighter" {
         let (shut, open): (str, str) = (w.model(mut clot, "item/$id", flat(id.replace("_lighter", "_closed_lighter"))), w.model(mut clot, "item/${id}_open", flat(id)))
         "{\"type\":\"minecraft:condition\",\"property\":\"minecraft:custom_model_data\",\"on_true\":{\"type\":\"minecraft:model\",\"model\":\"$open\"},\"on_false\":{\"type\":\"minecraft:model\",\"model\":\"$shut\"}}"
+    } else if p.look == "facade" {
+        "{\"type\":\"marrow:retextured\",\"model\":\"$NS:item/facade_plate\",\"slots\":{\"cover\":\"$FACADE_FACE\"}}"
     } else if p.look == "cell" {
         let empty: str = w.model(mut clot, "item/$id", flat("$id/base"))
         let full: str = w.model(mut clot, "item/$id/full", "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"$NS:item/$id/base\",\"layer1\":\"$NS:item/$id/overlay\"}}")

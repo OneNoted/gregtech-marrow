@@ -38,6 +38,7 @@ pub struct Assembly {
     pub required: Vec<Cell> = []
     pub parts: Vec<u32> = []
     pub logs: Vec<Cell> = []
+    pub lights: Vec<Cell> = []
     pub bounds: Option<Bounds> = .None
     pub formed: bool = false
     pub pending: bool = false
@@ -69,6 +70,9 @@ pub struct Structures {
     pub dirty: Vec<u32> = []
     pub overloads: Vec<Place> = []
     pub names: Map<u32, u64> = Map.new()
+    pub glows: Map<u64, (u32, u32)> = Map.new()
+    pub own: Map<Place, u32> = Map.new()
+    pub dark: Vec<Place> = []
     pub walls: Set<u64> = Set.new()
     pub rain: Map<u64, i32> = Map.new()
     pub seen: u64 = 0
@@ -186,6 +190,10 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     if reset && p.rig(i).role == .ActiveTransformer && p.machines[n].multi.formed && p.machines[n].work.status == .Working {
         p.structures.overloads.push(p.machines[n].spot)
     }
+    if p.machines[n].shown == WORKING {
+        for c in p.machines[n].multi.lights { p.structures.dark.push(Place { dim: p.machines[n].spot.dim, cell: c }) }
+    }
+    p.machines[n].multi.lights.clear()
     p.machines[n].multi.required.clear()
     p.machines[n].multi.parts.clear()
     p.machines[n].multi.steam = .None
@@ -343,7 +351,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             }
             p.structures.seen = e.seq
             let s: Place = Place { dim: e.dim, cell: Cell { x: e.x, y: e.y, z: e.z } }
-            p.changed(s, false)
+            if p.structures.own.remove(s) != .Some(e.state) { p.changed(s, false) }
             if p.find(s) is .Some(i) {
                 if p.identify(e.state) == p.rig(i).id {
                     if p.rig(i).pattern is .Some(_) || p.rig(i).role != .None {
@@ -363,6 +371,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
         }
         if count < 128 { break }
     }
+    while (try p.structures.dark.pop()).ok() is .Some(s) { p.set_glow(s, false) }
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
     while (try p.structures.overloads.pop()).ok() is .Some(s) {
         let c: marrow.Vec3d = s.cell.middle()

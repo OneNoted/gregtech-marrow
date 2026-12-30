@@ -65,7 +65,7 @@ priv fn fit_port(shape: Pattern, plan: Plan, mut blocks: [u64], ability: str, na
     }
 }
 
-priv fn production_site(mut p: Plant, name: str) needs { marrow.WorldRead } {
+priv fn production_site(mut p: Plant, name: str) needs { marrow.WorldRead, marrow.WorldWrite } {
     p.forget()
     let i: u32 = plant_at(mut p, name, BASE)
     let k: u64 = p.rig(i).pattern ?? 999

@@ -1,6 +1,6 @@
 namespace gregtech
 
-pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u32]) -> bool needs { marrow.WorldRead } {
+pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u32]) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     let parts: Vec<u32> = []
     let steam: Option<u32> = .None
@@ -40,6 +40,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
         p.machines[n].multi.steam = steam
     }
     p.machines[n].multi.exhaust = exhaust
+    p.find_lights(i, plan, blocks)
     true
 }
 

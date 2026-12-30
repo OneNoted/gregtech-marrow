@@ -1,0 +1,64 @@
+namespace gregtech
+
+priv const UNLIT: u32 = 9000
+priv const LIT: u32 = 9001
+
+priv fn count_state(p: Plant, i: u32, state: u32) -> u64 needs { marrow.WorldRead } {
+    let n: u64 = 0
+    for c in p.machines[i.to_u64()].multi.lights { if marrow.WorldRead.get_block(0, c.x, c.y, c.z) == state { n += 1 } }
+    n
+}
+
+test "outfits dress hatches like their controller and light the fireboxes while it works" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    for (state, on) in [(UNLIT, false), (LIT, true)] { marrow.sim_register_block_state(sim, state, "gtceu:bronze_firebox_casing[active=$on]", !on, marrow.BLOCK_KNOWN, 5.0, []) }
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = sample_plant("electric_furnace", 100, 4, [Stuff { kind: ITEM, what: RAW }, Stuff { kind: ITEM, what: HAMMERED }], 1)
+        let i: u32 = build(mut p, "steam_oven", [(3, "steam_input_bus"), (4, "steam_output_bus")])
+        let (a, h): (u64, u64) = (part_of(p, i, .Input), part_of(p, i, .SteamHatch))
+        let boss: u16 = p.machines[0].rig + 1
+        let fires: u64 = p.machines[0].multi.lights.len()
+        assert fires > 0 && count_state(p, i, UNLIT) == fires
+        p.machines[a].items[0] = Stack { item: RAW, count: 8 }
+        p.machines[h].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 64000, size: 64000 }
+        for _ in 0..3 { p.tick() }
+        assert count_state(p, i, LIT) == fires && p.machines[0].multi.formed
+        let looks: [(u16, u32); 2] = [p.outfit(p.machines[a]), p.outfit(p.machines[h])]
+        for look in looks { assert look.0 == boss }
+        assert looks[0].1 | looks[1].1 == AT_FIRE | BURNING
+        assert p.outfit(p.machines[0]) == (0, 0)
+        for _ in 0..160 { p.tick() }
+        assert p.machines[0].work.status == .Idle && count_state(p, i, UNLIT) == fires
+        p.remove(h.to_u32())
+        assert p.outfit(p.machines[a]) == (0, 0)
+    }
+}
+
+test "outfits show lava in the furnace, the recipe's fluid in the bath, and how full a tank is" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = hammer_plant(10000)
+        let i: u32 = build(mut p, "primitive_blast_furnace", [])
+        let pools: Vec<FacePicture> = []
+        p.pools(p.machines[i.to_u64()], mut pools)
+        assert pools.len() == 1 && pools[0].cell == BASE.step(3, 1) && pools[0].side == UP && pools[0].sprite == id_of("minecraft:lava")
+        let bath: u32 = plant_at(mut p, "large_chemical_bath", Cell { x: 40, y: 64, z: 0 })
+        p.machines[bath.to_u64()].multi.formed = true
+        p.machines[bath.to_u64()].shown = WORKING
+        pools.clear()
+        p.pools(p.machines[bath.to_u64()], mut pools)
+        assert pools.is_empty()
+        let tank: u64 = p.place("iv_quantum_tank", 40)
+        for (fluid, fill) in [("minecraft:water", 25u8), ("gtceu:oxygen", 25 | 128)] {
+            p.machines[tank].tanks[0].fluid = id_of(fluid)
+            p.machines[tank].tanks[0].amount = p.machines[tank].tanks[0].size / 4
+            let .Some(pic) = p.shown_stock(p.machines[tank]) else { assert false; return }
+            assert pic.fill == fill && pic.layer == VESSEL_LAYER && pic.sprite == id_of(fluid)
+        }
+    }
+    for (n, text) in [(999u32, "999"), (1000, "1k"), (1500, "1.5k"), (42000000, "42M"), (2147483647, "2.1G")] { assert readable(n) == text }
+}

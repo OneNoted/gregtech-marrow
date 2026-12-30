@@ -98,7 +98,7 @@ priv fn Plant.measure_room(mut p: Plant, s: Place, mut probes: Map<Cell, u32>) -
     .Some(Bounds.between(s.cell.step(4, distances[4]).step(2, distances[2]).step(DOWN, distances[0]), s.cell.step(5, distances[5]).step(3, distances[3])))
 }
 
-pub fn Plant.check_room(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+pub fn Plant.check_room(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     let s: Place = p.machines[n].spot
     p.machines[n].multi.bounds = .Some(Bounds.between(s.cell.step(4, 7).step(2, 7).step(DOWN, 14), s.cell.step(5, 7).step(3, 7)))

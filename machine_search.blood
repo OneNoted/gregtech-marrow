@@ -23,6 +23,11 @@ pub fn Tags.holds(tags: Tags, tag: u64, item: u64) -> bool {
     list.contains(tag)
 }
 
+pub fn Tags.first(tags: Tags, tag: u64) -> u64 {
+    for item in tags.by_item.keys_view() { if tags.holds(tag, item) { return item } }
+    0
+}
+
 pub struct RecipeTags {
     pub items: Tags = Tags {}
     pub fluids: Tags = Tags {}

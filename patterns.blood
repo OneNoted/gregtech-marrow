@@ -134,9 +134,13 @@ pub fn read_patterns() -> Vec<Pattern> {
     move out
 }
 
-priv fn directions(axes: str, front: u64, roll: u64, flip: bool) -> [u64; 3] {
+pub fn top_of(front: u64, roll: u64) -> u64 {
+    if front < 2 { [2u64, 5, 3, 4][roll] } else { [UP, opposite(right_of(front)), DOWN, right_of(front)][roll] }
+}
+
+pub fn directions(axes: str, front: u64, roll: u64, flip: bool) -> [u64; 3] {
     let right: u64 = right_of(front)
-    let top: u64 = if front < 2 { [2u64, 5, 3, 4][roll] } else { [UP, opposite(right), DOWN, right][roll] }
+    let top: u64 = top_of(front, roll)
     let left: u64 = if front == UP { right_of(top) } else if front == DOWN { opposite(right_of(top)) } else { [opposite(right), DOWN, right, UP][roll] }
     if flip { left = opposite(left) }
     match axes.byte(0) {

@@ -1,0 +1,131 @@
+namespace gregtech
+
+pub const STOCK_LAYER: u8 = 2
+pub const VESSEL_LAYER: u8 = 4
+pub const POOL_LAYER: u8 = 5
+priv const GAS: u8 = 128
+priv const BRIMFUL: u8 = 100
+priv const ROOM: f64 = 0.68
+priv const TURN_NS: u64 = 4000000000
+priv const TOPS: [u64; 6] = [3, 2, 1, 1, 1, 1]
+
+pub fn MachineKind.showcase(m: MachineKind) -> bool {
+    m.kind is "QuantumChest" | "QuantumTank" | "CreativeChest" | "CreativeTank"
+}
+
+pub fn MachineKind.showcase_model(m: MachineKind) -> str {
+    let hull: Vec<str> = m.hull()
+    let mark: str = m.looks[0].split(":")[2].clone()
+    "{\"parent\":\"$NS:block/shape/showcase\",\"textures\":{\"bottom\":\"${hull[0]}\",\"side\":\"${hull[1]}\",\"top\":\"${hull[2]}\",\"overlay_container\":\"$NS:block/$mark\"}}"
+}
+
+pub fn readable(n: u32) -> str {
+    let (size, unit): (f64, str) = if n < 1000 { return "$n" } else if n < 1000000 { (1000.0, "k") } else if n < 1000000000 { (1000000.0, "M") } else { (1000000000.0, "G") }
+    let tenths: u64 = std.f64.round(n.to_f64() * 10.0 / size).to_u64()
+    if tenths % 10 == 0 { "${tenths / 10}$unit" } else { "${tenths / 10}.${tenths % 10}$unit" }
+}
+
+pub fn Plant.shown_stock(p: Plant, m: Machine) -> Option<FacePicture> {
+    let (rig, s): (view Rig, Stack) = (p.rigs.all[m.rig.to_u64()], m.stock_key())
+    if s.is_empty() && m.store.key.is_empty() { return .None }
+    let what: u64 = if s.is_empty() { m.store.key.item } else { s.item }
+    let pic: FacePicture = FacePicture { cell: m.spot.cell, side: m.facing.to_u64(), sprite: what, count: if rig.store.creative() { std.u32.MAX } else { s.count }, layer: STOCK_LAYER }
+    if m.tanks.is_empty() { return .Some(pic) }
+    let gas: bool = if p.rigs.fluids.lookup(what) is .Some(f) { f.kind is .Gas | .Plasma } else { false }
+    pic.layer = VESSEL_LAYER
+    pic.fill = (if rig.store.creative() { BRIMFUL } else { (s.count.to_u64() * BRIMFUL.to_u64() / m.tanks[0].size.to_u64()).to_u8() }) | (if gas { GAS } else { 0 })
+    .Some(pic)
+}
+
+priv fn Plant.recipe_fluid(p: Plant, m: Machine) -> u64 {
+    let .Some(n) = m.work.recipe else { return 0 }
+    let r: MachineRecipe = p.book.table.recipes[n]
+    for (from, to) in [(r.outputs, r.conditions), (r.start, r.outputs)] {
+        for k in from..to {
+            let s: Stuff = p.book.table.stuff[k]
+            if s.kind == FLUID { return s.what }
+            if s.kind == FLUID_TAG { return p.book.tags.fluids.first(s.what) }
+        }
+    }
+    0
+}
+
+pub fn Plant.pools(p: Plant, m: Machine, mut out: Vec<FacePicture>) {
+    let rig: view Rig = p.rigs.all[m.rig.to_u64()]
+    let (up, deep, cross): (i32, u64, bool) = match rig.name { "primitive_blast_furnace" => (0, 1, false), "large_mixer" => (3, 3, true), "large_chemical_bath" => (1, 5, false), _ => return }
+    if !m.multi.formed || rig.role != .Furnace && m.shown != WORKING { return }
+    let sprite: u64 = if rig.role == .Furnace { id_of("minecraft:lava") } else { p.recipe_fluid(m) }
+    if sprite == 0 { return }
+    let front: u64 = m.facing.to_u64()
+    let ways: [u64; 3] = directions("L", front, m.roll.to_u64(), false)
+    for n in 1..=deep {
+        let middle: Cell = m.spot.cell.step(ways[1], up).step(opposite(front), n.to_i32())
+        for k in [-1i32, 0, 1] {
+            if k != 0 && deep == 1 || k == 0 && cross && n == 2 { continue }
+            out.push(FacePicture { cell: middle.step(ways[0], k), side: ways[1], sprite, layer: POOL_LAYER })
+        }
+    }
+}
+
+pub fn fluid_look(fluid: u64) -> (u64, u32) needs { marrow.Data } {
+    let name: [u8; 256] = [0; 256]
+    let size: i64 = marrow.Data.fluid_texture(fluid, false, mut name)
+    if size <= 0 || size > 256 { return (0, 0) }
+    let plain: bool = (marrow.Data.fluid_flags(fluid) ?? 0) & marrow.FLUID_FLAG_NO_TINT != 0
+    (std.hash.xxh64(name[..size.to_u64()], 0), if plain { WHITE_INK } else { (marrow.Data.fluid_tint(fluid) ?? 0xffffff) << 8 | 0xff })
+}
+
+priv fn flipped(rgba: u32) -> u32 {
+    rgba >> 24 | rgba >> 8 & 0xff00 | rgba << 8 & 0xff0000 | rgba << 24
+}
+
+priv fn Faces.sheet(mut f: Faces, fluid: u64, at: marrow.Vec3d, side: u64, wide: f64, high: f64) needs { marrow.Data, marrow.Gpu } {
+    let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
+    let (x, y, z): (i32, i32, i32) = FACE_STEPS[side]
+    if (at.x - camera.x) * x.to_f64() + (at.y - camera.y) * y.to_f64() + (at.z - camera.z) * z.to_f64() >= 0.0 { return }
+    let (sprite, tint): (u64, u32) = fluid_look(fluid)
+    let mesh: u32 = f.mesh(sprite, marrow.MESH_FLAG_TRANSLUCENT)
+    if mesh == 0 { return }
+    marrow.Gpu.mesh_draw_instanced(mesh, [marrow.MeshInstance {
+        rel_pos_sx: [(at.x - camera.x).to_f32(), (at.y - camera.y).to_f32(), (at.z - camera.z).to_f32(), wide.to_f32()]
+        quat: ORIENT[side], scale_yz: [high.to_f32(), 1.0], uv_rect: [0, ((1.0 - high) * 65535.0).to_u16(), 65535, 65535]
+        rgba_le: flipped(tint), light_mat: [240, 240, 0, 255], meta: [0; 4]
+    }])
+}
+
+pub fn Faces.pool(mut f: Faces, pic: FacePicture) needs { marrow.Data, marrow.Gpu } {
+    f.sheet(pic.sprite, toward(pic.cell.middle(), pic.side, 0.375), pic.side, 1.0, 1.0)
+}
+
+pub fn Faces.vessel(mut f: Faces, pic: FacePicture) needs { marrow.Data, marrow.Gpu } {
+    let high: f64 = ROOM * (pic.fill & 127).to_f64() / BRIMFUL.to_f64()
+    let from: f64 = if pic.fill & GAS != 0 { (ROOM - high) / 2.0 } else { (high - ROOM) / 2.0 }
+    let (c, top): (marrow.Vec3d, u64) = (pic.cell.middle(), TOPS[pic.side])
+    f.sheet(pic.sprite, toward(toward(c, pic.side, ROOM / 2.0), top, from), pic.side, ROOM, high)
+    let surface: u64 = if pic.fill & GAS != 0 { opposite(top) } else { top }
+    f.sheet(pic.sprite, toward(c, surface, high - ROOM / 2.0), surface, ROOM, ROOM)
+    draw_count(pic)
+}
+
+pub fn draw_stock(pic: FacePicture) needs { marrow.Core, marrow.Gpu } {
+    let c: marrow.Vec3d = pic.cell.middle()
+    let half: f32 = (marrow.Core.wall_time_ns() % TURN_NS).to_f32() / TURN_NS.to_f32() * std.f32.PI
+    let item: marrow.WorldItemInstance = marrow.WorldItemInstance.at(pic.sprite, c.x, c.y, c.z)
+    item.quat = [0.0, std.f32.sin(half), 0.0, std.f32.cos(half)]
+    item.scale = [0.6, 0.6, 0.6]
+    let _ = marrow.Gpu.world_item_draw([item])
+    draw_count(pic)
+}
+
+priv fn draw_count(pic: FacePicture) needs { marrow.Gpu } {
+    let at: marrow.Vec3d = toward(toward(pic.cell.middle(), pic.side, 0.45), TOPS[pic.side], -0.094)
+    let endless: bool = pic.count == std.u32.MAX
+    let label: std.bytes.Bytes = std.bytes.Bytes.new()
+    label.push_str(if endless { "∞" } else if pic.count == 0 { "*" } else { readable(pic.count) })
+    let line: marrow.WorldTextCmd = marrow.WorldTextCmd {
+        pos: [at.x, at.y, at.z], quat: ORIENT[pic.side], scale: if endless { 0.046875 } else { 0.015625 }
+        rgba: WHITE_INK, bg_rgba: 0, text_off: 0, text_len: label.len().to_u16()
+        block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_CENTER, pad: 0
+    }
+    let _ = marrow.Gpu.world_text_draw([line], label.view_of())
+}

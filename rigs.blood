@@ -58,6 +58,7 @@ pub struct Rig {
     pub batteries: u64 = 0
     pub fluids_in: u64 = 0
     pub tanks: Vec<u32> = []
+    pub hull: Vec<str> = []
     pub bears: Bearing
 }
 
@@ -66,6 +67,7 @@ pub fn Rig.takes_circuit(r: Rig) -> bool {
 }
 
 pub struct Rigs {
+    pub glowing: Map<u64, str> = Map.new()
     pub crushed: Set<u64> = Set.new()
     pub hazards: Map<u64, Hazard> = Map.new()
     pub wheels: Map<u64, Wheel> = Map.new()
@@ -187,6 +189,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
     for m in materials.all {
         if m.ore is .Some(_) { rigs.crushed.insert(pattern_id("crushed_${m.name}_ore")) }
     }
+    for c in read_casings() { if !c.glow.is_empty() { rigs.glowing.insert(content.id_hash(NS, c.id), "$NS:${c.id}") } }
     for m in read_machines() {
         let rig: Rig = Rig {
             id: content.id_hash(NS, m.id)
@@ -201,6 +204,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
             pictures: m.pictures()
             vents: m.steam_powered()
             recipes: []
+            hull: m.hull()
             bears: ANYTHING
         }
         if rig.job is .Drum | .Crate { rig.stock(materials) }

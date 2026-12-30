@@ -43,7 +43,6 @@ An age is done when it can be played from its first item to its last one in surv
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
 - The brewery does not brew potions, because a potion is not a fluid here yet.
 - The nano and quark suits do not change their look when an advanced chestplate is worn with them.
-- A facade in the bag looks like a stone facade, only its name tells the block.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
 ## Different on purpose

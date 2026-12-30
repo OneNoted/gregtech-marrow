@@ -258,11 +258,11 @@ test "covers send only nearby faces and remove the last picture cleanly" {
     fit(mut p, n, 4, "lv_robot_arm")
     let at: marrow.Vec3d = p.machines[n].spot.cell.middle()
     let faces: Faces = Faces {}
-    faces.read(p.pictures(0, at, Buckets {}))?
+    faces.read(p.pictures(0, at))?
     assert faces.visible.len() == 2 && faces.visible[0].side == 4 && faces.visible[1].layer == 1
-    assert p.pictures(1, at, Buckets {}).is_empty()
+    assert p.pictures(1, at).is_empty()
     assert p.unmount(0, 4).is_some()
-    faces.read(p.pictures(0, at, Buckets {}))?
+    faces.read(p.pictures(0, at))?
     assert faces.visible.is_empty()
 }
 
@@ -428,8 +428,8 @@ test "covers measure visible snapshots separately from idle simulation" {
     let buckets: Buckets = Buckets {}
     let start: u64 = std.perf.now_ns()
     for _ in 0..100 {
-        let bytes: Vec<u8> = p.pictures(0, at, buckets)
-        assert bytes.len() == 26000
+        let bytes: Vec<u8> = p.pictures(0, at)
+        assert bytes.len() == 27000
         assert std.hash.xxh64(bytes, 1) != 0
     }
     let _ = dbg("1000 covers, ns per nearby player snapshot and hash ${(std.perf.now_ns() - start) / 100}")

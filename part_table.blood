@@ -115,7 +115,7 @@ ev_sensor|EV Sensor|||||gtceu:sensors
 ev_solar_panel|Extreme Voltage Solar Panel|||||
 ev_vanadium_battery|Small Vanadium Battery||||ev_vanadium_battery/*8|gtceu:batteries/ev
 ev_voltage_coil|Extreme Voltage Coil|||||
-facade_cover|%s Cover Facade|||||
+facade_cover|%s Cover Facade||||facade|
 face_mask||1|110|||gtceu:ppe_armor c:armors/helmets
 fertilizer||||||
 fiber_reinforced_circuit_board|Fiber-Reinforced Circuit Board|||||

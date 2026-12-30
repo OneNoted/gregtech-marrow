@@ -27,7 +27,7 @@ test "paint runs along joined pipes, stops at sixteen and is saved" {
         assert u.uses(512) == 507 && m.plant.machines[4].paint == 0x1993333 && m.plant.machines[5].paint == 0
         assert m.spray(u, Cell { x: 8, y: 64, z: 0 }, can, false) && u.uses(512) == 506
         let near: Vec<u8> = m.plant.coats_near(0, marrow.Vec3d { x: 0.0, y: 64.0, z: 0.0 })
-        assert near.len() == 6 * 16
+        assert near.len() == 6 * 20
         let saved: Vec<u8> = m.plant.save([])
         m.plant.forget()
         m.plant.load(saved, { _ => 0 })?

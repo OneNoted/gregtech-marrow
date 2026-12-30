@@ -15,6 +15,8 @@ priv const PLAIN: str = "stained_glass=glass stained_glass_pane=glass_pane terra
 pub struct Coat {
     pub cell: Cell
     pub rgb: u32
+    pub rig: u16
+    pub boss: u16
 }
 
 pub fn spray_cans() -> Map<u64, Option<u64>> {
@@ -101,11 +103,14 @@ pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     let count: u64 = 0
     for m in p.machines {
-        if !m.alive || m.paint == 0 || m.spot.dim != dim || count == MOST_PAINTED { continue }
+        if !m.alive || m.paint == 0 && m.multi.owners.is_empty() || m.spot.dim != dim || count == MOST_PAINTED { continue }
         let c: marrow.Vec3d = m.spot.cell.middle()
         if std.f64.abs(c.x - at.x) > EYESIGHT || std.f64.abs(c.z - at.z) > EYESIGHT { continue }
         for v in [m.spot.cell.x, m.spot.cell.y, m.spot.cell.z] { b.push_u32_le(v.to_u32()) }
-        b.push_u32_le(m.paint | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
+        let (boss, look): (u16, u32) = p.outfit(m)
+        b.push_u32_le(m.paint | look | (if p.rigs.all[m.rig.to_u64()].job is .Pipe | .Cable { ONE_COLOUR } else { 0 }))
+        b.push_u16_le(m.rig)
+        b.push_u16_le(boss)
         count += 1
     }
     b.into_vec()
@@ -127,6 +132,7 @@ pub fn Mod.serve_eyes(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
 }
 
 priv fn Coat.put(c: Coat, dim: i32, rgba: u32) needs { marrow.Gpu } {
+    if c.rgb & PAINTED == 0 { return }
     let at: [i32; 3] = [c.cell.x, c.cell.y, c.cell.z]
     let _ = if c.rgb & ONE_COLOUR != 0 { marrow.Gpu.set_block_tint_batch(dim, rgba, at) } else { marrow.Gpu.set_block_tint_layer_batch(dim, PAINT_LAYER, rgba, at) }
 }
@@ -139,12 +145,20 @@ pub fn Mod.see_paint(mut m: Mod) needs { marrow.Gpu, marrow.Net, marrow.WorldRea
         let now: Vec<Coat> = []
         let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
         while r.i32_le() is .Some(x) {
-            let (.Some(y), .Some(z), .Some(paint)) = (r.i32_le(), r.i32_le(), r.u32_le()) else { break }
-            now.push(Coat { cell: Cell { x, y, z }, rgb: paint & 0x2ffffff })
+            let (.Some(y), .Some(z), .Some(rgb), .Some(rig), .Some(boss)) = (r.i32_le(), r.i32_le(), r.u32_le(), r.u16_le(), r.u16_le()) else { break }
+            now.push(Coat { cell: Cell { x, y, z }, rgb, rig, boss })
         }
         let dim: i32 = marrow.WorldRead.player_dim(m.window.me)
-        for old in m.coats { if !now.contains(old) { old.put(dim, 0) } }
-        for new in now { if !m.coats.contains(new) { new.put(dim, new.rgb << 8 | 0xff) } }
+        for old in m.coats {
+            if now.contains(old) { continue }
+            old.put(dim, 0)
+            if old.boss != 0 { old.undress(dim) }
+        }
+        for new in now {
+            if m.coats.contains(new) { continue }
+            new.put(dim, new.rgb << 8 | 0xff)
+            if new.boss != 0 { new.dress(dim, m.plant.rigs) }
+        }
         m.coats = move now
     }
 }

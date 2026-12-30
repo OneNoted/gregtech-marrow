@@ -96,7 +96,7 @@ test "stores keep large stacks out of the ordinary slots and display their actua
     let v: View = View.decode(p.view(0, Stack {}).encode())?
     assert v.store.locked && v.items[0] == s
     let faces: Faces = Faces {}
-    faces.read(p.pictures(0, p.machines[n].spot.cell.middle(), Buckets {}))?
+    faces.read(p.pictures(0, p.machines[n].spot.cell.middle()))?
     assert faces.visible[0].count == s.count && faces.visible[0].sprite == s.item
 }
 

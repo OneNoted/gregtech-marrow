@@ -88,12 +88,8 @@ priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: s
 }
 
 priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
-    let name: [u8; 256] = [0; 256]
-    let size: i64 = marrow.Data.fluid_texture(t.fluid, false, mut name)
-    if size <= 0 || size > 256 || t.size == 0 { return }
-    let key: u64 = std.hash.xxh64(name[..size.to_u64()], 0)
-    let plain: bool = (marrow.Data.fluid_flags(t.fluid) ?? 0) & marrow.FLUID_FLAG_NO_TINT != 0
-    let tint: u32 = if plain { WHITE_INK } else { (marrow.Data.fluid_tint(t.fluid) ?? 0xffffff) << 8 | 0xff }
+    let (key, tint): (u64, u32) = fluid_look(t.fluid)
+    if key == 0 || t.size == 0 { return }
     let high: f32 = std.f32.ceil(area.h * t.amount.to_f32() / t.size.to_f32())
     let done: f32 = 0.0
     while done < high {

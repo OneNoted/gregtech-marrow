@@ -29,6 +29,7 @@ pub struct Mod {
     pub window: Window = Window {}
     pub post: Post = Post {}
     pub target: Target = Target {}
+    pub ghost: Ghost = Ghost {}
     pub prospects: Vec<Prospect> = []
     pub wardrobe: Wardrobe = Wardrobe {}
     pub chests: Map<u64, Chest> = chests()
@@ -304,6 +305,7 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.viewers.clear()
     m.post = Post {}
     m.target = Target {}
+    m.ghost = Ghost {}
     m.prospects.clear()
     m.flyers.clear()
     m.paces.clear()

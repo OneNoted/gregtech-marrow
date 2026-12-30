@@ -5,10 +5,22 @@ priv const WAYS: [u64; 6] = [3, 2, 4, 5, UP, DOWN]
 pub struct Gap {
     pub index: u32
     pub blocks: Vec<u64>
+    pub best: u64 = 0
+}
+
+priv fn Pattern.best(p: Pattern, legend: Vec<u8>, shown: [u32]) -> u64 {
+    let (best, score): (u64, u32) = (legend[0].to_u64(), 0)
+    for key in legend {
+        let choice: view Choice = p.choices[key.to_u64()]
+        let rank: u32 = if shown[key.to_u64()] < choice.preview { 3 } else if choice.most != std.u32.MAX || choice.layer_max != std.u32.MAX { 0 } else if choice.name.starts_with("@") { 1 } else { 2 }
+        if rank > score { best = key.to_u64(); score = rank }
+    }
+    best
 }
 
 pub fn Pattern.gaps(p: Pattern, plan: Plan, blocks: [u64]) -> Vec<Gap> {
     let counts: [u32; 64] = [0; 64]
+    let shown: [u32; 64] = [0; 64]
     let out: Vec<Gap> = []
     let start: u64 = 0
     for end in plan.ends {
@@ -21,6 +33,7 @@ pub fn Pattern.gaps(p: Pattern, plan: Plan, blocks: [u64]) -> Vec<Gap> {
                 if legend.find_index({ key => p.choices[key.to_u64()].blocks.contains(here) }) is .Some(k) {
                     counts[legend[k].to_u64()] += 1
                     local[legend[k].to_u64()] += 1
+                    shown[legend[k].to_u64()] += 1
                 }
                 continue
             }
@@ -44,7 +57,10 @@ pub fn Pattern.gaps(p: Pattern, plan: Plan, blocks: [u64]) -> Vec<Gap> {
                 local[n] += 1
                 for b in choice.blocks { if b != 0 && !wanted.contains(b) { wanted.push(b) } }
             }
-            if !wanted.is_empty() { out.push(Gap { index: c.index, blocks: move wanted }) }
+            if wanted.is_empty() { continue }
+            let best: u64 = if due is .Some(one) { one.to_u64() } else { p.best(legend, shown) }
+            shown[best] += 1
+            out.push(Gap { index: c.index, blocks: move wanted, best: p.choices[best].sample })
         }
         start = end
     }
@@ -86,24 +102,22 @@ pub fn Mod.build_up(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRe
         placed.push(at)
         if !used.contains(item) { used.push(item) }
     }
-    for at in placed { u.face_outward(at, front, plan.bounds, blocks) }
+    for at in placed {
+        let turned: u32 = faced_outward(u.at(at), at, front, plan.bounds, blocks)
+        if turned != u.at(at) { u.put(at, turned) }
+    }
     if placed.len() > 0 { u.sound("minecraft:block.metal.place", c) }
     true
 }
 
-priv fn User.face_outward(u: User, at: Cell, front: u64, b: Bounds, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let state: u32 = u.at(at)
-    if prop_of(state, "facing").is_empty() { return }
-    if blocks[b.index(at).to_u64()] == pattern_id("object_holder") {
-        if marrow.WorldRead.block_state_with(state, "facing", FACES[opposite(front)]) is .Some(turned) { u.put(at, turned) }
-        return
-    }
+pub fn faced_outward(state: u32, at: Cell, front: u64, b: Bounds, blocks: [u64]) -> u32 needs { marrow.WorldRead } {
+    if prop_of(state, "facing").is_empty() { return state }
+    if blocks[b.index(at).to_u64()] == pattern_id("object_holder") { return marrow.WorldRead.block_state_with(state, "facing", FACES[opposite(front)]) ?? state }
     for n in 0..7u64 {
         let side: u64 = if n == 0 { front } else { WAYS[n - 1] }
         let next: Cell = at.step(side, 1)
         if b.contains(next) && blocks[b.index(next).to_u64()] != 0 { continue }
-        let .Some(turned) = marrow.WorldRead.block_state_with(state, "facing", FACES[side]) else { continue }
-        if turned != state { u.put(at, turned) }
-        return
+        if marrow.WorldRead.block_state_with(state, "facing", FACES[side]) is .Some(turned) { return turned }
     }
+    state
 }

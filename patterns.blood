@@ -9,6 +9,7 @@ pub struct Choice {
     pub layer_max: u32
     pub preview: u32
     pub same: bool
+    pub sample: u64 = 0
 }
 
 pub struct Aisle {
@@ -119,17 +120,41 @@ priv fn read_pattern(c: Vec<str>, name: str, variant: u64, groups: Map<str, Vec<
     move p
 }
 
+pub fn pattern_names(patterns: Vec<Pattern>) -> Map<u64, str> {
+    let out: Map<u64, str> = Map.new()
+    let all: Vec<str> = []
+    for c in rows(PART_GROUPS) { for word in words(c[1]) { all.push(word.clone()) } }
+    for p in patterns { for choice in p.choices { if !choice.name.starts_with("@") { all.push(choice.name.clone()) } } }
+    for word in all { out.insert(pattern_id(word), if word.contains(":") { word.clone() } else { "$NS:$word" }) }
+    move out
+}
+
+priv fn part_rank(name: str) -> u64 {
+    for t in 0..TIER_NAMES.len() { if name.starts_with("${TIER_NAMES[t]}_") { return (if t == 0 { 9 } else { t }) * 100 } }
+    if name.ends_with("maintenance_hatch") { name.len() } else { 0 }
+}
+
 pub fn read_patterns() -> Vec<Pattern> {
     let groups: Map<str, Vec<u64>> = Map.new()
+    let samples: Map<str, u64> = Map.new()
     for c in rows(PART_GROUPS) {
         let ids: Vec<u64> = []
         for word in words(c[1]) { ids.push(pattern_id(word)) }
+        let lowest: str = words(c[1])[0].clone()
+        for word in words(c[1]) { if part_rank(word) < part_rank(lowest) { lowest = word.clone() } }
+        samples.insert("@${c[0]}", pattern_id(lowest))
         groups.insert("@${c[0]}", move ids)
     }
     let out: Vec<Pattern> = []
     for c in rows(PATTERNS) {
         let names: Vec<str> = words(c[0])
         for i in 0..names.len() { out.push(read_pattern(c, names[i], i, groups)) }
+    }
+    for n in 0..out.len() {
+        for k in 0..out[n].choices.len() {
+            let blocks: Vec<u64> = out[n].choices[k].blocks.clone()
+            out[n].choices[k].sample = samples.lookup(out[n].choices[k].name) ?? (if blocks.is_empty() { 0 } else { blocks[0] })
+        }
     }
     move out
 }

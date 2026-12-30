@@ -1,0 +1,114 @@
+namespace gregtech
+
+priv const TO_GHOST: str = "gtceu:ghost"
+priv const GHOST_NS: u64 = 10000000000
+priv const LOOK_AGAIN_NS: u64 = 500000000
+priv const MISSING: u32 = 1
+priv const WRONG: u32 = 2
+priv const MISSING_TINT: u32 = 0xffffffb4
+priv const WRONG_TINT: u32 = 0xff5050a0
+priv const MOST_LISTED: u64 = 12
+
+pub struct Ghost {
+    at: Option<Cell> = .None
+    origin: Cell = Cell { x: 0, y: 0, z: 0 }
+    layer: i32 = -1
+    until: u64 = 0
+    checked: u64 = 0
+    pub lines: Vec<str> = []
+}
+
+pub fn Mod.show_ghost(m: Mod, i: u32, player: u32) -> bool needs { marrow.Net } {
+    let c: Cell = m.plant.machines[i.to_u64()].spot.cell
+    if m.plant.rig(i).pattern is .None || m.plant.machines[i.to_u64()].multi.formed { return false }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in [c.x, c.y, c.z] { b.push_u32_le(v.to_u32()) }
+    marrow.Net.send_player(player, id_of(TO_GHOST), b.view_of())
+}
+
+pub fn Mod.hear_ghost(mut m: Mod) needs { marrow.Core, marrow.Net } {
+    let none: [u8; 0] = []
+    while marrow.Net.peek(id_of(TO_GHOST), mut none) is .Some(next) {
+        let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
+        let _ = marrow.Net.recv(id_of(TO_GHOST), mut bytes.view_of_mut())
+        let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+        let (.Some(x), .Some(y), .Some(z)) = (r.i32_le(), r.i32_le(), r.i32_le()) else { continue }
+        let at: Cell = Cell { x, y, z }
+        m.ghost.layer = if m.ghost.at == .Some(at) { m.ghost.layer + 1 } else { -1 }
+        m.ghost.at = .Some(at)
+        m.ghost.until = marrow.Core.wall_time_ns() + GHOST_NS
+        m.ghost.checked = 0
+    }
+}
+
+priv fn Rigs.part_state(r: Rigs, block: u64) -> u32 needs { marrow.WorldRead } {
+    let .Some(name) = r.part_names.lookup(block) else { return 0 }
+    marrow.WorldRead.block_state_id(name) ?? 0
+}
+
+priv fn Mod.raise_ghost(mut m: Mod, at: Cell, dim: i32) -> bool needs { marrow.Assets, marrow.Gpu, marrow.WorldRead } {
+    let state: u32 = marrow.WorldRead.get_block(dim, at.x, at.y, at.z)
+    let .Some(r) = m.plant.rigs.by_block.lookup(id_of(block_name(state))) else { return false }
+    let .Some(k) = m.plant.rigs.all[r.to_u64()].pattern else { return false }
+    let front: u64 = facing_of(state) ?? 2
+    let roll: u64 = match prop_of(state, "roll") { "east" => 1, "south" => 2, "west" => 3, _ => 0 }
+    let pattern: view Pattern = m.plant.rigs.patterns[k]
+    let plan: Plan = pattern.plan(at, front, roll, false, 0)
+    let up: u64 = top_of(front, roll)
+    let (one, other): (i32, i32) = (plan.bounds.low.along(up), plan.bounds.high.along(up))
+    let lowest: i32 = std.num.min(one, other)
+    if m.ghost.layer > std.num.max(one, other) - lowest { m.ghost.layer = -1 }
+    let states: Vec<u32> = Vec.filled(plan.bounds.volume(), 0)
+    let (low, high): (Cell, Cell) = (plan.bounds.low, plan.bounds.high)
+    let _ = marrow.WorldRead.get_blocks(dim, low.x, low.y, low.z, (high.x - low.x + 1).to_u32(), (high.y - low.y + 1).to_u32(), (high.z - low.z + 1).to_u32(), mut states)
+    let blocks: Vec<u64> = []
+    for one in states { blocks.push(if facts_of(one).flags & marrow.BLOCK_AIR != 0 { 0 } else { id_of(block_name(one)) }) }
+    let gaps: Vec<Gap> = pattern.gaps(plan, blocks)
+    for g in gaps { blocks[g.index.to_u64()] = g.best }
+    let (missing, wrong): (Vec<marrow.SceneBlock>, Vec<marrow.SceneBlock>) = ([], [])
+    let counts: Map<u64, u32> = Map.new()
+    for g in gaps {
+        let c: Cell = plan.bounds.cell(g.index)
+        if m.ghost.layer >= 0 && c.along(up) - lowest != m.ghost.layer { continue }
+        if g.best == 0 { continue }
+        counts.insert(g.best, (counts.lookup(g.best) ?? 0) + 1)
+        missing.push(marrow.scene_block((c.x - low.x).to_i16(), (c.y - low.y).to_i16(), (c.z - low.z).to_i16(), faced_outward(m.plant.rigs.part_state(g.best), c, front, plan.bounds, blocks)))
+    }
+    for check in plan.checks {
+        let (here, c): (u64, Cell) = (blocks[check.index.to_u64()], plan.bounds.cell(check.index))
+        let legend: view Vec<u8> = pattern.legend[check.letter.to_u64()]
+        if here == 0 || legend.any(|key| pattern.choices[key.to_u64()].blocks.contains(here)) { continue }
+        wrong.push(marrow.scene_block((c.x - low.x).to_i16(), (c.y - low.y).to_i16(), (c.z - low.z).to_i16(), states[check.index.to_u64()]))
+    }
+    m.ghost.origin = low
+    m.ghost.lines = []
+    for block in counts.keys() {
+        let name: str = m.plant.rigs.part_names.lookup(block) ?? ""
+        m.ghost.lines.push("${counts.lookup(block) ?? 0} x ${localized("block.${name.replace(":", ".")}")}")
+    }
+    m.ghost.lines.sort()
+    for (scene, all) in [(MISSING, missing.view_of()), (WRONG, wrong.view_of())] {
+        if all.is_empty() { let _ = marrow.Gpu.block_scene_free(scene) } else { let _ = marrow.Gpu.block_scene_upsert(scene, all, marrow.SCENE_CULL_NEIGHBORS) }
+    }
+    !missing.is_empty() || !wrong.is_empty() || m.ghost.layer >= 0
+}
+
+pub fn Mod.draw_ghost(mut m: Mod) needs { marrow.Assets, marrow.Core, marrow.Gpu, marrow.WorldRead } {
+    let .Some(at) = m.ghost.at else { return }
+    let now: u64 = marrow.Core.wall_time_ns()
+    if now >= m.ghost.checked + LOOK_AGAIN_NS || now >= m.ghost.until {
+        m.ghost.checked = now
+        if now >= m.ghost.until || !m.raise_ghost(at, marrow.Gpu.camera_pose().dim) {
+            for scene in [MISSING, WRONG] { let _ = marrow.Gpu.block_scene_free(scene) }
+            m.ghost = Ghost {}
+            return
+        }
+    }
+    let o: Cell = m.ghost.origin
+    let _ = marrow.Gpu.block_scene_draw(MISSING, [o.x.to_f64(), o.y.to_f64(), o.z.to_f64()], [1.0, 1.0, 1.0], 0.0, MISSING_TINT, 0)
+    let _ = marrow.Gpu.block_scene_draw(WRONG, [o.x.to_f64() - 0.005, o.y.to_f64() - 0.005, o.z.to_f64() - 0.005], [1.002, 1.002, 1.002], 0.0, WRONG_TINT, 0)
+}
+
+pub fn Ghost.list(g: Ghost) needs { marrow.Ui } {
+    for n in 0..std.num.min(g.lines.len(), MOST_LISTED) { write_text("gt.ghost.$n", g.lines[n], 4.0, 30.0 + 10.0 * n.to_f32(), 1.0, WHITE_INK) }
+}

@@ -152,7 +152,7 @@ pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs {
     if sneaks && m.swap_bus(ev) { return true }
     if m.electric_tool(i, ev) { return true }
     if m.use_tool(i, ev) { return true }
-    if sneaks { return false }
+    if sneaks { return ev.item_hash == 0 && m.show_ghost(i, ev.player_id) }
     if m.part_click(i, ev) is .Some(done) { return done }
     if m.store_front(i, ev) { return true }
     if m.plant.rig(i).store != .CreativeTank && m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { m.plant.machines[i.to_u64()].remember(); return true }
@@ -170,6 +170,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marr
         m.see_paint()
         m.faces.hear()
         m.hear_hints()
+        m.hear_ghost()
     }
 }
 
@@ -177,6 +178,7 @@ pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Gpu, 
     with_mod { m =>
         m.window.show(m.plant.rigs)
         if !m.window.seen { for n in 0..m.flight.lines.len() { write_text("gt.suit.$n", m.flight.lines[n], 1.0, 1.0 + 9.0 * n.to_f32(), 1.0, WHITE_INK) } }
+        if !m.window.seen { m.ghost.list() }
         if m.window.seen {
             match m.window.sheet { AREA_MARK => m.draw_area(), SETTINGS_MARK => m.draw_settings(), PROSPECT_MARK => m.draw_chart(), _ => {} }
         }

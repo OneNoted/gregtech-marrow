@@ -1,0 +1,37 @@
+namespace gregtech
+
+test "ghosts of every multiblock form it when all the shown blocks are placed" {
+    let patterns: Vec<Pattern> = read_patterns()
+    let names: Map<u64, str> = pattern_names(patterns)
+    for p in patterns {
+        if p.name is "cleanroom" | "charcoal_pile_igniter" { continue }
+        for (front, roll) in [(2u64, 0u64), (5, 0), (1, 3)] {
+            let plan: Plan = p.plan(BASE, front, roll, false, 0)
+            let blocks: Vec<u64> = Vec.filled(plan.bounds.volume(), 0)
+            blocks[plan.bounds.index(BASE).to_u64()] = pattern_id(p.name)
+            let gaps: Vec<Gap> = p.gaps(plan, blocks)
+            for g in gaps {
+                if g.best == 0 { continue }
+                assert names.contains(g.best)
+                blocks[g.index.to_u64()] = g.best
+            }
+            if p.check(plan, blocks) != .Formed { let _ = dbg("${p.name} does not form") }
+            assert p.check(plan, blocks) == .Formed && !p.gaps(plan, blocks).any(|g| g.best != 0)
+        }
+    }
+}
+
+test "ghosts leave out what stands already and count it" {
+    let patterns: Vec<Pattern> = read_patterns()
+    let .Some(k) = patterns.find_index({ p => p.name == "electric_blast_furnace" }) else { assert false; return }
+    let plan: Plan = patterns[k].plan(BASE, 2, 0, false, 0)
+    let blocks: Vec<u64> = Vec.filled(plan.bounds.volume(), 0)
+    blocks[plan.bounds.index(BASE).to_u64()] = pattern_id("electric_blast_furnace")
+    let all: Vec<Gap> = patterns[k].gaps(plan, blocks)
+    let coils: u64 = all.filter({ g => g.best == pattern_id("cupronickel_coil_block") }).len()
+    let muffler: Vec<Gap> = all.filter({ g => g.best == pattern_id("lv_muffler_hatch") })
+    assert coils == 16 && muffler.len() == 1
+    blocks[muffler[0].index.to_u64()] = muffler[0].best
+    let left: Vec<Gap> = patterns[k].gaps(plan, blocks)
+    assert left.len() == all.len() - 1 && !left.any(|g| g.best == muffler[0].best)
+}

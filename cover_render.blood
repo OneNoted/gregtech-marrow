@@ -245,8 +245,8 @@ pub fn away_from(camera: marrow.CameraPose, at: marrow.Vec3d, side: u64) -> bool
     (at.x - camera.x) * x.to_f64() + (at.y - camera.y) * y.to_f64() + (at.z - camera.z) * z.to_f64() >= 0.0
 }
 
-pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Data, marrow.Gpu, marrow.WorldRead } {
+pub fn on_world_render_instanced() -> u32 needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Gpu, marrow.WorldRead } {
     let count: u32 = 0
-    with_mod { m => m.faces.draw(); m.draw_target(); count = m.faces.visible.len().to_u32() + 1 }
+    with_mod { m => m.faces.draw(); m.draw_target(); m.draw_ghost(); count = m.faces.visible.len().to_u32() + 1 }
     count
 }

@@ -67,6 +67,7 @@ pub fn Rig.takes_circuit(r: Rig) -> bool {
 }
 
 pub struct Rigs {
+    pub part_names: Map<u64, str> = Map.new()
     pub glowing: Map<u64, str> = Map.new()
     pub crushed: Set<u64> = Set.new()
     pub hazards: Map<u64, Hazard> = Map.new()
@@ -243,6 +244,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
     rigs.add_item_pipes(materials)
     rigs.add_cables(materials)
     rigs.patterns = read_patterns()
+    rigs.part_names = pattern_names(rigs.patterns)
     for i in 0..rigs.patterns.len() {
         if rigs.by_block.lookup(pattern_id(rigs.patterns[i].name)) is .Some(r) { rigs.all[r.to_u64()].pattern = .Some(i) }
     }

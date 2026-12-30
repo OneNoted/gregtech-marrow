@@ -21,15 +21,17 @@ The numbers come from the running original, not from its source.
 
 An age is done when it can be played from its first item to its last one in survival, its recipes are the same as the original's one by one, and saving, loading and breaking lose nothing.
 
+In the played part the ores were handed out instead of mined, and travelling and waiting were sped up. For the ages not yet played, every big machine has run in the game, also on a separate server, and a calculation from the raw materials of the world reaches every item the original has a way to make.
+
 | Age | What it brings | State |
 |---|---|---|
 | 1. Stone | Materials and their forms, ores in the world, rubber trees, stones, hand tools, armour | done |
-| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | works, a play-through in survival is still missing |
-| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | works, a play-through in survival is still missing |
-| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | everything works, a play-through in survival is still missing |
-| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | everything works, a play-through in survival is still missing |
-| 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | everything works, a play-through in survival is still missing |
-| 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | items, blocks, recipes and numbers are compared, the rules are under review |
+| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | done, played from bare hands |
+| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | done, played from bare hands to the first aluminium |
+| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | everything works, played up to the first MV machine, the rest not yet in survival |
+| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | everything works, not yet played in survival |
+| 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | everything works, not yet played in survival |
+| 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | items, blocks, recipes and numbers are compared, the rules went through three reviews |
 
 ## On purpose not here
 

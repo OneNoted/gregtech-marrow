@@ -113,6 +113,8 @@ pub fn register_gadgets(mut b: content.ContentPackBuilder) {
         ex.flags = if c[3] == "always" { content.MITX_FLAG_ALWAYS_EDIBLE } else { 0 }
         b.set_item_extras(NS, c[0], ex)
     }
+    b.set_item_extras(NS, "fertilizer", content.ItemExtras { dispense_behavior: "minecraft:bone_meal", ..content.item_extras_empty() })
+    b.set_item_extras(NS, "dynamite", content.ItemExtras { dispense_behavior: "minecraft:default_projectile", ..content.item_extras_empty() })
     for n in 0..COLOURS.len() { let _ = b.set_item_bar_def(NS, "${COLOURS[n]}_dye_spray_can", uses_bar(512, PAINTS[n])) }
     let _ = b.set_item_bar_def(NS, "solvent_spray_can", uses_bar(1024, 0x969696))
     let _ = b.set_item_bar_def(NS, "matchbox", uses_bar(MATCHES_IN_BOX, 0xf07f1d))
@@ -161,13 +163,27 @@ pub fn on_projectile_event(ev: marrow.ProjectileEvent) needs { marrow.WorldWrite
     let _ = marrow.WorldWrite.explode(ev.dim, ev.pos.x, ev.pos.y, ev.pos.z, DYNAMITE_POWER, marrow.EXPLODE_BLOCKS, ev.owner)
 }
 
-pub fn User.fertilize(u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn grows_by_luck(name: str) -> bool {
+    name.ends_with("_sapling") || name is "minecraft:azalea" | "minecraft:flowering_azalea" | "minecraft:mangrove_propagule" | "minecraft:brown_mushroom" | "minecraft:red_mushroom"
+}
+
+priv fn User.water_plants(u: User, c: Cell, face: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let wet: Cell = c.step(face, 1)
+    if facts_of(u.at(c)).flags & marrow.BLOCK_STURDY_DOWN << face.to_u32() == 0 || block_name(u.at(wet)) != "minecraft:water" { return false }
+    let from: Cell = wet.step(face, 1)
+    let meal: Stack = Stack { item: id_of("minecraft:bone_meal"), count: 1 }
+    let .Some(left) = marrow.WorldWrite.dispense_item(u.dim, from.x, from.y, from.z, opposite(face).to_u8(), to_handle(meal)) else { return false }
+    left.amount == 0
+}
+
+pub fn User.fertilize(u: User, c: Cell, face: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let held: Stack = u.held()
-    if held.item != id_of("gtceu:fertilizer") || !marrow.WorldWrite.apply_bonemeal_ex(u.dim, c.x, c.y, c.z, marrow.BONEMEAL_ALLOW_MARROW) { return false }
+    if held.item != id_of("gtceu:fertilizer") { return false }
+    if !marrow.WorldWrite.apply_bonemeal_ex(u.dim, c.x, c.y, c.z, marrow.BONEMEAL_ALLOW_MARROW) && !grows_by_luck(block_name(u.at(c))) && !u.water_plants(c, face) { return false }
     u.creative || u.hold(held.of(held.count - 1))
 }
 
-pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let u: User = m.user_of(ev)
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     let c: Cell = Cell { x: ev.x, y: ev.y, z: ev.z }
@@ -176,7 +192,9 @@ pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marro
         let .Some(kind) = lighter_of(ev.item_hash) else { return false }
         return !sneaks && u.set_alight(kind, c, ev.face.to_u64())
     }
-    if ev.face <= 5 { return u.fertilize(c) }
+    if ev.face <= 5 && u.fertilize(c, ev.face.to_u64()) { return true }
+    if sneaks && u.switch_magnet() || m.open_held(u) { return true }
+    if ev.face <= 5 { return false }
     if ev.item_hash == id_of("gtceu:dynamite") { return m.throw_dynamite(u) }
     sneaks && lighter_of(ev.item_hash) is .Some(.Fluid) && u.flip_lighter()
 }

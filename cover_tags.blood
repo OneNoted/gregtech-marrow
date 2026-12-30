@@ -130,19 +130,19 @@ pub fn TagRule.matches(rule: TagRule, id: u64) -> bool {
     n == 1 && stack[0]
 }
 
+pub fn Plant.know_rule(mut p: Plant, c: Cover) needs { marrow.Data } {
+    let key: (u64, bool) = (c.tag, c.fluid())
+    if c.expression.size == 0 || p.covers.rules.contains(key) { return }
+    p.covers.rules.insert(key, compile_tags(if key.1 { marrow.TAG_KIND_FLUID } else { marrow.TAG_KIND_ITEM }, c.expression.text()))
+}
+
 pub fn Plant.refresh_rules(mut p: Plant) needs { marrow.Data } {
     if !p.covers.changed && (p.covers.rules.is_empty() || p.covers.revision == p.book.revision) { return }
     p.covers.rules.clear()
     p.covers.changed = false
     p.covers.revision = p.book.revision
-    for m in p.machines {
-        if !m.alive { continue }
-        for c in m.covers {
-            if c.expression.size == 0 { continue }
-            let key: (u64, bool) = (c.tag, c.fluid())
-            if p.covers.rules.contains(key) { continue }
-            let kind: u8 = if key.1 { marrow.TAG_KIND_FLUID } else { marrow.TAG_KIND_ITEM }
-            p.covers.rules.insert(key, compile_tags(kind, c.expression.text()))
-        }
+    for i in 0..p.machines.len() {
+        if !p.machines[i].alive { continue }
+        for k in 0..p.machines[i].covers.len() { p.know_rule(p.machines[i].covers[k]) }
     }
 }

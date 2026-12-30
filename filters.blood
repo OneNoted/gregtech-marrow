@@ -1,0 +1,137 @@
+namespace gregtech
+
+pub const IN_HAND: u64 = 7
+priv const SETUP: str = "gtceu:filter"
+priv const MODE: str = "gtceu:mode"
+priv const MOST_SETUP: i64 = 0x10000
+priv const ASK_KIND: u8 = 18
+
+pub fn put_metas(mut b: std.bytes.Bytes, ids: Vec<u32>) -> bool needs { marrow.WorldRead } {
+    b.push_u16_le(ids.len().to_u16())
+    for id in ids {
+        let .Some(bytes) = patch_of(id) else { return false }
+        b.push_u32_le(id)
+        b.push_u32_le(bytes.len().to_u32())
+        b.push_bytes(bytes)
+    }
+    true
+}
+
+pub fn take_metas(mut r: std.bytes.Reader) -> Map<u32, u32> needs { marrow.WorldWrite } fails { BadSave } {
+    let metas: Map<u32, u32> = Map.new()
+    for _ in 0..(r.u16_le() ?? fail BadSave {}) {
+        let id: u32 = word(mut r)?
+        let size: u64 = word(mut r)?.to_u64()
+        let meta: u32 = marrow.WorldWrite.component_merge(0, r.take(size) ?? fail BadSave {})
+        if meta == 0 || meta == marrow.META_ID_INVALID { fail BadSave {} }
+        metas.insert(id, meta)
+    }
+    move metas
+}
+
+pub fn component_bytes(meta: u32, key: str) -> Vec<u8> needs { marrow.WorldRead } {
+    let none: [u8; 0] = []
+    let size: i64 = if meta == 0 { 0 } else { marrow.WorldRead.component_read(meta, id_of(key), mut none) }
+    if size <= 0 { return [] }
+    let bytes: Vec<u8> = Vec.zeroed_u8(size.to_u64())
+    if marrow.WorldRead.component_read(meta, id_of(key), mut bytes.view_of_mut()) == size { move bytes } else { [] }
+}
+
+pub fn mode_of(meta: u32) -> u8 needs { marrow.WorldRead } {
+    let mode: [u8; 1] = [0]
+    if meta != 0 && marrow.WorldRead.component_read(meta, id_of(MODE), mut mode) == 1 { mode[0] } else { 0 }
+}
+
+pub fn put_filter(mut b: std.bytes.Bytes, c: Cover) {
+    for s in c.samples { put_cover_stack(mut b, s) }
+    b.push_byte(c.expression.size)
+    b.push_bytes(c.expression.bytes[..c.expression.size.to_u64()])
+    b.push_byte(c.smart)
+    for on in [c.blacklist, c.loose] { b.push_byte(if on { 1 } else { 0 }) }
+}
+
+pub fn read_filter(mut r: std.bytes.Reader, mut c: Cover, metas: Map<u32, u32>) fails { BadSave } {
+    for j in 0..9u64 { c.samples[j] = cover_stack(mut r, metas)? }
+    let size: u64 = small(mut r)?.to_u64()
+    if size > 128 { fail BadSave {} }
+    if size > 0 { c.set_expression(r.take(size) ?? fail BadSave {}) }
+    c.smart = small(mut r)? % 3
+    c.blacklist = small(mut r)? != 0
+    c.loose = small(mut r)? != 0
+}
+
+pub fn Cover.clear_filter(mut c: Cover) {
+    c.samples = [Stack {}; 9]
+    c.tag = 0
+    c.expression = TagText {}
+    c.smart = 0
+    c.blacklist = false
+    c.loose = false
+}
+
+priv fn Cover.is_blank(c: Cover) -> bool {
+    for s in c.samples { if !s.is_empty() { return false } }
+    c.expression.size == 0 && c.smart == 0 && !c.blacklist && !c.loose
+}
+
+pub fn Cover.read_setup(mut c: Cover, meta: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    c.clear_filter()
+    let bytes: Vec<u8> = component_bytes(meta, SETUP)
+    if bytes.is_empty() || bytes.len().to_i64() > MOST_SETUP { return }
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    let metas: Map<u32, u32> = take_metas(mut r) catch { _ => return }
+    read_filter(mut r, mut c, metas) catch { _ => c.clear_filter() }
+}
+
+pub fn Cover.write_setup(c: Cover, item: Stack) -> Stack needs { marrow.WorldRead, marrow.WorldWrite } {
+    if item.is_empty() || c.is_blank() && component_bytes(item.meta, SETUP).is_empty() { return item }
+    let ids: Vec<u32> = []
+    for s in c.samples { cover_meta(mut ids, s) }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let out: Stack = item
+    if put_metas(mut b, ids) {
+        put_filter(mut b, c)
+        let _ = out.mark(SETUP, b.into_vec())
+    }
+    out
+}
+
+pub fn Plant.held_filter(p: Plant, tool: Stack) -> Option<Cover> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let item: u64 = if magnet_of(tool.item) is .None { tool.item } else { id_of(if mode_of(tool.meta) == 1 { "gtceu:item_tag_filter" } else { "gtceu:item_filter" }) }
+    let .Some(spec) = p.covers.types.lookup(item) else { return .None }
+    if !(spec.kind is .ItemFilter | .FluidFilter) { return .None }
+    let c: Cover = Cover { spec, side: 0, item: Stack { item, count: 1 }, filter: Stack { item, count: 1 } }
+    c.read_setup(tool.meta)
+    .Some(c)
+}
+
+pub fn Mod.in_hand(m: Mod, player: u32) -> Option<Cover> needs { marrow.WorldRead, marrow.WorldWrite } {
+    m.plant.held_filter(from_handle(marrow.WorldRead.player_slot_get(player, main_hand(player))))
+}
+
+pub fn Mod.open_held(mut m: Mod, u: User) -> bool needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    if u.slot != main_hand(u.player) || m.in_hand(u.player) is .None { return false }
+    m.close(u.player)
+    let feet: marrow.Vec3d = marrow.WorldRead.player_pos(u.player)
+    let cell: Cell = Cell { x: std.f64.floor(feet.x).to_i32(), y: std.f64.floor(feet.y).to_i32(), z: std.f64.floor(feet.z).to_i32() }
+    m.viewers.push(Viewer { player: u.player, place: Place { dim: u.dim, cell }, face: IN_HAND })
+    m.show_to(m.viewers.len() - 1)
+    marrow.WorldWrite.open_screen(u.player, WINDOW, u.dim, cell.x, cell.y, cell.z)
+}
+
+pub fn Mod.configure_held(mut m: Mod, at: u64, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if bytes.len() < 2 || bytes.len() > 130 { return }
+    let player: u32 = m.viewers[at].player
+    let slot: u16 = main_hand(player)
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    let .Some(c) = m.plant.held_filter(tool) else { return }
+    match bytes[1] {
+        ASK_KIND if magnet_of(tool.item) is .Some(_) => { if !tool.mark(MODE, [1 - mode_of(tool.meta) % 2]) { return } },
+        n if n is 7 | 8 | 15 | 19 || n >= 20 && n < 29 => {
+            if !m.change_cover(at, mut c, bytes) { return }
+            tool = c.write_setup(tool)
+        },
+        _ => return,
+    }
+    let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(tool))
+}

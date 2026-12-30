@@ -59,6 +59,7 @@ pub struct Cover {
     pub filter: Stack = Stack {}
     pub samples: [Stack; 9] = [Stack {}; 9]
     pub blacklist: bool = false
+    pub loose: bool = false
     pub smart: u8 = 0
     pub tag: u64 = 0
     pub expression: TagText = TagText {}
@@ -185,7 +186,7 @@ pub fn Plant.filter_amount(p: Plant, c: Cover, s: Stack, fluid: bool) -> u32 {
         } else if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
         if match_tag { count = c.amount }
     } else {
-        for sample in c.samples { if sample.same(s) { count = std.num.max(1, sample.count); break } }
+        for sample in c.samples { if sample.same(s) || c.loose && sample.item == s.item && !s.is_empty() { count += std.num.max(1, sample.count) } }
     }
     if c.blacklist { return if count == 0 { c.amount } else { 0 } }
     count

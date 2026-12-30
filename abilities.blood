@@ -306,6 +306,10 @@ pub fn User.turn_rail(u: User, c: Cell, state: u32, sound: str) -> bool needs { 
 
 priv const FOUND: str = "item.gtceu.tool.behavior.prospecting"
 
+pub fn User.note(u: User, json: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(u.player, marrow.MSG_KIND_ACTIONBAR | marrow.MSG_FLAG_JSON, json)
+}
+
 pub fn User.tell(u: User, json: str) needs { marrow.WorldWrite } {
     let _ = marrow.WorldWrite.send_player_message(u.player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_JSON, json)
 }

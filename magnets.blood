@@ -1,0 +1,115 @@
+namespace gregtech
+
+priv const ACTIVE: str = "gtceu:active"
+priv const MAGNET_BEAT: u64 = 10
+priv const TOSS_REST: i32 = 60
+priv const CROWD: f64 = 4.0
+priv const MOST_PULLED: u64 = 256
+priv const BAG: u16 = 41
+priv const CLING: str = "minecraft:entity.experience_orb.pickup"
+
+@derive(Copy)
+pub struct Magnet {
+    pub range: f64
+    pub cost: i64
+}
+
+pub fn magnet_of(item: u64) -> Option<Magnet> {
+    if item == id_of("gtceu:lv_item_magnet") { return .Some(Magnet { range: 8.0, cost: volts(1) }) }
+    if item == id_of("gtceu:hv_item_magnet") { .Some(Magnet { range: 32.0, cost: volts(3) }) } else { .None }
+}
+
+pub fn is_on(meta: u32) -> bool needs { marrow.WorldRead } {
+    let on: [u8; 1] = [0]
+    meta != 0 && marrow.WorldRead.component_read(meta, id_of(ACTIVE), mut on) == 1 && on[0] == 1
+}
+
+pub fn magnet_state(meta: u32) -> str needs { marrow.WorldRead } {
+    "behavior.item_magnet.${if is_on(meta) { "enabled" } else { "disabled" }}"
+}
+
+pub fn User.switch_magnet(u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let magnet: Stack = u.held()
+    if magnet_of(magnet.item) is .None || !magnet.mark(ACTIVE, [if is_on(magnet.meta) { 0 } else { 1 }]) || !u.hold(magnet) { return false }
+    u.note("{\"translate\":\"${magnet_state(magnet.meta)}\"}")
+    true
+}
+
+priv fn far(a: marrow.Vec3d, b: marrow.Vec3d) -> f64 {
+    let (x, y, z): (f64, f64, f64) = (a.x - b.x, a.y - b.y, a.z - b.z)
+    x * x + y * y + z * z
+}
+
+pub fn Mod.pull_to_magnets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let players: [u32; 256] = [0; 256]
+    let count: u64 = std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64()
+    for n in 0..count {
+        if (m.plant.clock + players[n].to_u64()) % MAGNET_BEAT != 0 { continue }
+        for slot in 0..BAG {
+            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
+            let .Some(magnet) = magnet_of(s.item) else { continue }
+            let charge: i64 = charge_of(s.meta)
+            if charge < magnet.cost || !is_on(s.meta) || !m.pull(players[..count], n, magnet, s) { continue }
+            if s.note(CHARGE, charge - magnet.cost) { let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s)) }
+        }
+    }
+}
+
+priv fn Mod.pull(mut m: Mod, players: [u32], n: u64, magnet: Magnet, held: Stack) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let me: ai.EntityId = marrow.player_entity(players[n])
+    let .Some(body) = marrow.WorldRead.entity_get(me) else { return false }
+    if body.flags & marrow.ENTITY_FLAG_SNEAKING != 0 { return false }
+    let ids: [ai.EntityId; 256] = [ai.ENTITY_NULL; 256]
+    let infos: [marrow.EntityInfo; 256] = [marrow.entity_info_empty(); 256]
+    let r: f64 = magnet.range
+    let found: u32 = marrow.WorldRead.entity_query_infos(body.dim, marrow.Vec3d { x: body.pos.x - r, y: body.pos.y - r, z: body.pos.z - r }, marrow.Vec3d { x: body.pos.x + r, y: body.pos.y + r, z: body.pos.z + r }, id_of("minecraft:item"), mut ids, mut infos)
+    let filter: Option<Cover> = if found > 0 { m.plant.held_filter(held) } else { .None }
+    let moved: bool = false
+    if filter is .Some(c) {
+        m.plant.know_rule(c)
+        for k in 0..std.num.min(found.to_u64(), MOST_PULLED) {
+            let item: ai.EntityId = ids[k]
+            if (marrow.WorldRead.entity_age_ticks(item) ?? 0) < TOSS_REST && marrow.WorldRead.entity_owner(item) == .Some(me) { continue }
+            if someone_closer(players, n, body.dim, infos[k].pos, body.pos) { continue }
+            if !m.plant.matches_filter(c, from_handle(marrow.WorldRead.entity_item(item, marrow.HAND_MAIN)), false) { continue }
+            let (a, b): (f64, f64) = (m.chance() * 0.4 - 0.2, m.chance() * 0.4 - 0.2)
+            if !marrow.WorldWrite.entity_merge_nbt(item, "{PickupDelay:0s,Motion:[0d,0d,0d]}") { continue }
+            moved = marrow.WorldWrite.entity_set_pose(item, body.pos.x + a, body.pos.y, body.pos.z + b, infos[k].yaw, infos[k].pitch) || moved
+        }
+    }
+    if moved { m.cling(players[n], body, 2.0) }
+    m.take_orbs(players[n], body) || moved
+}
+
+priv fn someone_closer(players: [u32], n: u64, dim: i32, item: marrow.Vec3d, me: marrow.Vec3d) -> bool needs { marrow.WorldRead } {
+    if players.len() == 1 { return false }
+    let mine: f64 = std.num.min(far(item, me), CROWD * CROWD)
+    for k in 0..players.len() {
+        if k != n && marrow.WorldRead.player_dim(players[k]) == dim && far(item, marrow.WorldRead.player_pos(players[k])) < mine { return true }
+    }
+    false
+}
+
+priv fn Mod.chance(mut m: Mod) -> f64 {
+    (m.dice.next_u64() % 10000).to_f64() / 10000.0
+}
+
+priv fn Mod.cling(mut m: Mod, player: u32, body: marrow.EntityInfo, pitch: f64) needs { marrow.WorldWrite } {
+    let high: f64 = 0.5 * ((m.chance() - m.chance()) * 0.7 + pitch)
+    marrow.WorldWrite.play_sound(id_of(CLING), 0, body.dim, body.pos, 0.1, high.to_f32(), 0)
+}
+
+priv fn Mod.take_orbs(mut m: Mod, player: u32, body: marrow.EntityInfo) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let ids: [ai.EntityId; 64] = [ai.ENTITY_NULL; 64]
+    let infos: [marrow.EntityInfo; 64] = [marrow.entity_info_empty(); 64]
+    let found: u32 = marrow.WorldRead.entity_query_infos(body.dim, marrow.Vec3d { x: body.pos.x - CROWD, y: body.pos.y - CROWD, z: body.pos.z - CROWD }, marrow.Vec3d { x: body.pos.x + CROWD, y: body.pos.y + CROWD, z: body.pos.z + CROWD }, id_of("minecraft:experience_orb"), mut ids, mut infos)
+    let points: i32 = 0
+    for k in 0..std.num.min(found, 64).to_u64() {
+        let .Some(orb) = marrow.WorldRead.xp_orb_get(ids[k]) else { continue }
+        let _ = marrow.WorldWrite.player_take_entity(player, ids[k], 1)
+        if marrow.WorldWrite.entity_despawn(ids[k]) { points += orb.value * orb.count }
+    }
+    if points == 0 { return false }
+    m.cling(player, body, 1.8)
+    marrow.WorldWrite.player_add_xp(player, points) >= 0
+}

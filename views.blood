@@ -3,6 +3,7 @@ namespace gregtech
 pub struct View {
     pub store: Store = Store {}
     pub cover: Option<Cover> = .None
+    pub held: u8 = 0
     pub energy: i64 = 0
     pub capacity: i64 = 0
     pub eu: i64 = 0
@@ -94,6 +95,7 @@ pub fn View.encode(v: View) -> Vec<u8> {
     b.push_byte(VIEW_MARK)
     v.store.write(mut b)
     if v.cover is .Some(c) { b.push_byte(1); put_cover(mut b, c) } else { b.push_byte(0) }
+    b.push_byte(v.held)
     b.push_u16_le(v.rig)
     for n in [v.energy, v.capacity, v.eu] { b.push_u64_le(n.to_u64()) }
     b.push_u32_le(v.parallel)
@@ -138,7 +140,8 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     if small(mut r)? != VIEW_MARK { fail BadSave {} }
     let store: Store = read_store(mut r, Map.new())?
     let cover: Option<Cover> = if small(mut r)? == 1 { .Some(read_cover(mut r, Map.new(), cover_types())?) } else { .None }
-    let v: View = View { cover, store, rig: r.u16_le() ?? fail BadSave {} }
+    let held: u8 = small(mut r)?
+    let v: View = View { cover, held, store, rig: r.u16_le() ?? fail BadSave {} }
     v.energy = long(mut r)?.to_i64()
     v.capacity = long(mut r)?.to_i64()
     v.eu = long(mut r)?.to_i64()
@@ -342,8 +345,8 @@ priv fn cell_layout(slots: u64) -> Layout {
 }
 
 pub fn Plant.still_open(p: Plant, v: Viewer) -> bool {
-    let .Some(i) = p.find(v.place) else { return false }
-    v.face == 6 || p.machines[i.to_u64()].cover_at(v.face).is_some()
+    let .Some(i) = p.find(v.place) else { return v.face == IN_HAND }
+    v.face >= 6 || p.machines[i.to_u64()].cover_at(v.face).is_some()
 }
 
 pub fn Plant.visible_items(p: Plant, i: u32, face: u64) -> Vec<Stack> {

@@ -47,6 +47,13 @@ priv fn Window.cover_button(mut w: Window, x: f32, y: f32, action: u8, icon: str
     if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.cover.tip", label, []) }
 }
 
+priv fn Window.cover_switch(mut w: Window, x: f32, y: f32, action: u8, picture: str, on: bool, label: str) needs { marrow.Ui } {
+    let area: marrow.Rect = marrow.rect(x, y, 20.0, 20.0)
+    let _ = marrow.Ui.sprite(gui("widget/button_$picture"), marrow.rect(0.0, if on { 20.0 } else { 0.0 }, 20.0, 20.0), area, WHITE_INK)
+    if marrow.Ui.sense("gt.cover.$action", marrow.UiRole.Button, label, area).clicked { w.asks.push([ASK_COVER, action]) }
+    if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.cover.tip", label, []) }
+}
+
 pub fn Window.setting(mut w: Window, x: f32, y: f32, width: f32, action: u8, value: str, label: str) needs { marrow.Ui } {
     let area: marrow.Rect = marrow.rect(x, y, width, 18.0)
     frame("base/background_inverse", (x, y), (width, 18.0))
@@ -86,8 +93,8 @@ priv fn Window.filter_grid(mut w: Window, c: Cover, x: f32, y: f32) needs { marr
         }
     }
     let label: str = if c.blacklist { cover_text("cover.filter.blacklist.enabled", "Blacklist") } else { cover_text("cover.filter.blacklist.disabled", "Whitelist") }
-    w.cover_button(x + 56.0, y + 20.0, 7, "", label)
-    write_text("gt.list", if c.blacklist { "−" } else { "+" }, x + 62.0, y + 25.0, 1.0, INK)
+    w.cover_switch(x + 59.0, y, 7, "blacklist", c.blacklist, label)
+    if !tag && !c.fluid() { w.cover_switch(x + 59.0, y + 20.0, 19, "filter_nbt", c.loose, cover_text("cover.item_filter.ignore_nbt.${if c.loose { "enabled" } else { "disabled" }}", "Ignore NBT")) }
 }
 
 priv fn Window.bucket_mode(mut w: Window, x: f32, y: f32, action: u8, buckets: bool) needs { marrow.Assets, marrow.Ui } {
@@ -108,13 +115,18 @@ pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marro
     let ender: bool = kind is .EnderItems | .EnderFluid | .EnderSignal
     let blank: bool = kind is .VoidFluid | .VoidItems
     let detector: bool = kind is .Activity | .Energy | .Items | .Fluid | .Maintenance
-    if filter || motor {
+    if w.view.held == 2 {
+        let tag: bool = c.filter.item == id_of("gtceu:item_tag_filter")
+        w.cover_button(x + 35.0, y + 25.0, ASK_KIND, "", localized("item.gtceu.${if tag { "item_tag_filter" } else { "item_filter" }}"))
+        marrow.Ui.item("gt.kind", item_view(c.filter), marrow.rect(x + 36.0, y + 26.0, 16.0, 16.0))
+    }
+    if (filter || motor) && w.view.held == 0 {
         let manual: str = ["disabled", "filtered", "unfiltered"][c.manual.to_u64()]
         w.cover_button(x + (if filter { 35.0 } else { 146.0 }), y + (if filter { 45.0 } else { 107.0 }), 3, "manual_io_mode/$manual", cover_text("cover.universal.manual_import_export.mode.$manual", title_of(manual)))
     }
     if filter {
         let mode: str = ["filter_insert", "filter_extract", "filter_both"][c.mode.to_u64()]
-        w.cover_button(x + 35.0, y + 25.0, 2, "filter_mode/$mode", cover_text("cover.filter.mode.$mode", title_of(mode)))
+        if w.view.held == 0 { w.cover_button(x + 35.0, y + 25.0, 2, "filter_mode/$mode", cover_text("cover.filter.mode.$mode", title_of(mode))) }
         w.filter_grid(c, x + 62.0, y + 25.0)
         return
     }

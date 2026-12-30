@@ -56,7 +56,8 @@ priv fn own_slot(n: u64) -> u16 {
     (if n < 27 { n + 9 } else { n - 27 }).to_u16()
 }
 
-priv fn reachable(v: Viewer) -> bool needs { marrow.WorldRead } {
+priv fn Mod.reachable(m: Mod, v: Viewer) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if v.face == IN_HAND { return m.in_hand(v.player) is .Some(_) }
     if marrow.WorldRead.player_dim(v.player) != v.place.dim { return false }
     let p: marrow.Vec3d = marrow.WorldRead.player_pos(v.player)
     let c: marrow.Vec3d = v.place.cell.middle()
@@ -85,10 +86,16 @@ pub fn Mod.close(mut m: Mod, player: u32) needs { marrow.WorldWrite } {
 
 priv const MOST_PATCHES: u64 = 255
 
-pub fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net, marrow.WorldRead } {
-    let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
-    let view: View = m.plant.view(i, m.viewers[at].carried)
-    if m.viewers[at].face < 6 { m.plant.cover_view(i, m.viewers[at].face, mut view) }
+pub fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let view: View = View { carried: m.viewers[at].carried, place: m.viewers[at].place }
+    if m.viewers[at].face == IN_HAND {
+        view.cover = m.in_hand(m.viewers[at].player)
+        view.held = if magnet_of(marrow.WorldRead.player_slot_get(m.viewers[at].player, main_hand(m.viewers[at].player)).key.bits) is .Some(_) { 2 } else { 1 }
+    } else {
+        let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
+        view = m.plant.view(i, m.viewers[at].carried)
+        if m.viewers[at].face < 6 { m.plant.cover_view(i, m.viewers[at].face, mut view) }
+    }
     if !m.sees_own_plant() {
         for meta in view.metas() { if view.patches.len() < MOST_PATCHES { if patch_of(meta) is .Some(bytes) { view.patches.push((meta, move bytes)) } } }
     }
@@ -102,7 +109,7 @@ pub fn Mod.serve_viewers(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite
     let at: u64 = 0
     while at < m.viewers.len() {
         let player: u32 = m.viewers[at].player
-        if !m.plant.still_open(m.viewers[at]) || !reachable(m.viewers[at]) {
+        if !m.plant.still_open(m.viewers[at]) || !m.reachable(m.viewers[at]) {
             m.close(player)
             let _ = marrow.WorldWrite.close_screen(player)
             continue
@@ -112,13 +119,13 @@ pub fn Mod.serve_viewers(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite
     }
 }
 
-priv fn Mod.session(m: Mod, v: Viewer, i: u32) -> storage.ContainerSession needs { marrow.WorldRead } {
+priv fn Mod.session(m: Mod, v: Viewer, i: Option<u32>) -> storage.ContainerSession needs { marrow.WorldRead } {
     let c: Cell = v.place.cell
     let s: storage.ContainerSession = storage.ContainerSession.new(v.player.to_u64(), WINDOW.to_u32(), v.place.dim, c.x, c.y, c.z)
-    let rig: view Rig = m.plant.rig(i)
-    let items: Vec<Stack> = m.plant.visible_items(i, v.face)
+    let items: Vec<Stack> = if i is .Some(one) { m.plant.visible_items(one, v.face) } else { [] }
+    let (first, last): (u64, u64) = if i is .Some(one) { (m.plant.rig(one).items_in, m.plant.rig(one).items_in + m.plant.rig(one).items_out) } else { (0, 0) }
     for n in 0..items.len() {
-        let output: bool = v.face == 6 && n >= rig.items_in && n < rig.items_in + rig.items_out
+        let output: bool = v.face == 6 && n >= first && n < last
         let id: u16 = s.add_slot(if output { .MachineOutput } else { .MachineInput }, if output { FROM_MACHINE } else { TO_INPUT }, 0, 0, 0, 0)
         let _ = s.set_slot(id, slot_stack(items[n]))
     }
@@ -139,17 +146,17 @@ priv fn Mod.session(m: Mod, v: Viewer, i: u32) -> storage.ContainerSession needs
     move s
 }
 
-priv fn Mod.keep(mut m: Mod, at: u64, i: u32, s: storage.ContainerSession) needs { marrow.WorldWrite } {
-    let own: u64 = m.plant.visible_items(i, m.viewers[at].face).len()
+priv fn Mod.keep(mut m: Mod, at: u64, i: Option<u32>, s: storage.ContainerSession) needs { marrow.WorldWrite } {
+    let own: u64 = if i is .Some(one) { m.plant.visible_items(one, m.viewers[at].face).len() } else { 0 }
     let player: u32 = m.viewers[at].player
     for id in s.dirty_slots {
         let n: u64 = id.to_u64()
         let now: Stack = plain_stack(s.get_slot(id))
-        if n < own { m.plant.keep_item(i, m.viewers[at].face, n, now) } else { let _ = marrow.WorldWrite.set_player_slot(player, own_slot(n - own), to_handle(now)) }
+        if n < own { if i is .Some(one) { m.plant.keep_item(one, m.viewers[at].face, n, now) } } else { let _ = marrow.WorldWrite.set_player_slot(player, own_slot(n - own), to_handle(now)) }
     }
     m.viewers[at].carried = plain_stack(s.carried)
     for d in s.dropped_items { give(player, plain_stack(d)) }
-    m.plant.wake(i)
+    if i is .Some(one) { m.plant.wake(one) }
 }
 
 priv fn action_of(n: u8) -> Option<storage.SlotAction> {
@@ -171,10 +178,16 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
     let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
     if bytes.is_empty() { return }
     if bytes[0] == ASK_CLOSE { return m.close(player) }
-    let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
-    if v.health <= 0.0 || !reachable(m.viewers[at]) { return }
+    if v.health <= 0.0 || !m.reachable(m.viewers[at]) { return }
     let creative: bool = v.game_mode == marrow.GAME_MODE_CREATIVE
+    if m.viewers[at].face == IN_HAND {
+        if bytes[0] == ASK_COVER { return m.configure_held(at, bytes) }
+        let s: storage.ContainerSession = m.session(m.viewers[at], .None)
+        if clicked(mut s, bytes, creative) { m.keep(at, .None, s) }
+        return
+    }
+    let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
     if m.viewers[at].face < 6 {
         if !m.plant.still_open(m.viewers[at]) { return }
         if bytes[0] == ASK_COVER { return m.configure_cover(at, i, bytes) }
@@ -185,28 +198,32 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
         if bytes[1] == 5 { return m.repair(i, player, creative) }
         return m.plant.control(i, bytes[1])
     }
-    let s: storage.ContainerSession = m.session(m.viewers[at], i)
-    let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
-    if bytes[0] == ASK_CLICK {
-        let .Some(slot) = r.i16_le() else { return }
-        let .Some(action) = action_of(r.u8() ?? 255) else { return }
-        let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), action, (r.u8() ?? 0).to_i32(), creative, true)
-    } else if bytes[0] == ASK_DRAG {
-        let right: bool = (r.u8() ?? 0) == 1
-        let base: i32 = if right { 4 } else { 0 }
-        let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base, creative, true)
-        while r.i16_le() is .Some(slot) { let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), .QuickCraft, base + 1, creative, true) }
-        let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2, creative, true)
-    } else {
-        return if bytes[0] == ASK_TANK { m.on_tank(at, i, player, (r.u8() ?? 0).to_u64()) }
-    }
-    if m.viewers[at].face < 6 { return m.keep(at, i, s) }
+    if bytes[0] == ASK_TANK && bytes.len() == 2 { return m.on_tank(at, i, player, bytes[1].to_u64()) }
+    let s: storage.ContainerSession = m.session(m.viewers[at], .Some(i))
+    if !clicked(mut s, bytes, creative) { return }
+    if m.viewers[at].face < 6 { return m.keep(at, .Some(i), s) }
     if manual(m.plant.rig(i)) {
         let tape: Stack = plain_stack(s.get_slot(0))
         if !tape.is_empty() && tape.item != id_of("gtceu:duct_tape") { return }
     }
     if !m.plant.valid_cells(i, s) { return }
-    m.keep(at, i, s)
+    m.keep(at, .Some(i), s)
+}
+
+priv fn clicked(mut s: storage.ContainerSession, bytes: [u8], creative: bool) -> bool {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
+    if bytes[0] == ASK_CLICK {
+        let .Some(slot) = r.i16_le() else { return false }
+        let .Some(action) = action_of(r.u8() ?? 255) else { return false }
+        let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), action, (r.u8() ?? 0).to_i32(), creative, true)
+        return true
+    }
+    if bytes[0] != ASK_DRAG { return false }
+    let base: i32 = if (r.u8() ?? 0) == 1 { 4 } else { 0 }
+    let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base, creative, true)
+    while r.i16_le() is .Some(slot) { let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), .QuickCraft, base + 1, creative, true) }
+    let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2, creative, true)
+    true
 }
 
 pub fn Mod.on_tank(mut m: Mod, at: u64, i: u32, player: u32, tank: u64) needs { marrow.WorldRead, marrow.WorldWrite } {

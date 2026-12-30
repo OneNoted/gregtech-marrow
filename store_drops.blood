@@ -17,13 +17,7 @@ pub fn Machine.packed_meta(m: Machine, block: u64, base: u32) -> u32 needs { mar
     cover_meta(mut ids, m.store.key)
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     b.push_u64_le(block)
-    b.push_u16_le(ids.len().to_u16())
-    for id in ids {
-        let .Some(bytes) = patch_of(id) else { return 0 }
-        b.push_u32_le(id)
-        b.push_u32_le(bytes.len().to_u32())
-        b.push_bytes(bytes)
-    }
+    if !put_metas(mut b, ids) { return 0 }
     m.store.write(mut b)
     put_stacks(mut b, m.items)
     put_tanks(mut b, m.tanks)
@@ -52,14 +46,7 @@ pub fn Plant.pack_drop(mut p: Plant, info: marrow.LootContextInfo) -> bool needs
 priv fn Plant.restore_contents(mut p: Plant, i: u32, bytes: [u8]) needs { marrow.WorldWrite } fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     if long(mut r)? != p.rig(i).id { fail BadSave {} }
-    let metas: Map<u32, u32> = Map.new()
-    for _ in 0..(r.u16_le() ?? fail BadSave {}) {
-        let id: u32 = word(mut r)?
-        let len: u64 = word(mut r)?.to_u64()
-        let meta: u32 = marrow.WorldWrite.component_merge(0, r.take(len) ?? fail BadSave {})
-        if meta == 0 || meta == marrow.META_ID_INVALID { fail BadSave {} }
-        metas.insert(id, meta)
-    }
+    let metas: Map<u32, u32> = take_metas(mut r)?
     let n: u64 = i.to_u64()
     let m: Machine = Machine {
         spot: p.machines[n].spot, rig: p.machines[n].rig, facing: 0, side: 0, store: read_store(mut r, metas)?
@@ -75,10 +62,7 @@ priv fn Plant.restore_contents(mut p: Plant, i: u32, bytes: [u8]) needs { marrow
 
 pub fn Plant.unpack(mut p: Plant, i: u32, meta: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     if meta == 0 || !portable(p.rig(i)) { return }
-    let none: [u8; 0] = []
-    let len: i64 = marrow.WorldRead.component_read(meta, id_of(CONTENTS), mut none)
-    if len <= 0 || len > 1048576 { return }
-    let bytes: Vec<u8> = Vec.zeroed_u8(len.to_u64())
-    if marrow.WorldRead.component_read(meta, id_of(CONTENTS), mut bytes.view_of_mut()) != len { return }
+    let bytes: Vec<u8> = component_bytes(meta, CONTENTS)
+    if bytes.is_empty() || bytes.len() > 1048576 { return }
     p.restore_contents(i, bytes) catch { _ => return }
 }

@@ -108,6 +108,7 @@ priv fn Plant.deliver(mut p: Plant, source: u32, dest: Place, face: u64, s: Stac
     if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { return 0 }
     let count: u64 = p.rig(b).items_in
     if count == 0 { return 0 }
+    if p.rig(b).store is .Chest | .CreativeChest { return p.deposit(b, s, preview) }
     let most: u32 = most_of(s.item, s.meta)
     if preview {
         let slots: Vec<Stack> = p.machines[n].items.slice(0, count)

@@ -1,0 +1,172 @@
+namespace gregtech
+
+@derive(Copy, Eq)
+pub enum StoreKind { None, Chest, Tank, Buffer, CreativeChest, CreativeTank, Energy }
+
+@derive(Copy, Eq)
+pub struct Store {
+    pub locked: bool = false
+    pub voiding: bool = false
+    pub key: Stack = Stack {}
+    pub rate: u32 = 1
+    pub period: u32 = 1
+    pub sink: bool = false
+}
+
+pub fn StoreKind.screen(kind: StoreKind) -> bool {
+    kind is .Chest | .Tank | .CreativeChest | .CreativeTank
+}
+
+pub fn StoreKind.creative(kind: StoreKind) -> bool {
+    kind is .CreativeChest | .CreativeTank | .Energy
+}
+
+pub fn Rig.configure_store(mut r: Rig, kind: str) {
+    r.store = match kind {
+        "QuantumChest" => .Chest, "QuantumTank" => .Tank, "Buffer" => .Buffer,
+        "CreativeChest" => .CreativeChest, "CreativeTank" => .CreativeTank, "CreativeEnergyContainer" => .Energy,
+        _ => return,
+    }
+    r.job = .Crate
+    let width: u64 = r.tier.to_u64() + 2
+    if r.store is .Chest | .Tank { r.limit = 4000000 << (r.tier.to_u32() - 1) }
+    match r.store {
+        .Buffer => { r.items_in = width * width; r.tanks = Vec.filled(width, 64000) },
+        .Chest | .CreativeChest => r.items_in = 1,
+        .Tank => r.tanks = [r.limit],
+        .CreativeTank => r.tanks = [BUCKET],
+        .Energy => r.power = Power { kind: .Consumer, voltage: 2147483647, capacity: 4611686018427387904, amps: 2147483647 },
+        .None => {},
+    }
+    r.fluids_in = r.tanks.len()
+}
+
+pub fn Machine.stock_key(m: Machine) -> Stack {
+    if !m.items.is_empty() { return m.items[0] }
+    if m.tanks.is_empty() { return Stack {} }
+    Stack { item: m.tanks[0].fluid, count: m.tanks[0].amount }
+}
+
+pub fn Machine.remember(mut m: Machine) {
+    if m.store.locked && m.store.key.is_empty() {
+        let s: Stack = m.stock_key()
+        if !s.is_empty() { m.store.key = s.of(1) }
+    }
+}
+
+pub fn Machine.store_side(m: Machine, kind: StoreKind, side: u64, input: bool, fluid: bool) -> bool {
+    if kind.screen() && side == m.facing.to_u64() { return false }
+    !input || side != m.side.to_u64() || m.current.allow & (if fluid { 2u8 } else { 1u8 }) != 0
+}
+
+pub fn Plant.deposit(mut p: Plant, i: u32, s: Stack, preview: bool) -> u32 {
+    let n: u64 = i.to_u64()
+    let here: Stack = p.machines[n].items[0]
+    let store: Store = p.machines[n].store
+    if s.is_empty() || !here.is_empty() && !here.same(s) || store.locked && !store.key.is_empty() && !store.key.same(s) { return 0 }
+    if p.rig(i).store == .CreativeChest { return s.count }
+    let moved: u32 = std.num.min(p.rig(i).limit - here.count, s.count)
+    if !preview && moved > 0 {
+        p.machines[n].items[0] = s.of(here.count + moved)
+        p.machines[n].remember()
+        p.wake(i)
+    }
+    if store.voiding { s.count } else { moved }
+}
+
+pub fn Plant.store_fluid(mut p: Plant, i: u32, fluid: u64, amount: u32) -> u32 {
+    if p.rig(i).store == .CreativeTank { return amount }
+    let n: u64 = i.to_u64()
+    let t: Tank = p.machines[n].tanks[0]
+    let moved: u32 = std.num.min(t.size - t.amount, amount)
+    if moved > 0 {
+        p.machines[n].tanks[0] = Tank { fluid, amount: t.amount + moved, size: t.size }
+        p.machines[n].remember()
+        p.wake(i)
+    }
+    if p.machines[n].store.voiding { amount } else { moved }
+}
+
+pub fn Plant.store_switch(mut p: Plant, i: u32, action: u8) {
+    let n: u64 = i.to_u64()
+    let kind: StoreKind = p.rig(i).store
+    match action {
+        0 | 1 => p.machines[n].current.automatic ^= 1u8 << action,
+        2 if kind is .Chest | .Tank => {
+            p.machines[n].store.locked = !p.machines[n].store.locked
+            p.machines[n].store.key = Stack {}
+            p.machines[n].remember()
+        },
+        3 if kind is .Chest | .Tank => p.machines[n].store.voiding = !p.machines[n].store.voiding,
+        4 if kind == .Energy => p.machines[n].store.sink = !p.machines[n].store.sink,
+        5 => p.machines[n].current.allow ^= 3,
+        _ => return,
+    }
+    if kind == .Energy { p.machines[n].energy = if p.machines[n].store.sink && p.machines[n].current.automatic != 0 { 0 } else { p.rig(i).power.capacity } }
+    p.wake(i)
+}
+
+priv fn Plant.creative_energy(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let s: Store = p.machines[n].store
+    if s.sink { p.machines[n].energy = 0; return }
+    if s.rate == 0 { return }
+    let left: i64 = s.period.to_i64()
+    for side in 0..6u64 {
+        let .Some(j) = p.find(neighbour(p.machines[n].spot, side)) else { continue }
+        let v: i64 = s.rate.to_i64()
+        left -= if p.rig(j).job == .Cable { p.conduct(j, opposite(side), v, left) } else { p.receive(j, opposite(side), v, left) }
+        if left <= 0 { break }
+    }
+}
+
+pub fn Plant.run_store(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let kind: StoreKind = p.rig(i).store
+    let auto: u8 = p.machines[n].current.automatic
+    if auto == 0 || kind == .None { return false }
+    if kind == .Energy { p.creative_energy(i); return true }
+    let store: Store = p.machines[n].store
+    let cycle: u64 = if kind.creative() { store.period.to_u64() } else { 5 }
+    if (p.clock + p.machines[n].offset.to_u64()) % cycle != 0 { return true }
+    let side: u64 = p.machines[n].side.to_u64()
+    let dest: Place = neighbour(p.machines[n].spot, side)
+    let busy: bool = false
+    if auto & 1 != 0 {
+        for k in 0..p.machines[n].items.len() {
+            let item: Stack = p.machines[n].items[k]
+            if item.is_empty() { continue }
+            busy = true
+            if !p.allows(i, side, item, false, false) { continue }
+            let count: u32 = if kind.creative() { store.rate } else { std.num.min(most_of(item.item, item.meta), item.count) }
+            let sent: u32 = p.push_items(i, dest, opposite(side), item.of(count), false)
+            if !kind.creative() { p.machines[n].items[k] = item.of(item.count - sent) }
+        }
+    }
+    if auto & 2 != 0 {
+        for k in 0..p.machines[n].tanks.len() {
+            let t: Tank = p.machines[n].tanks[k]
+            if t.amount == 0 { continue }
+            busy = true
+            if !p.allows(i, side, Stack { item: t.fluid, count: 1 }, true, false) { continue }
+            let sent: u32 = p.offer_fluid(dest, opposite(side), t.fluid, if kind.creative() { store.rate } else { t.amount })
+            if !kind.creative() { let _ = p.machines[n].tanks[k].drain(sent) }
+        }
+    }
+    busy
+}
+
+pub fn Store.write(s: Store, mut b: std.bytes.Bytes) {
+    for flag in [s.locked, s.voiding, s.sink] { b.push_byte(if flag { 1 } else { 0 }) }
+    b.push_u32_le(s.rate)
+    b.push_u32_le(s.period)
+    put_cover_stack(mut b, s.key)
+}
+
+pub fn read_store(mut r: std.bytes.Reader, metas: Map<u32, u32>) -> Store fails { BadSave } {
+    Store {
+        locked: small(mut r)? != 0, voiding: small(mut r)? != 0, sink: small(mut r)? != 0
+        rate: std.num.min(word(mut r)?, 2147483647), period: std.num.clamp(word(mut r)?, 1, 2147483647)
+        key: cover_stack(mut r, metas)?
+    }
+}

@@ -41,6 +41,7 @@ pub struct Boiler {
 }
 
 pub struct Machine {
+    pub store: Store = Store {}
     pub spot: Place
     pub rig: u16
     pub facing: u8
@@ -112,6 +113,8 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
     }
+    if r.store == .CreativeTank { m.store.rate = BUCKET }
+    if r.store == .Energy { m.store.rate = 0; m.energy = r.power.capacity }
     if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
     let i: u32 = p.machines.len().to_u32()
@@ -202,7 +205,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Accelerator => p.accelerate(i),
         .Drum => p.pour_out(i),
         .Miner => p.mine(i),
-        .Crate => false,
+        .Crate => p.run_store(i),
         .Nothing => p.run_multi(i),
     }
     if p.rig(i).power.kind != .None {
@@ -250,13 +253,16 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
 pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if p.rig(i).role != .None { return p.part_accepts(i, tank, fluid) }
     let holds: Tank = p.machines[i.to_u64()].tanks[tank]
+    let key: Stack = p.machines[i.to_u64()].store.key
+    if !key.is_empty() && key.item != fluid { return false }
     if holds.amount > 0 { return holds.fluid == fluid }
     let wanted: str = match p.rig(i).job {
         .Steam | .Miner => "c:steam",
         .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field => return false,
+        .Crate => return p.rig(i).store != .None,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }
@@ -279,6 +285,7 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(i) = p.proxy(part) else { return 0 }
     for t in 0..p.machines[i.to_u64()].tanks.len() {
         let holds: Tank = p.machines[i.to_u64()].tanks[t]
+        if (p.machines[i.to_u64()].store.voiding || p.rig(i).store == .CreativeTank) && p.accepts_fluid(i, t, fluid) { return std.u32.MAX }
         if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.amount < holds.size { return holds.size - holds.amount }
     }
     0
@@ -294,6 +301,7 @@ pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, am
     let n: u64 = i.to_u64()
     for t in 0..p.machines[n].tanks.len() {
         if p.gives_away(i, t) || !p.accepts_fluid(i, t, fluid) { continue }
+        if p.rig(i).store is .Tank | .CreativeTank { return p.store_fluid(i, fluid, amount) }
         let holds: Tank = p.machines[n].tanks[t]
         let moved: u32 = std.num.min(holds.size - holds.amount, amount)
         if moved == 0 { continue }

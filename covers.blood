@@ -173,6 +173,7 @@ pub fn RecipeBook.matches_filter(book: RecipeBook, c: Cover, s: Stack, fluid: bo
 pub fn Plant.allows(p: Plant, i: u32, side: u64, s: Stack, fluid: bool, input: bool) -> bool {
     let m: view Machine = p.machines[i.to_u64()]
     if m.away || m.shuts(side) { return false }
+    if p.rig(i).store != .None && !m.store_side(p.rig(i).store, side, input, fluid) { return false }
     let .Some(k) = m.cover_at(side) else { return true }
     let c: Cover = m.covers[k]
     let kind: CoverKind = c.spec.kind

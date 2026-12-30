@@ -1,0 +1,87 @@
+namespace gregtech
+
+test "stores reserve the first accepted type, cap each tier and void only matching excess" {
+    let p: Plant = hammer_plant(10000)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 15, meta: 4 }
+    let water: u64 = id_of("minecraft:water")
+    for t in 1..10u32 {
+        let name: str = "${TIER_NAMES[t.to_u64()]}_${if t <= 4 { "super" } else { "quantum" }}"
+        let a: u64 = p.place("${name}_chest", 2 * t.to_i32())
+        let b: u64 = p.place("${name}_tank", 2 * t.to_i32() + 1)
+        let size: u32 = 4000000 << (t - 1)
+        assert p.rig(a.to_u32()).limit == size && p.machines[b].tanks[0].size == size
+        for i in [a, b] { p.store_switch(i.to_u32(), 2) }
+        assert p.deposit(a.to_u32(), s.of(size + 1), true) == size && p.machines[a].items[0].is_empty()
+        assert p.deposit(a.to_u32(), s.of(size + 1), false) == size
+        let dest: Place = p.machines[b].spot
+        for side in [2u64, 3] { assert p.offer_fluid(dest, side, water, 25) == 0 }
+        p.store_switch(b.to_u32(), 5)
+        assert p.offer_fluid(dest, 3, water, size + 1) == size
+        for i in [a, b] { p.store_switch(i.to_u32(), 3) }
+        assert p.deposit(a.to_u32(), s, false) == s.count && p.machines[a].items[0].count == size
+        assert p.offer_fluid(dest, 4, water, 123) == 123 && p.machines[b].tanks[0].amount == size
+        p.machines[a].items[0] = Stack {}
+        let _ = p.machines[b].tanks[0].drain(size)
+        assert p.deposit(a.to_u32(), Stack { meta: 0, ..s }, false) == 0
+        assert p.offer_fluid(dest, 4, id_of("minecraft:lava"), 1) == 0
+    }
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([(4, [1])]), { _ => 8 })?
+    assert q.machines[0].store.key.meta == 8 && q.machines[0].store.locked && q.machines[1].store.voiding
+    assert q.deposit(0, Stack { meta: 8, ..s }, false) == 15
+}
+
+test "stores buffer both resources and output at five tick intervals" {
+    let p: Plant = hammer_plant(10000)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 125 }
+    let water: u64 = id_of("minecraft:water")
+    for t in 1..4u64 {
+        let a: u64 = p.place("lv_super_chest", t.to_i32() * 4)
+        let b: u64 = p.place("${TIER_NAMES[t]}_buffer", t.to_i32() * 4 + 1)
+        let c: u64 = p.place("lv_super_tank", t.to_i32() * 4 + 2)
+        assert p.machines[b].items.len() == (t + 2) * (t + 2) && p.machines[b].tanks.len() == t + 2
+        p.machines[a].side = 5
+        p.machines[a].offset = 0
+        p.machines[b].side = 5
+        p.machines[b].offset = 0
+        assert p.deposit(a.to_u32(), s, false) == 125
+        let at: Place = p.machines[b].spot
+        assert p.offer_fluid(at, 4, water, 75000) == 64000
+        assert p.offer_fluid(at, 4, water, 11000) == 11000
+        p.store_switch(a.to_u32(), 0)
+        p.store_switch(b.to_u32(), 1)
+        p.pass(4)
+        assert p.machines[b].items[0].is_empty()
+        p.pass(1)
+        assert p.machines[b].items[0].count == 64 && p.machines[c].tanks[0].amount == 75000
+        p.pass(5)
+        assert p.machines[b].items[1].count == 61 && p.machines[a].items[0].is_empty()
+    }
+}
+
+test "stores creative output repeats without consuming the sample and energy starts off" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("creative_chest", 0)
+    let b: u64 = p.place("lv_buffer", 1)
+    let c: u64 = p.place("creative_tank", 2)
+    let d: u64 = p.place("creative_energy", 3)
+    let e: u64 = p.place("lv_forge_hammer", 4)
+    p.machines[a].items[0] = Stack { item: id_of("minecraft:coal"), count: 1 }
+    p.machines[c].tanks[0] = Tank { fluid: id_of("minecraft:water"), amount: BUCKET, size: BUCKET }
+    p.machines[a].side = 5
+    p.machines[c].side = 4
+    p.machines[d].store.rate = 32
+    p.machines[a].store.period = 2
+    p.store_switch(a.to_u32(), 0)
+    p.store_switch(c.to_u32(), 1)
+    p.pass(6)
+    assert p.machines[b].items[0].count == 3 && p.machines[b].tanks[0].amount == 6000
+    assert p.machines[a].items[0].count == 1 && p.machines[c].tanks[0].amount == BUCKET
+    assert p.machines[e].energy == 0
+    p.store_switch(d.to_u32(), 0)
+    p.pass(4)
+    assert p.machines[e].energy == 128
+    p.store_switch(d.to_u32(), 4)
+    p.pass(2)
+    assert p.machines[e].energy == 128 && p.machines[d].energy == 0
+}

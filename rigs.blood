@@ -33,6 +33,8 @@ pub struct RecipeKind {
 }
 
 pub struct Rig {
+    pub store: StoreKind = .None
+    pub limit: u32 = 0
     pub task: Task = .None
     pub freight: Freight = Freight {}
     pub cable: Cable = Cable {}
@@ -214,6 +216,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
         if rig.job == .Electric && rig.power.kind == .Consumer { rig.batteries = 1 }
         if rig.power.kind is .Buffer | .Charger { rig.batteries = rig.power.amps.to_u64() }
         configure_part(mut rig, m)
+        rig.configure_store(m.kind)
         if rig.role == .Reservoir { rig.stock(materials) }
         rigs.push(move rig)
     }

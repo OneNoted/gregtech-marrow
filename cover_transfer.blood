@@ -81,6 +81,7 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
         c.left -= sent
         if src is .Some(j) {
             if sent == 0 { continue }
+            if p.rig(j).store == .CreativeChest { break }
             let remaining: u32 = sent
             for l in k..end {
                 let here: Stack = p.machines[j.to_u64()].items[l]
@@ -108,7 +109,7 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     let n: u64 = src.to_u64()
     for k in 0..p.machines[n].tanks.len() {
         let t: Tank = p.machines[n].tanks[k]
-        if t.amount == 0 || !p.gives_away(src, k) && !(p.rig(src).job is .Pipe | .Drum) { continue }
+        if t.amount == 0 || !p.gives_away(src, k) && !(p.rig(src).job is .Pipe | .Drum | .Crate) { continue }
         let s: Stack = Stack { item: t.fluid, count: t.amount }
         if !p.book.matches_filter(c, s, true) || !p.allows(src, opposite(face), s, true, false) { continue }
         let amount: u32 = c.request(t.amount, if c.mode == 2 { p.count_at(dest, s, true) } else { 0 })
@@ -116,7 +117,7 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
         let sent: u32 = p.offer_fluid(dest, face, t.fluid, amount)
         if sent == 0 { continue }
         c.left -= sent
-        let _ = p.machines[n].tanks[k].drain(sent)
+        if p.rig(src).store != .CreativeTank { let _ = p.machines[n].tanks[k].drain(sent) }
         p.wake(src)
         if c.mode == 1 || c.left == 0 { break }
     }
@@ -130,7 +131,7 @@ pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
     let kept: Map<(u64, u32), u32> = Map.new()
     for k in begin..end {
         let s: Stack = if fluid {
-            if !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum) { continue }
+            if !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum | .Crate) { continue }
             let t: Tank = p.machines[n].tanks[k]
             Stack { item: t.fluid, count: t.amount }
         } else { p.machines[n].items[k] }
@@ -173,7 +174,7 @@ pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     } else if c.inward {
         for k in 0..p.machines[n].tanks.len() {
             let t: Tank = p.machines[n].tanks[k]
-            if t.amount == 0 || !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum) { continue }
+            if t.amount == 0 || !p.gives_away(i, k) && !(p.rig(i).job is .Pipe | .Drum | .Crate) { continue }
             if !p.book.matches_filter(c, Stack { item: t.fluid }, true) || channel.tank.amount > 0 && channel.tank.fluid != t.fluid { continue }
             let moved: u32 = std.num.min(c.left, std.num.min(t.amount, channel.tank.size - channel.tank.amount))
             if moved == 0 { break }

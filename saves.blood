@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 8
+priv const SAVE_VERSION: u16 = 9
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -58,6 +58,7 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
     b.push_byte(m.current.recipe_type)
     b.push_u32_le(m.current.cursor)
     put_covers(mut b, m)
+    if m.store == (Store {}) { b.push_byte(0) } else { b.push_byte(1); m.store.write(mut b) }
 }
 
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
@@ -66,6 +67,7 @@ pub fn Plant.metas(p: Plant) -> Vec<u32> {
     for m in p.machines {
         if !m.alive { continue }
         cover_metas(mut out, m)
+        cover_meta(mut out, m.store.key)
         for s in m.items {
             if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
         }
@@ -183,6 +185,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         }
         if version >= 7 { p.machines[i].current.cursor = word(mut r)? }
         if version >= 8 { p.read_covers(i, mut r, metas)? }
+        if version >= 9 && small(mut r)? != 0 { p.machines[i].store = read_store(mut r, metas)? }
         if rig is .None { p.remove(i.to_u32()) }
     }
     if version >= 8 { read_channels(mut r, mut p.covers, metas)? }

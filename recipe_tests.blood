@@ -27,3 +27,27 @@ test "a condition reads as it is written" {
     assert !need.met(ingot)
     assert !need.met(ingot | flag("plate") | flag("flammable"))
 }
+
+test "every casting and extruder mold has a distinct grid after trimming and mirroring" {
+    let seen: Map<str, str> = Map.new()
+    let count: u32 = 0
+    for row in rows(SINGLE_RECIPES) {
+        if !row[0].starts_with("shaped/shape_") || row[0] == "shaped/shape_empty" { continue }
+        let cells: str = row[3].replace("/", "")
+        let origin: u64 = cells.find("S") ?? 9
+        assert origin < 9
+        for direction in [1i32, -1i32] {
+            let key: str = row[4].clone()
+            for letter in ["h", "x", "F"] {
+                let at: u64 = cells.find(letter) ?? continue
+                let dx: i32 = (at.to_i32() % 3 - origin.to_i32() % 3) * direction
+                let dy: i32 = at.to_i32() / 3 - origin.to_i32() / 3
+                key = "$key $letter $dx $dy"
+            }
+            if seen.lookup(key) is .Some(other) { assert other == row[0] }
+            seen.insert(key, row[0].clone())
+        }
+        count += 1
+    }
+    assert count == 36
+}

@@ -42,12 +42,16 @@ Keep your tools handy. They wear as you craft. To make several plates at once, s
 
 ## Rubber and circuits
 
-1. Build a steam extractor and a steam alloy smelter. Leave each exhaust clear. Extract sticky resin for three raw rubber dust apiece. Smelt sulfur ore from the Nether for sulfur dust. Alloy one sulfur dust with three raw rubber dust for a rubber ingot.
-2. Put a hammer and a file above a square of four steel plates to make an empty mold. Put the hammer directly above one mold for a plate mold and diagonally below and left of a second mold for a ball mold. Use the plate mold and two rubber ingots in the alloy smelter for each rubber sheet.
-3. Craft wire cutters. Put a copper plate beside the cutters for copper wire. Do the same with tin. Alloy one copper ingot and four redstone dust for red alloy, then hammer and cut it too. Wrap tin and red alloy wires in rubber sheets for cables.
-4. Grind a log in the steam grinder. Compress the wood dust into plates, combine each plate with two sticky resin, then surround each board with eight copper wires.
-5. Hammer glass into dust. Use the ball mold and glass dust in the alloy smelter for tubes. Make two vacuum tubes per circuit. Each takes a glass tube between two steel bolts and three copper wires underneath.
-6. Make two resistors with sticky resin on either side of paper, copper wires on either side of coal dust and another paper below. Put the resistors either side of a steel plate, the vacuum tubes either side of the printed board and three red alloy cables along the bottom.
+1. Build a steam alloy smelter first. Put a bronze brick casing between two furnaces and fill both remaining rows with small bronze fluid pipes. Keep the exhaust clear.
+2. Put a hammer and a file above a square of four steel plates. Make three empty molds. Put a hammer directly to the left of one mold for a block mold, above another for a plate mold and diagonally below and left of the third for a ball mold.
+3. Grind sand and flint separately in the mortar. Mix eight quartz sand dust and one flint dust for eight glass dust. Use the block mold in the alloy smelter to turn one dust into glass. Save the rest for tubes.
+4. Put a bronze machine casing between a piston and the glass, with three small bronze fluid pipes above and three below. Use this steam extractor to get three raw rubber dust per sticky resin. Smelt sulfur ore from the Nether for sulfur dust. Alloy one sulfur dust with three raw rubber dust for a rubber ingot. Use the plate mold and two rubber ingots in the alloy smelter for each rubber sheet.
+5. Craft wire cutters. Put a copper plate beside the cutters for copper wire. Do the same with tin. Alloy one copper ingot and four redstone dust for red alloy, then hammer and cut it too. Wrap tin and red alloy wires in rubber sheets for cables.
+6. Grind a log in the steam grinder. Compress the wood dust into plates, combine each plate with two sticky resin, then surround each board with eight copper wires.
+7. Use the ball mold and glass dust in the alloy smelter for tubes. Make two vacuum tubes per circuit. Each takes a glass tube between two steel bolts and three copper wires underneath.
+8. Grind three sugar cane into two paper dust. Put a wooden mallet above three paper dust and a water bucket below for two paper. Make two resistors with sticky resin on either side of paper, copper wires on either side of coal dust and another paper below. Put the resistors either side of a steel plate, the vacuum tubes either side of the printed board and three red alloy cables along the bottom.
+
+Keep the wooden brick form from the coke oven. It comes back after each craft. Add it at top left for the pill, bottle, gear and five pipe casting molds, and for the bottle and rotor extruder molds. For the nugget casting mold put it between the blank and the hammer. For the tiny pipe extruder mold put it at top right. These layouts keep the recipes distinct when the crafting table ignores empty borders and accepts mirror images.
 
 ## Low voltage
 

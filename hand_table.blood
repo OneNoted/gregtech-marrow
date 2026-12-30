@@ -296,14 +296,14 @@ shaped/blacklight|shaped||SPS/GRG/CPK|S=#c:screws/tungsten_carbide P=#c:plates/t
 shaped/filter_casing|shaped||BBB/III/MFR|B=minecraft:iron_bars I=gtceu:item_filter M=gtceu:mv_electric_motor F=#c:frames/steel R=#c:rotors/steel|gtceu:filter_casing
 shaped/filter_casing_sterile|shaped||BEB/ISI/MFR|B=gtceu:polybenzimidazole_large_fluid_pipe E=gtceu:zpm_emitter I=gtceu:item_filter S=gtceu:blacklight M=gtceu:zpm_electric_motor F=#c:frames/tritanium R=#c:rotors/naquadah_alloy|gtceu:sterilizing_filter_casing
 shaped/shape_empty|shaped||hf/PP/PP|P=#c:plates/steel|gtceu:empty_mold
-shaped/shape_extruder_bottle|shaped||..x/.S./...|S=gtceu:ring_extruder_mold|gtceu:bottle_extruder_mold
+shaped/shape_extruder_bottle|shaped||F.x/.S./...|S=gtceu:ring_extruder_mold F=gtceu:brick_wooden_form|gtceu:bottle_extruder_mold
 shaped/shape_extruder_gear|shaped||x../.S./...|S=gtceu:ring_extruder_mold|gtceu:gear_extruder_mold
 shaped/shape_extruder_block|shaped||x../.S./...|S=gtceu:ingot_extruder_mold|gtceu:block_extruder_mold
 shaped/shape_extruder_pipe_huge|shaped||.../.S./..x|S=gtceu:bolt_extruder_mold|gtceu:huge_pipe_extruder_mold
 shaped/shape_extruder_pipe_large|shaped||.../.Sx/...|S=gtceu:bolt_extruder_mold|gtceu:large_pipe_extruder_mold
 shaped/shape_extruder_pipe_normal|shaped||..x/.S./...|S=gtceu:bolt_extruder_mold|gtceu:normal_pipe_extruder_mold
 shaped/shape_extruder_pipe_small|shaped||.x./.S./...|S=gtceu:bolt_extruder_mold|gtceu:small_pipe_extruder_mold
-shaped/shape_extruder_pipe_tiny|shaped||x../.S./...|S=gtceu:bolt_extruder_mold|gtceu:tiny_pipe_extruder_mold
+shaped/shape_extruder_pipe_tiny|shaped||x.F/.S./...|S=gtceu:bolt_extruder_mold F=gtceu:brick_wooden_form|gtceu:tiny_pipe_extruder_mold
 shaped/shape_extruder_wire|shaped||.x./.S./...|S=gtceu:rod_extruder_mold|gtceu:wire_extruder_mold
 shaped/shape_extruder_ingot|shaped||x../.S./...|S=gtceu:empty_mold|gtceu:ingot_extruder_mold
 shaped/shape_extruder_cell|shaped||.../.Sx/...|S=gtceu:ring_extruder_mold|gtceu:cell_extruder_mold
@@ -313,25 +313,25 @@ shaped/shape_extruder_rod|shaped||.../.Sx/...|S=gtceu:empty_mold|gtceu:rod_extru
 shaped/shape_extruder_plate|shaped||x../.S./...|S=gtceu:foil_extruder_mold|gtceu:plate_extruder_mold
 shaped/shape_extruder_gear_small|shaped||.x./.S./...|S=gtceu:ring_extruder_mold|gtceu:small_gear_extruder_mold
 shaped/shape_extruder_foil|shaped||.../.S./..x|S=gtceu:empty_mold|gtceu:foil_extruder_mold
-shaped/shape_extruder_rotor|shaped||.../.S./x..|S=gtceu:empty_mold|gtceu:rotor_extruder_mold
-shaped/shape_mold_pill|shaped||..h/..S/...|S=gtceu:empty_mold|gtceu:pill_casting_mold
+shaped/shape_extruder_rotor|shaped||F../.S./x..|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:rotor_extruder_mold
+shaped/shape_mold_pill|shaped||F.h/..S/...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:pill_casting_mold
 shaped/shape_mold_rotor|shaped||..h/.S./...|S=gtceu:empty_mold|gtceu:rotor_casting_mold
 shaped/shape_mold_gear_small|shaped||.../.../h.S|S=gtceu:empty_mold|gtceu:small_gear_casting_mold
 shaped/shape_mold_name|shaped||..S/.../h..|S=gtceu:empty_mold|gtceu:name_casting_mold
 shaped/shape_mold_anvil|shaped||..S/.../.h.|S=gtceu:empty_mold|gtceu:anvil_casting_mold
 shaped/shape_mold_cylinder|shaped||..S/.../..h|S=gtceu:empty_mold|gtceu:cylinder_casting_mold
-shaped/shape_mold_nugget|shaped||S.h/.../...|S=gtceu:empty_mold|gtceu:nugget_casting_mold
+shaped/shape_mold_nugget|shaped||SFh/.../...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:nugget_casting_mold
 shaped/shape_mold_block|shaped||.../hS./...|S=gtceu:empty_mold|gtceu:block_casting_mold
 shaped/shape_mold_ball|shaped||.../.S./h..|S=gtceu:empty_mold|gtceu:ball_casting_mold
 shaped/shape_mold_ingot|shaped||.../.S./.h.|S=gtceu:empty_mold|gtceu:ingot_casting_mold
-shaped/shape_mold_bottle|shaped||.../.S./..h|S=gtceu:empty_mold|gtceu:bottle_casting_mold
-shaped/shape_mold_gear|shaped||.../.Sh/...|S=gtceu:empty_mold|gtceu:gear_casting_mold
+shaped/shape_mold_bottle|shaped||F../.S./..h|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:bottle_casting_mold
+shaped/shape_mold_gear|shaped||F../.Sh/...|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:gear_casting_mold
 shaped/shape_mold_plate|shaped||.h./.S./...|S=gtceu:empty_mold|gtceu:plate_casting_mold
-shaped/shape_mold_pipe_huge|shaped||.../.../hS.|S=gtceu:empty_mold|gtceu:huge_pipe_casting_mold
-shaped/shape_mold_pipe_large|shaped||.../h../.S.|S=gtceu:empty_mold|gtceu:large_pipe_casting_mold
-shaped/shape_mold_pipe_normal|shaped||.../.h./.S.|S=gtceu:empty_mold|gtceu:normal_pipe_casting_mold
-shaped/shape_mold_pipe_small|shaped||.../..h/.S.|S=gtceu:empty_mold|gtceu:small_pipe_casting_mold
-shaped/shape_mold_pipe_tiny|shaped||.../.../.Sh|S=gtceu:empty_mold|gtceu:tiny_pipe_casting_mold
+shaped/shape_mold_pipe_huge|shaped||F../.../hS.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:huge_pipe_casting_mold
+shaped/shape_mold_pipe_large|shaped||F../h../.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:large_pipe_casting_mold
+shaped/shape_mold_pipe_normal|shaped||F../.h./.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:normal_pipe_casting_mold
+shaped/shape_mold_pipe_small|shaped||F../..h/.S.|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:small_pipe_casting_mold
+shaped/shape_mold_pipe_tiny|shaped||F../.../.Sh|S=gtceu:empty_mold F=gtceu:brick_wooden_form|gtceu:tiny_pipe_casting_mold
 shaped/nightvision_goggles|shaped||CSC/RBR/LdL|C=#gtceu:circuits/ulv S=#c:screws/steel R=#c:rings/rubber B=gtceu:lv_sodium_battery L=#c:lenses/glass|gtceu:nightvision_goggles
 shaped/fluid_jetpack|shaped||xCw/SUS/RIR|C=#gtceu:circuits/lv S=gtceu:steel_fluid_cell U=gtceu:lv_electric_pump R=#c:rotors/lead I=gtceu:potin_small_fluid_pipe|gtceu:liquid_fuel_jetpack
 shaped/electric_jetpack|shaped||xCd/TBT/I.I|C=#gtceu:circuits/mv T=gtceu:power_thruster B=gtceu:mv_lithium_battery I=gtceu:annealed_copper_double_wire|gtceu:electric_jetpack

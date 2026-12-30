@@ -33,12 +33,11 @@ priv fn Plant.at_home(p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
 
 pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool) needs { marrow.WorldRead } {
     p.check_chunk(dim, cx, cz)
-    for n in 0..p.machines.len() {
-        let s: Place = p.machines[n].spot
-        if !p.machines[n].alive || s.dim != dim || chunk_of(s.cell) != (cx, cz) { continue }
-        p.machines[n].away = !here
+    let there: Vec<u32> = p.by_chunk.lookup((dim, cx, cz)) ?? []
+    for i in there {
+        p.machines[i.to_u64()].away = !here
         if !here { continue }
-        if p.at_home(n.to_u32()) { p.wake(n.to_u32()) } else { p.remove(n.to_u32()) }
+        if p.at_home(i) { p.wake(i) } else { p.remove(i) }
     }
 }
 

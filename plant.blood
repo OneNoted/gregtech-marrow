@@ -6,6 +6,10 @@ pub struct Place {
     pub cell: Cell
 }
 
+pub fn Place.chunk(s: Place) -> (i32, i32, i32) {
+    (s.dim, s.cell.x >> 4, s.cell.z >> 4)
+}
+
 @derive(Copy, Eq)
 pub enum Status {
     Idle
@@ -68,6 +72,7 @@ pub struct Plant {
     pub machines: Vec<Machine> = []
     pub free: Vec<u32> = []
     pub at: Map<Place, u32> = Map.new()
+    pub by_chunk: Map<(i32, i32, i32), Vec<u32>> = Map.new()
     pub awake: Vec<u32> = []
     pub structures: Structures = Structures {}
     pub clock: u64 = 0
@@ -109,6 +114,10 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         p.machines.push(move m)
     }
     p.at.insert(s, i)
+    let chunk: (i32, i32, i32) = s.chunk()
+    let here: Vec<u32> = p.by_chunk.remove(chunk) ?? []
+    here.push(i)
+    p.by_chunk.insert(chunk, move here)
     if manual(p.rig(i)) { p.machines[i.to_u64()].multi.fixed = 0 }
     p.watch(i)
     p.wake(i)
@@ -117,7 +126,11 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 
 pub fn Plant.remove(mut p: Plant, i: u32) {
     p.detach(i)
-    p.at.remove(p.machines[i.to_u64()].spot)
+    let s: Place = p.machines[i.to_u64()].spot
+    p.at.remove(s)
+    let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
+    here.retain({ other => other != i })
+    if !here.is_empty() { p.by_chunk.insert(s.chunk(), move here) }
     p.machines[i.to_u64()].alive = false
     p.machines[i.to_u64()].items.clear()
     p.free.push(i)
@@ -128,6 +141,7 @@ pub fn Plant.forget(mut p: Plant) {
     p.machines.clear()
     p.free.clear()
     p.at.clear()
+    p.by_chunk.clear()
     p.awake.clear()
 }
 

@@ -204,3 +204,19 @@ test "a rock crusher works only between lava and water" {
         assert p.machines[at].items[1].count >= 1 && p.machines[at].items[0].count == 1
     }
 }
+
+test "a chunk that comes and goes touches only its own machines" {
+    let p: Plant = hammer_plant(10000)
+    let (here, there): (u64, u64) = (p.place("lp_steam_forge_hammer", 3), p.place("lp_steam_forge_hammer", -3))
+    p.pass(2)
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.chunk_changed(0, 0, 0, false)
+        assert p.machines[here].away && !p.machines[there].away
+        p.chunk_changed(1, -1, 0, false)
+        assert !p.machines[there].away
+        p.chunk_changed(0, 0, 0, true)
+        assert !p.machines[here].alive && p.by_chunk.len() == 1
+    }
+}

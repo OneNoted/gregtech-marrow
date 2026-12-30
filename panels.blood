@@ -21,6 +21,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
                 l.bar_at = (77.0, 39.0)
             }
         },
+        .Line => return .Some(cell_layout(0)),
         .Rotor => l.slots = [(79.0, 34.0, "overlay/turbine_overlay")],
         .Well | .Quarry | .Cleanroom | .Large | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer => {
             l.background = "base/background"
@@ -30,7 +31,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
         .ParallelHatch => {},
         .Reservoir => l.tanks = [(111.0, 39.0)],
         .Maintenance => if manual(r) { l.slots = [(144.0, 20.0, "overlay/duct_tape_overlay")] },
-        .Input | .Output | .Muffler | .SteamHatch => {
+        .Data | .Input | .Output | .Muffler | .SteamHatch => {
             let count: u64 = r.items_in + r.items_out
             let side: u64 = std.num.max(1, std.f64.sqrt(count.to_f64()).to_u64())
             if count > 0 {

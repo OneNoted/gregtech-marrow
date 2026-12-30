@@ -176,6 +176,7 @@ pub fn Plant.clean_air(mut p: Plant, i: u32) -> bool {
 pub fn Plant.permitted(p: Plant, i: u32, r: MachineRecipe) -> bool needs { marrow.WorldRead } {
     if r.conditions == r.end { return true }
     let s: Stuff = p.book.table.stuff[r.conditions]
+    if s.kind == RESEARCH { return p.knows(i, s.what) }
     if s.kind == HAZARD { return p.dirty_air(i) }
     if s.kind != CLEANROOM { return p.right_place(i, r) }
     let m: view Machine = p.machines[i.to_u64()]

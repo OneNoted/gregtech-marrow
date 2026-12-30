@@ -204,6 +204,12 @@ pub fn Plant.draw_fluid(mut p: Plant, i: u32, s: Stuff, amount: u32, bus: Option
 
 priv fn Plant.consume_batch(mut p: Plant, i: u32, batch: Batch) needs { marrow.WorldRead } {
     let r: MachineRecipe = p.book.table.recipes[batch.recipe]
+    if p.rig(i).role == .Line {
+        p.feed_line(i, r, batch.runs)
+        p.machines[i.to_u64()].work.begin(batch.recipe, batch.order)
+        p.machines[i.to_u64()].work.parallel = batch.runs
+        return
+    }
     for k in r.start..r.outputs {
         let s: Stuff = p.book.table.stuff[k]
         if s.chance == 0 || s.kind == CIRCUIT { continue }
@@ -296,7 +302,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             if r.conditions < r.end && p.book.table.stuff[r.conditions].kind == HAZARD { p.scrub(i) }
         }
         if p.rig(i).job == .Grid && p.machines[n].work.recipe is .Some(recipe) {
-            if !p.permitted(i, p.book.table.recipes[recipe]) { p.machines[n].work.wait(true); return true }
+            if role != .Line && !p.permitted(i, p.book.table.recipes[recipe]) { p.machines[n].work.wait(true); return true }
         }
         if generator && !p.generate(i) { return p.machines[n].work.status == .Waiting }
         if p.rig(i).job == .Grid && !p.draw_grid(i, p.machines[n].work.eu) {

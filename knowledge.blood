@@ -1,0 +1,68 @@
+namespace gregtech
+
+pub fn Plant.data_item(p: Plant, i: u32, item: u64) -> bool {
+    if item == pattern_id("data_orb") || item == pattern_id("data_stick") { return true }
+    if item != pattern_id("data_module") { return false }
+    for owner in p.machines[i.to_u64()].multi.owners { if p.rig(owner).name == "data_bank" { return true } }
+    false
+}
+
+pub fn Plant.knows(p: Plant, i: u32, key: u64) -> bool needs { marrow.WorldRead } {
+    for h in p.machines[i.to_u64()].multi.parts {
+        if p.rig(h).role != .Data { continue }
+        if p.rig(h).items_in == 0 { return true }
+        for item in p.machines[h.to_u64()].items {
+            if !item.is_empty() && p.data_item(h, item.item) && noted(item.meta, STUDIED) == .Some(key.to_i64()) { return true }
+        }
+    }
+    false
+}
+
+pub fn Plant.ordered(p: Plant, i: u32, r: MachineRecipe, runs: u32) -> bool {
+    let m: view Machine = p.machines[i.to_u64()]
+    let item: u64 = r.start
+    let split: u64 = item
+    while split < r.outputs && !p.book.table.stuff[split].is_fluid() { split += 1 }
+    let fluid: u64 = split
+    for part in m.multi.parts {
+        if p.rig(part).role != .Input { continue }
+        let h: view Machine = p.machines[part.to_u64()]
+        let liquid: bool = !h.tanks.is_empty()
+        if liquid && fluid == r.outputs || !liquid && item == split { continue }
+        if !selected(h, part, .None, m.multi.colour) { return false }
+        let s: Stuff = p.book.table.stuff[if liquid { fluid } else { item }]
+        if liquid {
+            let t: Tank = h.tanks[0]
+            if t.amount / runs < s.amount || !accepts(s, RecipeSlot { what: t.fluid, amount: t.amount }, p.book.tags.fluids) { return false }
+            fluid += 1
+        } else {
+            let t: Stack = h.items[0]
+            if t.count / runs < s.amount || !accepts(s, RecipeSlot { what: t.item, amount: t.count }, p.book.tags.items) { return false }
+            item += 1
+        }
+    }
+    item == split && fluid == r.outputs
+}
+
+pub fn Plant.feed_line(mut p: Plant, i: u32, r: MachineRecipe, runs: u32) {
+    let item: u64 = r.start
+    let split: u64 = item
+    while split < r.outputs && !p.book.table.stuff[split].is_fluid() { split += 1 }
+    let fluid: u64 = split
+    for j in 0..p.machines[i.to_u64()].multi.parts.len() {
+        let part: u32 = p.machines[i.to_u64()].multi.parts[j]
+        if p.rig(part).role != .Input { continue }
+        let n: u64 = part.to_u64()
+        if !p.machines[n].tanks.is_empty() {
+            if fluid == r.outputs { continue }
+            let _ = p.machines[n].tanks[0].drain(p.book.table.stuff[fluid].amount * runs)
+            fluid += 1
+        } else {
+            if item == split { continue }
+            let old: Stack = p.machines[n].items[0]
+            p.machines[n].items[0] = old.of(old.count - p.book.table.stuff[item].amount * runs)
+            item += 1
+        }
+        p.wake(part)
+    }
+}

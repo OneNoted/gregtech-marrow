@@ -46,6 +46,7 @@ pyrolyse_oven|pyrolyse_oven/bio_chaff_to_biomass
 steam_grinder|macerator/dirt_from_bio_chaff
 steam_oven|sand
 vacuum_freezer|vacuum_freezer/ice
+assembly_line|assembly_line/advanced_data_access_hatch
 """
 
 priv fn fit_port(shape: Pattern, plan: Plan, mut blocks: [u64], ability: str, name: str) {
@@ -203,19 +204,22 @@ test "production table finishes a real recipe in every supported batch controlle
         let covered: Set<u64> = Set.new()
         for row in sites {
             assert covered.insert(pattern_id(row[0]))
-            production_site(mut p, row[0])
+            if row[0] == "assembly_line" {
+                p.forget()
+                stock_line(mut p)
+            } else { production_site(mut p, row[0]) }
             let recipe: u64 = if row[1] == "sand" { p.book.cook(0, sand) ?? 999999 } else {
                 let key: u64 = pattern_id(row[1])
                 p.book.table.recipes.find_index({ r => r.id == key }) ?? 999999
             }
             assert recipe < p.book.table.recipes.len()
             let r: MachineRecipe = p.book.table.recipes[recipe]
-            stock_site(mut p, r, samples)
+            if p.rig(0).role != .Line { stock_site(mut p, r, samples) }
             verify_site(mut p, recipe)
         }
         for r in p.rigs.all {
             if r.job == .Grid || r.role is .Large | .Parallel | .Coke | .Furnace | .Engine | .Turbine { assert covered.contains(r.id) }
         }
-        assert covered.len() == 45
+        assert covered.len() == 46
     }
 }

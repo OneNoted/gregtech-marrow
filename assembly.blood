@@ -26,6 +26,8 @@ pub enum Role {
     Cleanroom
     Quarry
     Well
+    Line
+    Data
     LaserPipe
     Duct
     LaserSource
@@ -77,6 +79,7 @@ pub struct Structures {
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
+        "AssemblyLine" => .Line, "DataAccessHatch" => .Data,
         "FluidDrill" => .Well,
         "LargeMiner" => .Quarry,
         "Cleanroom" => .Cleanroom,
@@ -112,6 +115,8 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             let voltage: i64 = volts(m.tier)
             r.power = Power { voltage, amps, capacity: voltage * amps * 64 }
         },
+        .Line => r.job = .Grid,
+        .Data => r.items_in = match m.id { "basic_data_access_hatch" => 4, "data_access_hatch" => 9, "advanced_data_access_hatch" => 16, _ => 0 },
         .Rotor => r.items_in = 1,
         .SteamHatch => r.tanks = [64000],
         .Reservoir => {},

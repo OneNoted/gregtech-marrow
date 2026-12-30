@@ -1,0 +1,71 @@
+namespace gregtech
+
+priv fn stock_line(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let _ = build(mut p, "assembly_line", [(0, "iv_input_hatch"), (2, "iv_input_hatch"), (9, "iv_energy_input_hatch"), (16, "basic_data_access_hatch")])
+    let circuit: u64 = pattern_id("wetware_processor_assembly")
+    p.book.tags.items.add(id_of("gtceu:circuits/zpm"), circuit)
+    let h: u64 = part_of(p, 0, .Data)
+    let orb: Stack = Stack { item: pattern_id("data_orb"), count: 1 }
+    assert orb.note(STUDIED, id_of("1x_gtceu_data_bank").to_i64())
+    p.machines[h].items[0] = orb
+    let items: [Stack; 3] = [Stack { item: pattern_id("luv_input_bus"), count: 1 }, Stack { item: pattern_id("data_orb"), count: 4 }, Stack { item: circuit, count: 4 }]
+    let (a, b): (u64, u64) = (0, 0)
+    for k in 0..p.machines[0].multi.parts.len() {
+        let j: u32 = p.machines[0].multi.parts[k]
+        if p.rig(j).role != .Input { continue }
+        if p.rig(j).items_in != 0 {
+            if a < 3 { p.machines[j.to_u64()].items[0] = items[a] }
+            a += 1
+        } else {
+            let name: str = if b == 0 { "soldering_alloy" } else { "polybenzimidazole" }
+            p.book.tags.fluids.add(id_of("c:$name"), pattern_id(name))
+            p.machines[j.to_u64()].tanks[0] = fuel_tank(name, 576)
+            b += 1
+        }
+    }
+    assert a == 4 && b == 2
+}
+
+test "knowledge assembly line respects the exact bus, hatch and research before consuming" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for x in [-1i32, 0, 1] { for z in [-1i32, 0, 1] { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) } }
+    provide { marrow.SimHost(sim) } {
+        stock_line(mut p)
+        let h: u64 = part_of(p, 0, .Data)
+        let a: u64 = p.machines[0].multi.parts[0].to_u64()
+        let b: u64 = p.machines[0].multi.parts[2].to_u64()
+        let first: u64 = p.machines[0].multi.parts[1].to_u64()
+        let power: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        let second: u64 = p.machines[0].multi.parts[4].to_u64()
+        p.machines[power].energy = 3000000
+        let orb: Stack = p.machines[h].items[0]
+        p.machines[h].items[0] = Stack { item: pattern_id("data_module"), ..orb }
+        let _ = p.run_batch(0)
+        assert p.machines[0].work.progress == 0 && p.machines[first].items[0].count == 1
+        p.machines[h].items[0] = orb
+        let original: Stack = p.machines[first].items[0]
+        p.machines[first].items[0] = p.machines[second].items[0]
+        p.machines[second].items[0] = original
+        p.wake(0)
+        assert !p.run_batch(0)
+        p.machines[second].items[0] = p.machines[first].items[0]
+        p.machines[first].items[0] = original
+        let fluid: Tank = p.machines[a].tanks[0]
+        p.machines[a].tanks[0] = p.machines[b].tanks[0]
+        p.machines[b].tanks[0] = fluid
+        p.wake(0)
+        assert !p.run_batch(0)
+        p.machines[b].tanks[0] = p.machines[a].tanks[0]
+        p.machines[a].tanks[0] = fluid
+        p.wake(0)
+        assert p.run_batch(0) && p.machines[first].items[0].is_empty() && p.machines[a].tanks[0].amount == 0
+        assert p.machines[h].items[0] == orb
+        for _ in 0..200 { assert p.run_batch(0) }
+        restore(mut p)?
+        assert p.machines[0].work.progress == 200
+        p.changed(p.machines[first].spot, true)
+        assert !p.run_multi(0) && p.machines[0].work.progress == 0
+    }
+}

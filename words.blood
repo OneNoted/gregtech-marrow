@@ -1,0 +1,531 @@
+namespace gregtech
+
+priv const MOST_WORDS: u32 = 4000
+priv const MOST_DEPTH: u32 = 8
+priv const MOST_LETTERS: u64 = 4000
+priv const MOST_LOOPS: u32 = 5000
+priv const NO_COLOUR: u8 = 255
+pub const UNDERLINED: u8 = 1
+pub const STRUCK: u8 = 2
+pub const SCRAMBLED: u8 = 4
+priv const COLOUR_WORDS: str = "black dark_blue dark_green dark_aqua dark_red dark_purple gold gray dark_gray blue green aqua red light_purple yellow white"
+priv const NOT_HERE: str = "This feature is not supported by this block/cover!"
+priv const BAD_ARGS: str = "Invalid arguments!"
+
+@derive(Copy, Eq)
+pub struct Ink {
+    pub colour: u8 = NO_COLOUR
+    pub marks: u8 = 0
+}
+
+pub struct Span {
+    pub text: str
+    pub ink: Ink = Ink {}
+}
+
+@derive(Copy)
+pub struct Swatch {
+    pub corners: [f32; 8]
+    pub rgb: u32
+}
+
+pub struct Phrase {
+    pub lines: Vec<Vec<Span>> = [[]]
+    pub whole: bool = false
+    pub shapes: Vec<Swatch> = []
+}
+
+pub struct Slip { why: str }
+
+pub struct Brain {
+    pointer: i64 = 0
+    at: u64 = 0
+}
+
+pub struct Notes {
+    pub pointer: u32 = 0
+    pub lines: Vec<str> = []
+}
+
+pub struct Reader {
+    pub place: Place
+    pub side: u64 = 6
+    pub slots: Vec<Stack> = []
+    pub notes: Map<u64, Notes> = Map.new()
+    pub brains: Map<u32, Brain> = Map.new()
+    pub cover: bool = false
+    pub signal: u8 = 0
+    pub before: Vec<str> = []
+    seen: Map<str, u32> = Map.new()
+    steps: u32 = MOST_WORDS
+    depth: u32 = 0
+}
+
+pub fn phrase_of(text: str) -> Phrase {
+    let p: Phrase = Phrase {}
+    p.add(text, Ink {})
+    move p
+}
+
+priv fn number_phrase(n: i64) -> Phrase {
+    phrase_of("$n")
+}
+
+pub fn Phrase.add(mut p: Phrase, text: str, ink: Ink) {
+    let parts: Vec<str> = text.split("\n")
+    for k in 0..parts.len() {
+        if k > 0 { p.lines.push([]) }
+        if parts[k].is_empty() { continue }
+        let line: u64 = p.lines.len() - 1
+        let last: u64 = p.lines[line].len()
+        if last > 0 && p.lines[line][last - 1].ink == ink { p.lines[line][last - 1].text.push(parts[k]) } else { p.lines[line].push(Span { text: parts[k].clone(), ink }) }
+    }
+}
+
+priv fn Phrase.join(mut p: Phrase, other: Phrase) {
+    for k in 0..other.lines.len() {
+        if k > 0 { p.lines.push([]) }
+        for s in other.lines[k] { p.add(s.text, s.ink) }
+    }
+    for s in other.shapes { p.shapes.push(s) }
+}
+
+pub fn Phrase.text(p: Phrase) -> str {
+    let rows: Vec<str> = []
+    for line in p.lines {
+        let row: str = ""
+        for s in line { row.push(s.text) }
+        rows.push(move row)
+    }
+    std.text.join(rows, "\n")
+}
+
+priv fn Phrase.size(p: Phrase) -> u64 {
+    let size: u64 = p.lines.len()
+    for line in p.lines { for s in line { size += s.text.len() } }
+    size
+}
+
+priv fn Phrase.dyed(p: Phrase, ink: Ink) -> Phrase {
+    let out: Phrase = Phrase {}
+    for k in 0..p.lines.len() {
+        if k > 0 { out.lines.push([]) }
+        for s in p.lines[k] { out.add(s.text, Ink { colour: if s.ink.colour == NO_COLOUR { ink.colour } else { s.ink.colour }, marks: s.ink.marks | ink.marks }) }
+    }
+    for s in p.shapes { out.shapes.push(s) }
+    move out
+}
+
+pub fn Phrase.coded(p: Phrase) -> str {
+    let out: str = ""
+    let now: Ink = Ink {}
+    for k in 0..p.lines.len() {
+        if k > 0 { out.push("\n") }
+        for s in p.lines[k] {
+            if s.ink != now {
+                out.push("§r")
+                if s.ink.colour != NO_COLOUR { out.push("§${"0123456789abcdef"[s.ink.colour.to_u64()..s.ink.colour.to_u64() + 1]}") }
+                for (mark, code) in [(UNDERLINED, "§n"), (STRUCK, "§m"), (SCRAMBLED, "§k")] { if s.ink.marks & mark != 0 { out.push(code) } }
+                now = s.ink
+            }
+            out.push(s.text)
+        }
+    }
+    move out
+}
+
+priv fn long_of(s: str, radix: u8) -> Option<i64> {
+    let n: i64 = std.num.parse_i64_radix(s, radix) catch { _ => return .None }
+    .Some(n)
+}
+
+priv fn whole_number(s: str) -> i64 fails { Slip } {
+    (if s.starts_with("0x") { long_of(s[2..], 16) } else if s.starts_with("0b") { long_of(s[2..], 2) } else { long_of(s, 10) }) ?? fail Slip { why: "Invalid number '$s'!" }
+}
+
+priv fn small_number(s: str) -> i32 fails { Slip } {
+    let n: i64 = whole_number(s)?
+    if n < std.i32.MIN.to_i64() || n > std.i32.MAX.to_i64() { fail Slip { why: "Invalid number '$s'!" } }
+    n.to_i32()
+}
+
+priv fn real_number(s: str) -> f64 fails { Slip } {
+    let v: f64 = std.num.parse_f64(s) catch { _ => fail Slip { why: "Invalid number '$s'!" } }
+    v
+}
+
+priv fn in_range(what: str, low: i64, high: i64, n: i64) fails { Slip } {
+    if n < low || n > high { fail Slip { why: "Expected $what to be between $low and $high (inclusive), got $n" } }
+}
+
+priv fn expect(got: u64, wanted: u64, more: bool) fails { Slip } {
+    if !more && got != wanted { fail Slip { why: "Expected $wanted args, got $got!" } }
+    if got < wanted { fail Slip { why: "Expected at least $wanted args, got $got!" } }
+}
+
+pub fn java_number(v: f64) -> str {
+    if std.f64.abs(v) < 10000000.0 && std.f64.trunc(v) == v { "${v.to_i64()}.0" } else { "$v" }
+}
+
+priv fn hundredths(v: f64) -> str {
+    let n: i64 = std.f64.round(std.f64.abs(v) * 100.0).to_i64()
+    "${if v < 0.0 && n > 0 { "-" } else { "" }}${n / 100}.${n / 10 % 10}${n % 10}"
+}
+
+pub fn calculated(a: Vec<str>) -> str fails { Slip } {
+    if a.len() == 1 { return a[0].clone() }
+    if a.len() == 2 {
+        if long_of(a[1], 10) is .Some(n) {
+            return match a[0] { "~" => "${-1 - n}", "sqrt" | "round" | "ceil" | "floor" => rounded(a[0], n.to_f64()), _ => "No such operation: '${a[0]}'" }
+        }
+        let v: f64 = std.num.parse_f64(a[1]) catch { _ => return "Invalid number '${a[1]}'!" }
+        return if a[0] is "sqrt" | "round" | "ceil" | "floor" { rounded(a[0], v) } else { "Invalid number '${a[1]}' or operation '${a[0]}'!" }
+    }
+    if a.len() != 3 { return "Invalid expression!" }
+    if long_of(a[0], 10) is .Some(x) {
+        if long_of(a[2], 10) is .Some(y) {
+            if a[1] is "/" | "%" && y == 0 { fail Slip { why: "/ by zero" } }
+            return match a[1] {
+                "+" => "${std.i64.wrapping_add(x, y)}", "-" => "${std.i64.wrapping_sub(x, y)}", "*" => "${std.i64.wrapping_mul(x, y)}"
+                "/" => if y == -1 { "${std.i64.wrapping_neg(x)}" } else { "${x / y}" }
+                "%" => if y == -1 { "0" } else { "${x % y}" }
+                "<<" => "${x << (y & 63)}", ">>" => "${x >> (y & 63)}"
+                _ => "No such operation: '${a[1]}'"
+            }
+        }
+    }
+    let x: f64 = std.num.parse_f64(a[0]) catch { _ => return "Invalid number '${a[0]}'!" }
+    let y: f64 = std.num.parse_f64(a[2]) catch { _ => return "Invalid number '${a[2]}'!" }
+    match a[1] { "/" => java_number(x / y), "+" => java_number(x + y), "-" => java_number(x - y), "*" => java_number(x * y), _ => "Invalid operation '${a[1]}'" }
+}
+
+priv fn rounded(how: str, v: f64) -> str {
+    match how { "round" => "${std.f64.floor(v + 0.5).to_i64()}", "ceil" => java_number(std.f64.ceil(v)), "floor" => java_number(std.f64.floor(v)), _ => java_number(std.f64.sqrt(v)) }
+}
+
+priv fn truth(yes: bool) -> Phrase {
+    phrase_of(if yes { "1" } else { "0" })
+}
+
+priv fn letters_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    for at in 1..=text.len() {
+        if at < text.len() && !text.is_char_boundary(at) || from == at { continue }
+        out.push(text[from..at].clone())
+        from = at
+    }
+    move out
+}
+
+pub fn Plant.phrase(mut p: Plant, text: str, mut r: Reader) -> Phrase needs { marrow.WorldRead, marrow.WorldWrite } {
+    let stack: Vec<Vec<Phrase>> = [[Phrase {}]]
+    let (line, symbol): (u32, u32) = (1, 1)
+    let (escaped, quoted): (bool, bool) = (false, false)
+    let slip: str = ""
+    for c in letters_of(text) {
+        let (at, plain): (u64, bool) = (stack.len() - 1, escaped || quoted && c != "\"")
+        let last: u64 = stack[at].len() - 1
+        let escapes: bool = false
+        if c == "\n" && plain {
+            symbol += 1
+            escaped = false
+            continue
+        }
+        if c == "\n" || escaped && c == "n" {
+            stack[at][last].lines.push([])
+            line += 1
+            symbol = 0
+        } else if !plain && c == "\\" { escapes = true } else if !plain && c == "\"" { quoted = !quoted } else if !plain && c == " " && at > 0 { stack[at].push(Phrase {}) } else if !plain && c == "{" { stack.push([Phrase {}]) } else if !plain && c == "}" {
+            let call: Vec<Phrase> = stack.pop() catch { _ => [] }
+            if stack.is_empty() { slip = "Unexpected closing bracket!"; break }
+            let answer: Phrase = p.word(call, mut r) catch { Slip { why } => { slip = "$line:$symbol: $why"; break } }
+            answer.pour_into(mut stack)
+            if stack[stack.len() - 1][stack[stack.len() - 1].len() - 1].size() > MOST_LETTERS { slip = "$line:$symbol: Too much text!"; break }
+        } else { stack[at][last].add(c, Ink {}) }
+        escaped = escapes
+        symbol += 1
+    }
+    if slip.is_empty() && stack.len() > 1 { slip = "$line:$symbol: Unclosed bracket!" }
+    if !slip.is_empty() { return phrase_of("Exceptions:\n$slip").dyed(Ink { colour: 4 }) }
+    let out: Phrase = Phrase {}
+    for one in stack[0] { out.join(one) }
+    move out
+}
+
+priv fn Phrase.pour_into(p: Phrase, mut stack: Vec<Vec<Phrase>>) {
+    let at: u64 = stack.len() - 1
+    let last: u64 = stack[at].len() - 1
+    if p.whole || at == 0 { stack[at][last].join(p); return }
+    for k in 0..p.lines.len() {
+        if k > 0 { stack[at][last].lines.push([]) }
+        for s in p.lines[k] {
+            let parts: Vec<str> = s.text.split(" ")
+            let count: u64 = parts.len()
+            while count > 1 && parts[count - 1].is_empty() { count -= 1 }
+            for j in 0..count {
+                if j > 0 { stack[at].push(Phrase {}); last += 1 }
+                stack[at][last].add(parts[j], s.ink)
+            }
+        }
+    }
+    for s in p.shapes { stack[at][last].shapes.push(s) }
+}
+
+pub fn Reader.slot(r: Reader, text: str) -> u64 fails { Slip } {
+    let n: i32 = small_number(text)?
+    if r.slots.is_empty() { fail Slip { why: NOT_HERE } }
+    in_range("slot index", 1, r.slots.len().to_i64(), n.to_i64())?
+    (n - 1).to_u64()
+}
+
+priv fn Plant.word(mut p: Plant, call: Vec<Phrase>, mut r: Reader) -> Phrase needs { marrow.WorldRead, marrow.WorldWrite } fails { Slip } {
+    let name: str = call[0].text()
+    let a: Vec<str> = []
+    for k in 1..call.len() { a.push(call[k].text()) }
+    let n: u64 = a.len()
+    if r.steps == 0 { fail Slip { why: "Too many placeholders!" } }
+    r.steps -= 1
+    match name {
+        "calc" => phrase_of(calculated(a)?),
+        "if" => {
+            expect(n, 2, true)?
+            let v: f64 = std.num.parse_f64(a[0]) catch { _ => 1.0 }
+            let out: Phrase = if v != 0.0 { call[2].clone() } else if n > 2 { call[3].clone() } else { Phrase {} }
+            out.whole = true
+            move out
+        },
+        "color" => {
+            expect(n, 2, false)?
+            let colours: Vec<str> = COLOUR_WORDS.split(" ")
+            let k: u64 = colours.find_index({ one => one == a[0] }) ?? fail Slip { why: BAD_ARGS }
+            call[2].dyed(Ink { colour: k.to_u8() })
+        },
+        "underline" | "strike" | "obf" => {
+            expect(n, 1, false)?
+            call[1].dyed(Ink { marks: match name { "underline" => UNDERLINED, "strike" => STRUCK, _ => SCRAMBLED } })
+        },
+        "random" => {
+            expect(n, 2, false)?
+            let (low, high): (i32, i32) = (small_number(a[0])?, small_number(a[1])?)
+            if high < low { fail Slip { why: "Bound must be positive" } }
+            number_phrase(low.to_i64() + (p.dice.next_u64() % (high.to_i64() - low.to_i64() + 1).to_u64()).to_i64())
+        },
+        "repeat" => {
+            expect(n, 2, false)?
+            let times: i32 = small_number(a[0])?
+            in_range("n", 0, 50000, times.to_i64())?
+            let out: Phrase = Phrase { whole: true }
+            for _ in 0..times {
+                if out.size() > MOST_LETTERS { fail Slip { why: "Too much text!" } }
+                out.join(call[2])
+            }
+            move out
+        },
+        "block" => { expect(n, 0, false)?; phrase_of("█") },
+        "tm" => phrase_of("™"),
+        "tick" => { expect(n, 0, false)?; number_phrase(if marrow.WorldRead.world_info(r.place.dim) is .Some(w) { w.game_time } else { 0 }) },
+        "select" => {
+            expect(n, 1, true)?
+            let k: i32 = small_number(a[0])?
+            in_range("index", 0, n.to_i64() - 2, k.to_i64())?
+            let out: Phrase = call[k.to_u64() + 2].clone()
+            out.whole = true
+            move out
+        },
+        "previousText" => {
+            expect(n, 1, false)?
+            if !r.cover { fail Slip { why: NOT_HERE } }
+            let k: i32 = small_number(a[0])?
+            in_range("line", 1, r.before.len().to_i64(), k.to_i64())?
+            let out: Phrase = phrase_of(r.before[(k - 1).to_u64()])
+            out.whole = true
+            move out
+        },
+        "count" => {
+            expect(n, 1, true)?
+            let same: i64 = -1
+            for one in a { if one == a[0] { same += 1 } }
+            number_phrase(same)
+        },
+        "combine" => joined(call, 1, call.len()),
+        "subList" => {
+            expect(n, 2, true)?
+            let (from, end): (i32, i32) = (small_number(a[0])?, small_number(a[1])?)
+            in_range("start index", 0, n.to_i64(), from.to_i64())?
+            in_range("end index", 1, n.to_i64(), end.to_i64())?
+            joined(call, from.to_u64() + 1, end.to_u64() + 1)
+        },
+        "toChars" => {
+            expect(n, 1, false)?
+            phrase_of(std.text.join(letters_of(a[0]), " "))
+        },
+        "toAscii" => {
+            expect(n, 1, false)?
+            let code: u32 = 0
+            for c in std.text.chars(a[0]) {
+                if code != 0 { fail Slip { why: BAD_ARGS } }
+                let value: u32 = c
+                code = value
+            }
+            if code == 0 { fail Slip { why: BAD_ARGS } }
+            number_phrase(code.to_i64())
+        },
+        "fromAscii" => {
+            expect(n, 1, false)?
+            let code: i32 = small_number(a[0])?
+            in_range("letter", 1, 126, code.to_i64())?
+            let out: Phrase = phrase_of(std.text.from_utf8_lossy([code.to_u8()]))
+            out.whole = true
+            move out
+        },
+        "cmp" => {
+            expect(n, 3, false)?
+            let (x, y): (f64, f64) = (real_number(a[0])?, real_number(a[2])?)
+            truth(match a[1] { ">" => x > y, "<" => x < y, ">=" => x >= y, "<=" => x <= y, "==" => x == y, "!=" => x != y, _ => fail Slip { why: BAD_ARGS } })
+        },
+        "formatInt" => {
+            expect(n, 1, false)?
+            let v: i64 = whole_number(a[0])?
+            let (unit, sign): (i64, str) = (1, "")
+            for (size, letter) in [(1000i64, "K"), (1000000, "M"), (1000000000, "B"), (1000000000000, "T")] { if v >= size { unit = size; sign = letter.clone() } }
+            phrase_of("${hundredths(v.to_f64() / unit.to_f64())}$sign")
+        },
+        "eval" => {
+            expect(n, 1, false)?
+            if r.depth == MOST_DEPTH { fail Slip { why: "Too many placeholders!" } }
+            r.depth += 1
+            let out: Phrase = p.phrase(a[0], mut r)
+            r.depth -= 1
+            move out
+        },
+        "rect" => {
+            expect(n, 5, false)?
+            let (x, y): (f64, f64) = (std.num.max(real_number(a[0])?, 0.0), std.num.max(real_number(a[1])?, 0.0))
+            let (right, low): (f64, f64) = (x + real_number(a[2])?, y + real_number(a[3])?)
+            let c: [f64; 8] = [x, y, right, y, right, low, x, low]
+            drawn(c, small_number(a[4])?.to_u32() & 0xffffff)
+        },
+        "quad" => {
+            expect(n, 12, false)?
+            let c: [f64; 8] = [0.0; 8]
+            for k in 0..8u64 { c[k] = real_number(a[k])? }
+            let sums: [u32; 3] = [0; 3]
+            for k in 8..12u64 {
+                let rgb: u32 = small_number(a[k])?.to_u32()
+                for j in 0..3u64 { sums[j] += rgb >> (16 - 8 * j).to_u32() & 255 }
+            }
+            drawn(c, sums[0] / 4 << 16 | sums[1] / 4 << 8 | sums[2] / 4)
+        },
+        "data" | "bf" => p.notebook(name, a, mut r)?,
+        _ => p.look_up_word(name, a, mut r)?,
+    }
+}
+
+priv fn drawn(corners: [f64; 8], rgb: u32) -> Phrase {
+    let c: [f32; 8] = [0.0; 8]
+    for k in 0..8u64 { c[k] = corners[k].to_f32() }
+    Phrase { shapes: [Swatch { corners: c, rgb }] }
+}
+
+priv fn joined(call: Vec<Phrase>, from: u64, end: u64) -> Phrase {
+    let out: Phrase = Phrase { whole: true }
+    for k in from..end {
+        if k > from { out.add(" ", Ink {}) }
+        out.join(call[k])
+    }
+    move out
+}
+
+priv fn page_limit(item: u64) -> u32 {
+    if item == pattern_id("data_stick") { 8 } else if item == pattern_id("data_orb") { 64 } else if item == pattern_id("data_module") { 256 } else { 0 }
+}
+
+pub fn read_notes(bytes: [u8]) -> Notes fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    let notes: Notes = Notes { pointer: word(mut r)? }
+    for _ in 0..std.num.min(word(mut r)?, 256) {
+        let size: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+        notes.lines.push(std.text.from_utf8_lossy(r.take(size) ?? fail BadSave {}))
+    }
+    move notes
+}
+
+pub fn Notes.bytes(n: Notes) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_u32_le(n.pointer)
+    b.push_u32_le(n.lines.len().to_u32())
+    for line in n.lines {
+        b.push_u16_le(line.len().to_u16())
+        b.push_str(line)
+    }
+    b.into_vec()
+}
+
+priv fn Plant.notebook(mut p: Plant, name: str, a: Vec<str>, mut r: Reader) -> Phrase needs { marrow.WorldRead } fails { Slip } {
+    expect(a.len(), 2, true)?
+    let slot: u64 = r.slot(a[if name == "bf" { 0 } else { 1 }])?
+    let limit: u32 = page_limit(r.slots[slot].item)
+    if limit == 0 { fail Slip { why: "Missing any data item in slot ${slot + 1}!" } }
+    let notes: Notes = r.notes.remove(slot) ?? read_notes(component_bytes(r.slots[slot].meta, NOTED)) catch { _ => Notes {} }
+    if name == "bf" {
+        let k: u32 = (r.seen.lookup("bf") ?? 0) + 1
+        r.seen.insert("bf", k)
+        let brain: Brain = r.brains.remove(k) ?? Brain {}
+        let done: bool = brain.think(a[1], mut notes, limit)
+        r.brains.insert(k, if done { Brain {} } else { brain })
+        r.notes.insert(slot, move notes)
+        return Phrase {}
+    }
+    let answer: Result<Phrase, Slip> = try notes.obey(a, limit)
+    r.notes.insert(slot, move notes)
+    match answer { .Ok(out) => move out, .Err(slip) => fail slip }
+}
+
+priv fn Notes.obey(mut n: Notes, a: Vec<str>, limit: u32) -> Phrase fails { Slip } {
+    let page: u32 = 0
+    if a.len() > 2 {
+        page = if a[2].is_empty() { n.pointer } else { std.num.max(0, small_number(a[2])?).to_u32() }
+        in_range("index", 0, limit.to_i64() - 1, page.to_i64())?
+    }
+    while n.lines.len() <= page.to_u64() { n.lines.push("") }
+    match a[0] {
+        "get" => {
+            expect(a.len(), 3, true)?
+            let out: Phrase = phrase_of(n.lines[page.to_u64()])
+            out.whole = true
+            return move out
+        },
+        "set" => { expect(a.len(), 4, true)?; n.lines[page.to_u64()] = a[3].clone() },
+        "setp" => { expect(a.len(), 4, true)?; n.pointer = std.num.max(0, small_number(a[3])?).to_u32() % limit },
+        "inc" => n.pointer = (n.pointer + 1) % limit,
+        "dec" => n.pointer = if n.pointer == 0 { limit - 1 } else { n.pointer - 1 },
+        _ => fail Slip { why: BAD_ARGS },
+    }
+    Phrase {}
+}
+
+priv fn Brain.think(mut b: Brain, text: str, mut notes: Notes, limit: u32) -> bool {
+    let code: Vec<u8> = []
+    for k in 0..text.len() { if text.byte(k) is '+' | '-' | '<' | '>' | '[' | ']' { code.push(text.byte(k)) } }
+    while notes.lines.len() < limit.to_u64() { notes.lines.push("0") }
+    let loops: Vec<u64> = []
+    for k in 0..std.num.min(b.at, code.len()) { if code[k] == '[' { loops.push(k) } else if code[k] == ']' { let _ = loops.pop() catch { _ => 0 } } }
+    let left: u32 = MOST_LOOPS
+    while b.at < code.len() {
+        if left == 0 { return false }
+        left -= 1
+        let page: u64 = b.pointer.to_u64()
+        let held: u32 = std.num.parse_u32(notes.lines[page]) ?? 0
+        match code[b.at] {
+            '+' => notes.lines[page] = "${(held + 1) % 256}",
+            '-' => notes.lines[page] = "${(held + 255) % 256}",
+            '>' => b.pointer = (b.pointer + 1) % limit.to_i64(),
+            '<' => b.pointer = (b.pointer + limit.to_i64() - 1) % limit.to_i64(),
+            '[' => loops.push(b.at),
+            _ => if held == 0 { let _ = loops.pop() catch { _ => 0 } } else if !loops.is_empty() { b.at = loops[loops.len() - 1] },
+        }
+        b.at += 1
+    }
+    true
+}

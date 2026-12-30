@@ -260,7 +260,7 @@ pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i6
         let sent: i64 = p.receive(r.target, r.side, packet, amps - used)
         used += sent
         if p.machines[n].wiring.links.is_empty() { break }
-        if sent > 0 && (last.exposed || amps > last.amps || p.machines[n].wiring.sources > 1) {
+        if sent > 0 && (last.exposed || p.clock < p.metering || amps > last.amps || p.machines[n].wiring.sources > 1) {
             let at: u64 = r.end
             loop {
                 let l: Link = p.machines[n].wiring.links[at]

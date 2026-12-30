@@ -7,7 +7,7 @@ priv fn fit(mut p: Plant, i: u64, side: u64, item: str) {
 
 test "covers move real items and water at every tier in both directions" {
     let p: Plant = hammer_plant(10000)
-    assert p.covers.types.len() == 68
+    assert p.covers.types.len() == 70
     for t in 1..9u8 {
         let tier: str = std.text.ascii_lower_str(voltage_name(t))
         let x: i32 = t.to_i32() * 12

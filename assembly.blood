@@ -151,7 +151,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             let voltage: i64 = volts(m.tier)
             r.power = Power { voltage, amps, capacity: voltage * amps * 64 }
         },
-        .Monitor => r.items_in = 4,
+        .Monitor => r.items_in = 8,
         .Holder => { r.items_in = 2; r.exclusive = true },
         .Line | .Fusion => r.job = .Grid,
         .Data => r.items_in = match m.id { "basic_data_access_hatch" => 4, "data_access_hatch" => 9, "advanced_data_access_hatch" => 16, _ => 0 },
@@ -256,7 +256,7 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
             p.machines[n].boiler.heat = 0
             p.machines[n].multi.glow = 0
         }
-        p.machines[n].work = Work {}
+        p.machines[n].work = Work { status: if p.machines[n].work.status == .Paused { .Paused } else { .Idle } }
         p.machines[n].multi.purity = 0
         p.machines[n].multi.rate = 0
         p.queue(i)

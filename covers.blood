@@ -24,6 +24,8 @@ pub enum CoverKind {
     EnderFluid
     EnderSignal
     Facade
+    Screen
+    Beacon
 }
 
 @derive(Copy)
@@ -93,6 +95,8 @@ priv fn cover_types() -> Map<u64, CoverType> {
             all.insert(pattern_id("${if advanced { "advanced_" } else { "" }}${name}_cover"), CoverType { kind, advanced, period })
         }
     }
+    all.insert(pattern_id("computer_monitor_cover"), CoverType { kind: .Screen, period: 1 })
+    all.insert(pattern_id("wireless_transmitter_cover"), CoverType { kind: .Beacon, period: 0 })
     all.insert(pattern_id("machine_controller_cover"), CoverType { kind: .Controller, period: 1 })
     all.insert(pattern_id("infinite_water_cover"), CoverType { kind: .Water, period: 20, rate: 16000 })
     all.insert(pattern_id("ender_item_link_cover"), CoverType { kind: .EnderItems, rate: 160 })
@@ -146,6 +150,7 @@ pub fn Plant.mount(mut p: Plant, i: u32, side: u64, item: Stack) -> bool {
     if spec.kind is .ItemFilter | .FluidFilter { c.filter = c.item }
     if spec.kind == .Energy { c.low = 33; c.high = 66; c.latch = true }
     if spec.kind == .Storage { p.machines[i.to_u64()].pocket = Vec.filled(18, Stack {}) }
+    if spec.kind == .Screen { p.boards.insert((i, side), Board {}) }
     if spec.period > 0 { p.covers.active.push((i, side)) }
     p.machines[i.to_u64()].covers.push(c)
     true
@@ -158,6 +163,7 @@ pub fn Plant.unmount(mut p: Plant, i: u32, side: u64) -> Option<Cover> {
     let c: Cover = p.machines[n].covers.swap_remove(k) ?? return .None
     if c.expression.size > 0 { p.covers.changed = true }
     if c.spec.kind == .Storage { p.machines[n].pocket.clear() }
+    if c.spec.kind == .Screen { let _ = p.boards.remove((i, side)) }
     .Some(c)
 }
 

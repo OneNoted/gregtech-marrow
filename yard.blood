@@ -21,6 +21,7 @@ pub fn Plant.clear_out(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wo
     if p.rig(i).mines() { p.pull_up_pipe(i) }
     let m: view Machine = p.machines[i.to_u64()]
     drop_covers(m)
+    for side in 0..6u64 { for s in p.take_board(i, side) { drop_at(m.spot, s) } }
     let carried: bool = if m.packed is .Some(when) { p.clock <= when + 1 } else { false }
     if carried || p.rig(i).store.creative() { p.remove(i); return }
     for s in m.items {
@@ -156,6 +157,7 @@ pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs {
     if m.use_tool(i, ev) { return true }
     if sneaks { return ev.item_hash == 0 && m.show_ghost(i, ev.player_id) }
     if m.part_click(i, ev) is .Some(done) { return done }
+    if m.tap_screen(i, ev) { return true }
     if m.store_front(i, ev) { return true }
     if m.plant.rig(i).store != .CreativeTank && m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { m.plant.machines[i.to_u64()].remember(); return true }
     m.open(ev.player_id, place_of(ev))

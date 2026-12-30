@@ -64,6 +64,7 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
 pub fn Plant.metas(p: Plant) -> Vec<u32> {
     let out: Vec<u32> = []
     for channel in p.covers.channels.values_view() { cover_meta(mut out, channel.item) }
+    for board in p.boards.values_view() { for s in board.items { cover_meta(mut out, s) } }
     for m in p.machines {
         if !m.alive { continue }
         cover_metas(mut out, m)
@@ -104,6 +105,7 @@ pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
     p.bedrock.write(mut b)
     p.structures.lines.write(mut b)
     p.funnels.write(mut b)
+    p.put_boards(mut b)
     b.into_vec()
 }
 
@@ -199,4 +201,5 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
     p.bedrock.read(mut r)?
     p.structures.lines.read(mut r)?
     p.funnels.read(mut r)?
+    p.read_boards(mut r, metas)?
 }

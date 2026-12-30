@@ -21,6 +21,7 @@ priv fn drop_covers(m: Machine) needs { marrow.WorldRead, marrow.WorldWrite } {
 pub fn Plant.strip(mut p: Plant, i: u32, side: u64, drops: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
     let spot: Place = p.machines[i.to_u64()].spot
     let pocket: Vec<Stack> = p.machines[i.to_u64()].pocket.clone()
+    for s in p.take_board(i, side) { drop_at(spot, s) }
     let .Some(c) = p.unmount(i, side) else { return }
     if c.spec.kind == .Storage { for s in pocket { drop_at(spot, s) } }
     if drops { drop_cover(spot, c) }
@@ -57,8 +58,12 @@ pub fn Mod.cover_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool need
     } else if tool == "mallet" && c.spec.kind is .Shutter | .VoidItems | .VoidFluid {
         m.plant.machines[n].covers[k].enabled = !c.enabled
         m.plant.wake(i)
+    } else if ev.item_hash == pattern_id("data_stick") && c.spec.kind is .Screen | .Beacon {
+        return m.plant.use_stick(i, side, c.spec.kind, u, ev.flags & marrow.BEV_FLAG_SNEAKING != 0)
     } else if tool == "screwdriver" || tool.is_empty() && c.spec.kind == .Storage {
+        if c.spec.kind == .Beacon { return false }
         m.close(u.player)
+        m.plant.settle_board(i, side)
         m.viewers.push(Viewer { player: u.player, place: spot, face: side })
         m.show_to(m.viewers.len() - 1)
         return marrow.WorldWrite.open_screen(u.player, WINDOW, spot.dim, spot.cell.x, spot.cell.y, spot.cell.z)
@@ -98,10 +103,12 @@ pub fn Mod.filter_slot(mut m: Mod, at: u64, mut c: Cover) needs { marrow.WorldRe
 }
 
 pub fn Mod.configure_cover(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
-    if bytes.len() < 2 || bytes.len() > 130 { return }
+    if bytes.len() < 2 { return }
     let n: u64 = i.to_u64()
     let .Some(k) = m.plant.machines[n].cover_at(m.viewers[at].face) else { return }
     let c: Cover = m.plant.machines[n].covers[k]
+    if c.spec.kind == .Screen { return m.plant.edit_board(i, m.viewers[at].face, bytes) }
+    if bytes.len() > 130 { return }
     let old: u8 = c.mode
     if !m.change_cover(at, mut c, bytes) { return }
     m.plant.machines[n].covers[k] = c

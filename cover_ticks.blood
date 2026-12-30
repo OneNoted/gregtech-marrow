@@ -108,6 +108,7 @@ pub fn Plant.run_covers(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrit
             .VoidItems | .VoidFluid => p.discard(i, c),
             .Water => { let _ = p.offer_fluid(s, side, id_of("minecraft:water"), c.rate) },
             .Solar => if sun_shines(s) { let _ = p.receive(i, UP, c.rate.to_i64(), 1) },
+            .Screen => if p.write_board(i, side, timer) is .Some(signal) { c.signal = signal },
             .Controller => p.controller(i, c.mode),
             .EnderSignal | .EnderItems | .EnderFluid => p.link_ender(i, mut c),
             .Activity | .Energy | .Items | .Fluid | .Maintenance => c.signal = p.detect(i, c),

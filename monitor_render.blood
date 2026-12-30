@@ -1,22 +1,103 @@
 namespace gregtech
 
+priv const PIXEL: f64 = 0.006944444444444444
+priv const ROW: f32 = 9.0
+pub const COVER_INK: u32 = 0x72e500ff
+priv const MOST_PLATES: u64 = 512
+
+@derive(Copy)
+pub struct Piece {
+    pub from: u32
+    pub size: u16
+    pub row: u16
+    pub x: f32
+    pub wide: f32
+    pub rgba: u32
+    pub marks: u8
+}
+
 pub struct ScreenContent {
     pub sprite: u64 = 0
     pub text: Vec<u8> = []
-    pub lines: Vec<(u32, u16)> = []
-    pub longest: u32 = 1
+    pub pieces: Vec<Piece> = []
+    pub patches: Vec<Swatch> = []
+    pub laid: bool = false
 }
 
 pub fn screen_content(data: [u8], sprite: u64) -> ScreenContent {
     let content: ScreenContent = ScreenContent { text: std.slice.to_vec(data), sprite }
-    let start: u64 = 0
-    for j in 0..=data.len() {
-        if j != data.len() && data[j] != 10 { continue }
-        content.lines.push((start.to_u32(), (j - start).to_u16()))
-        content.longest = std.num.max(content.longest, (j - start).to_u32())
-        start = j + 1
+    if sprite != 0 { return move content }
+    let parts: Vec<str> = std.text.from_utf8_lossy(data).split("\u{1e}")
+    for k in 1..parts.len() {
+        let c: Vec<str> = parts[k].split(" ")
+        if c.len() != 9 { continue }
+        let patch: Swatch = Swatch { corners: [0.0; 8], rgb: std.num.parse_u32(c[0]) ?? 0 }
+        for j in 0..8u64 { patch.corners[j] = (std.num.parse_f64(c[j + 1]) ?? 0.0).to_f32() }
+        content.patches.push(patch)
     }
+    content.text = std.bytes.of_str(parts[0])
     move content
+}
+
+pub fn words_and_marks(text: str, plain: u32) -> Vec<(str, u32, u8)> {
+    let out: Vec<(str, u32, u8)> = []
+    let (ink, marks): (u32, u8) = (plain, 0)
+    let parts: Vec<str> = text.split("§")
+    for n in 0..parts.len() {
+        let part: view str = parts[n]
+        if part.is_empty() { continue }
+        let coded: bool = n > 0 && part.byte(0) < 128
+        if coded {
+            match part.byte(0) {
+                'n' => marks |= UNDERLINED, 'm' => marks |= STRUCK, 'k' => marks |= SCRAMBLED
+                'r' => { ink = plain; marks = 0 },
+                code => ink = ink_of(code, plain),
+            }
+        }
+        let words: str = part[(if coded { 1 } else { 0 })..].clone()
+        if !words.is_empty() { out.push((move words, ink, marks)) }
+    }
+    move out
+}
+
+pub fn ScreenContent.lay_out(mut c: ScreenContent, limit: f32, plain: u32, tick: u64) needs { marrow.Ui } {
+    let text: str = std.text.from_utf8_lossy(c.text)
+    let pool: std.bytes.Bytes = std.bytes.Bytes.new()
+    let row: u16 = 0
+    for line in text.split("\n") {
+        let x: f32 = 0.0
+        for (words, rgba, look) in words_and_marks(line, plain) {
+            let run: str = ""
+            let start: f32 = x
+            for word in words.split(" ") {
+                let next: str = if word.len() == words.len() { word.clone() } else { "$word " }
+                let wide: f32 = marrow.Ui.measure_text(next, 0, 1.0, 0)
+                if x > 0.0 && x + wide > limit {
+                    c.piece(mut pool, run, row, start, x - start, rgba, look, tick)
+                    run = ""
+                    x = 0.0
+                    start = 0.0
+                    row += 1
+                }
+                run.push(next)
+                x += wide
+            }
+            c.piece(mut pool, run, row, start, x - start, rgba, look, tick)
+        }
+        row += 1
+    }
+    c.text = pool.into_vec()
+    c.laid = true
+}
+
+priv fn ScreenContent.piece(mut c: ScreenContent, mut pool: std.bytes.Bytes, text: str, row: u16, x: f32, wide: f32, rgba: u32, marks: u8, tick: u64) {
+    if text.is_empty() || text.len() > 500 { return }
+    let from: u32 = pool.len().to_u32()
+    if marks & SCRAMBLED == 0 { pool.push_str(text) } else {
+        let dice: noise.SplitMix64 = noise.SplitMix64.from_seed(tick)
+        for k in 0..text.len() { pool.push_byte(if text.byte(k) == ' ' { 32 } else { 65 + (dice.next_u64() % 26).to_u8() }) }
+    }
+    c.pieces.push(Piece { from, size: (pool.len().to_u32() - from).to_u16(), row, x, wide, rgba, marks })
 }
 
 priv fn screen_quat(side: u64, roll: u64) -> [f32; 4] {
@@ -26,48 +107,108 @@ priv fn screen_quat(side: u64, roll: u64) -> [f32; 4] {
     [q[0] * c + q[1] * s, q[1] * c - q[0] * s, q[2] * c + q[3] * s, q[3] * c - q[2] * s]
 }
 
-pub fn Faces.draw_screen(mut f: Faces, pic: FacePicture, camera: marrow.CameraPose) needs { marrow.Gpu } {
-    let width: f64 = (pic.sprite & 65535).to_f64()
-    let height: f64 = ((pic.sprite >> 16) & 65535).to_f64()
+priv fn plate_mesh(corners: [f32; 8], key: u64) -> u32 needs { marrow.Gpu } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for k in 0..4u64 {
+        for v in [corners[k * 2], corners[k * 2 + 1], 0.0] { b.push_u32_le(std.f32.to_bits(v)) }
+        for v in [0u32, 32767, 0, 0, 255] { b.push_u32_le(v) }
+    }
+    marrow.Gpu.mesh_upload_v32(key, b.view_of(), [0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3], (marrow.MESH_FLAG_UNSHADED | marrow.MESH_FLAG_TRANSLUCENT).to_u32())
+}
+
+priv fn Faces.plate(mut f: Faces, corners: [f32; 8]) -> u32 needs { marrow.Gpu } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in corners { b.push_u32_le(std.f32.to_bits(v)) }
+    let key: u64 = std.hash.xxh64(b.view_of(), 77)
+    if f.plates.lookup(key) is .Some(mesh) { return mesh }
+    if f.plates.len() > MOST_PLATES {
+        for mesh in f.plates.values_view() { let _ = marrow.Gpu.mesh_unregister(mesh) }
+        f.plates.clear()
+    }
+    let mesh: u32 = plate_mesh(corners, key)
+    f.plates.insert(key, mesh)
+    mesh
+}
+
+@derive(Copy)
+priv struct Sheet {
+    at: [f64; 3]
+    right: [f64; 3]
+    down: [f64; 3]
+    quat: [f32; 4]
+}
+
+priv fn Sheet.point(s: Sheet, x: f64, y: f64) -> [f64; 3] {
+    let out: [f64; 3] = s.at
+    for k in 0..3u64 { out[k] += s.right[k] * x + s.down[k] * y }
+    out
+}
+
+priv fn sheet_of(pic: FacePicture, off: f64) -> Sheet {
     let roll: u64 = (pic.sprite >> 32) & 3
     let axes: [u64; 3] = directions("LUF", pic.side, roll, false)
-    let cell: marrow.Vec3d = pic.cell.middle()
-    let pos: [f64; 3] = [cell.x, cell.y, cell.z]
-    for j in 0..3u64 {
-        let offset: f64 = [(width - 1.0) * 0.5, (1.0 - height) * 0.5, 0.508][j]
-        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[axes[j]]
-        pos[0] += dx.to_f64() * offset
-        pos[1] += dy.to_f64() * offset
-        pos[2] += dz.to_f64() * offset
+    let c: marrow.Vec3d = pic.cell.middle()
+    let s: Sheet = Sheet { at: [c.x, c.y, c.z], right: [0.0; 3], down: [0.0; 3], quat: screen_quat(pic.side, roll) }
+    for k in 0..3u64 {
+        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[axes[k]]
+        for j in 0..3u64 {
+            let d: f64 = [dx, dy, dz][j].to_f64()
+            match k { 0 => { s.right[j] = d; s.at[j] -= d * 0.5 }, 1 => { s.down[j] = -d; s.at[j] += d * 0.5 }, _ => s.at[j] += d * off }
+        }
     }
-    let quat: [f32; 4] = screen_quat(pic.side, roll)
+    s
+}
+
+priv fn Faces.fill_plate(mut f: Faces, s: Sheet, corners: [f32; 8], lift: f64, rgba: u32, camera: marrow.CameraPose) needs { marrow.Gpu } {
+    let local: [f32; 8] = [0.0; 8]
+    for k in 0..4u64 { local[k * 2] = corners[k * 2] - corners[0]; local[k * 2 + 1] = corners[1] - corners[k * 2 + 1] }
+    let mesh: u32 = f.plate(local)
+    if mesh == 0 { return }
+    let p: [f64; 3] = s.point(corners[0].to_f64(), corners[1].to_f64())
+    let n: [f64; 3] = [s.right[1] * -s.down[2] + s.right[2] * s.down[1], s.right[2] * -s.down[0] + s.right[0] * s.down[2], s.right[0] * -s.down[1] + s.right[1] * s.down[0]]
+    marrow.Gpu.mesh_draw_instanced(mesh, [marrow.MeshInstance {
+        rel_pos_sx: [(p[0] + n[0] * lift - camera.x).to_f32(), (p[1] + n[1] * lift - camera.y).to_f32(), (p[2] + n[2] * lift - camera.z).to_f32(), 1.0]
+        quat: s.quat, scale_yz: [1.0, 1.0], uv_rect: [0, 0, 65535, 65535]
+        rgba_le: marrow.pack_rgba_le(rgba), light_mat: [240, 240, 32, 255], meta: [0; 4]
+    }])
+}
+
+pub fn Faces.draw_screen(mut f: Faces, pic: FacePicture, camera: marrow.CameraPose) needs { marrow.Gpu } {
+    let cover: bool = pic.sprite >> 63 != 0
+    let (width, height): (f64, f64) = ((pic.sprite & 65535).to_f64(), ((pic.sprite >> 16) & 65535).to_f64())
     let index: u64 = pic.count.to_u64()
+    if index >= f.screens.len() { return }
+    let s: Sheet = sheet_of(pic, if cover { 0.512 } else { 0.508 })
     if pic.layer == SCREEN_TEXT {
-        let content: view ScreenContent = f.screens[index]
-        let rows: f32 = content.lines.len().to_f32()
-        let fit: f32 = std.num.min(height.to_f32() / (12.0 * rows), width.to_f32() / (7.0 * content.longest.to_f32()))
-        let scale: f32 = std.num.min(64.0, fit * (pic.sprite >> 34).to_f32() / 100.0)
-        let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[axes[1]]
-        for j in 0..content.lines.len() {
-            let (start, length): (u32, u16) = content.lines[j]
-            if length == 0 { continue }
-            let y: f64 = ((rows - 1.0 - 2.0 * j.to_f32()) * 5.0 * scale).to_f64()
-            let cmd: marrow.WorldTextCmd = marrow.WorldTextCmd {
-                pos: [pos[0] + dx.to_f64() * y, pos[1] + dy.to_f64() * y, pos[2] + dz.to_f64() * y]
-                quat, scale, rgba: WHITE_INK, bg_rgba: 0, text_off: start, text_len: length
-                block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_CENTER | marrow.WORLD_TEXT_FLAG_VCENTER | marrow.WORLD_TEXT_FLAG_FULLBRIGHT, pad: 0
+        let scale: f64 = if cover { PIXEL } else { ((pic.sprite >> 34) & 0xffff).to_f64() / 100.0 * PIXEL }
+        let edge: f64 = if cover { 27.0 } else { 9.0 }
+        let (patches, pieces): (Vec<Swatch>, Vec<Piece>) = (f.screens[index].patches.clone(), f.screens[index].pieces.clone())
+        for k in 0..patches.len() { f.fill_plate(s, patches[k].corners, 0.0005 * k.to_f64(), patches[k].rgb << 8 | 255, camera) }
+        let cmds: Vec<marrow.WorldTextCmd> = []
+        for piece in pieces {
+            let y: f64 = (edge + (piece.row.to_f32() * ROW).to_f64()) * scale
+            if y + 8.0 * scale > height { continue }
+            let x: f64 = (edge + piece.x.to_f64()) * scale
+            cmds.push(marrow.WorldTextCmd {
+                pos: s.point(x, y), quat: s.quat, scale: scale.to_f32(), rgba: piece.rgba, bg_rgba: 0, text_off: piece.from, text_len: piece.size
+                block_light: 15, sky_light: 15, flags: marrow.WORLD_TEXT_ALIGN_LEFT | marrow.WORLD_TEXT_FLAG_FULLBRIGHT | marrow.WORLD_TEXT_FLAG_POLYGON_OFFSET, pad: 0
+            })
+            for (mark, below) in [(UNDERLINED, 8.0f64), (STRUCK, 3.5)] {
+                if piece.marks & mark == 0 { continue }
+                let (left, right): (f32, f32) = (x.to_f32(), (x + piece.wide.to_f64() * scale).to_f32())
+                let (top, low): (f32, f32) = ((y + below * scale).to_f32(), (y + (below + 1.0) * scale).to_f32())
+                f.fill_plate(s, [left, top, right, top, right, low, left, low], 0.001, piece.rgba, camera)
             }
-            let _ = marrow.Gpu.world_text_draw([cmd], content.text.view_of())
         }
+        if !cmds.is_empty() { let _ = marrow.Gpu.world_text_draw(cmds, f.screens[index].text.view_of()) }
     } else {
-        let key: u64 = f.screens[index].sprite
-        let mesh: u32 = f.mesh(key, marrow.MESH_FLAG_CUTOUT)
+        let mesh: u32 = f.mesh(f.screens[index].sprite, marrow.MESH_FLAG_CUTOUT)
         if mesh == 0 { return }
-        let instance: marrow.MeshInstance = marrow.MeshInstance {
-            rel_pos_sx: [(pos[0] - camera.x).to_f32(), (pos[1] - camera.y).to_f32(), (pos[2] - camera.z).to_f32(), width.to_f32()]
-            quat, scale_yz: [height.to_f32(), 1.0], uv_rect: [0, 0, 65535, 65535]
+        let c: [f64; 3] = s.point(width / 2.0, height / 2.0)
+        marrow.Gpu.mesh_draw_instanced(mesh, [marrow.MeshInstance {
+            rel_pos_sx: [(c[0] - camera.x).to_f32(), (c[1] - camera.y).to_f32(), (c[2] - camera.z).to_f32(), width.to_f32()]
+            quat: s.quat, scale_yz: [height.to_f32(), 1.0], uv_rect: [0, 0, 65535, 65535]
             rgba_le: 0xffffffff, light_mat: [240, 240, 32, 255], meta: [0; 4]
-        }
-        marrow.Gpu.mesh_draw_instanced(mesh, [instance])
+        }])
     }
 }

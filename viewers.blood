@@ -260,9 +260,9 @@ pub fn Mod.hear_myself(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite }
 }
 
 pub fn Mod.hear_players(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
-    let bytes: [u8; 128] = [0; 128]
+    let bytes: [u8; 512] = [0; 512]
     for _ in 0..MOST_ASKS {
         let .Some((player, size)) = marrow.Net.recv(id_of(TO_SERVER), mut bytes) else { return }
-        if size <= 128 { m.on_ask(player, bytes[..size.to_u64()]) }
+        if size <= 512 { m.on_ask(player, bytes[..size.to_u64()]) }
     }
 }

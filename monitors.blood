@@ -2,6 +2,7 @@ namespace gregtech
 
 priv const MODULE_DATA: str = "gtceu:monitor"
 priv const MODULE_SCALE: str = "gtceu:monitor_scale"
+pub const MOST_SHOWN: u64 = 4096
 
 pub struct Wall {
     pub width: u32 = 0
@@ -125,7 +126,7 @@ pub fn Plant.choose_group(mut p: Plant, i: u32, cell: u64) {
     p.wake(i)
 }
 
-pub fn Plant.monitor_tick(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+pub fn Plant.monitor_tick(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     if p.machines[n].work.status == .Paused { return false }
     let tier: u8 = p.machines[n].current.grid.tier
@@ -151,34 +152,36 @@ priv fn display_scale(s: Stack) -> u64 needs { marrow.WorldRead } {
     std.num.clamp(noted(s.meta, MODULE_SCALE) ?? 100, 1, 1000).to_u64()
 }
 
-priv fn Plant.monitor_text(p: Plant, i: u32, data: [u8]) -> Vec<u8> {
-    let (energy, capacity): (i64, i64) = (0, 0)
-    for h in p.machines[i.to_u64()].current.grid.hatches {
-        energy += p.machines[h.to_u64()].energy
-        capacity += p.rig(h).power.capacity
+priv fn Plant.monitor_text(mut p: Plant, i: u32, slot: u64, data: [u8]) -> Vec<u8> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let stick: Stack = p.machines[i.to_u64()].items[slot + 4]
+    let (place, side): (Place, u64) = aim_of(stick.meta) ?? (p.machines[i.to_u64()].spot, 6)
+    let r: Reader = Reader { place, side }
+    let told: Phrase = p.phrase(std.text.from_utf8_lossy(data), mut r)
+    let out: str = told.coded()
+    for patch in told.shapes {
+        out.push("\u{1e}${patch.rgb}")
+        for v in patch.corners { out.push(" $v") }
     }
-    let text: str = std.text.from_utf8_lossy(data).replace("\\n", "\n").replace("{block}", "█")
-        .replace("{tick}", "${p.clock}").replace("{energy}", "$energy").replace("{energyCapacity}", "$capacity")
     let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
-    bytes.push_str(text)
+    bytes.push_str(out)
     bytes.into_vec()
 }
 
-priv fn Plant.monitor_pictures(p: Plant, i: u32) -> Vec<u8> needs { marrow.WorldRead } {
-    let m: view Machine = p.machines[i.to_u64()]
-    let wall: view Wall = m.current.grid.wall
+priv fn Plant.monitor_pictures(mut p: Plant, i: u32) -> Vec<u8> needs { marrow.WorldRead, marrow.WorldWrite } {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     for slot in 0..4u64 {
-        let item: Stack = m.items[slot]
+        let item: Stack = p.machines[i.to_u64()].items[slot]
         if !module_item(item.item) { continue }
         let data: Vec<u8> = component_bytes(item.meta, MODULE_DATA)
         if data.is_empty() || data.len() > 512 { continue }
         let image: bool = item.item == pattern_id("image_module")
         if image && !local_sprite(std.text.from_utf8_lossy(data)) { continue }
         if !image {
-            data = p.monitor_text(i, data)
-            if data.len() > 512 { continue }
+            data = p.monitor_text(i, slot, data)
+            if data.is_empty() || data.len() > MOST_SHOWN { continue }
         }
+        let m: view Machine = p.machines[i.to_u64()]
+        let wall: view Wall = m.current.grid.wall
         let (left, top, right, bottom, count): (u32, u32, u32, u32, u32) = (wall.width, wall.height, 0, 0, 0)
         for j in 0..wall.cells.len() {
             let h: u32 = wall.cells[j]
@@ -220,14 +223,14 @@ pub fn Window.monitor_panel(mut w: Window, x: f32, y: f32) needs { marrow.Assets
         write_text("gt.usage", "${w.view.eu} EU/t", x + 8.0, y + 109.0, 0.8, INK)
         w.control(x + 221.0, y + 104.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
     } else { write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 9.0, y + 32.0, 0.65, WHITE_INK) }
-    for j in 0..w.view.items.len() {
+    for j in 0..std.num.min(w.view.items.len(), 4) {
         let s: Stack = w.view.items[j]
         let top: f32 = y + 20.0 + j.to_f32() * 23.0
         let label: str = filled(localized("gtceu.gui.central_monitor.group_default_name"), ["${j + 1}"])
         if module_item(s.item) {
             let text: bool = s.item == pattern_id("text_module")
-            w.setting(x + 122.0, top, if text { 85.0 } else { 120.0 }, 10 + j.to_u8(), std.text.from_utf8_lossy(component_bytes(s.meta, MODULE_DATA)), label)
+            w.setting(x + 143.0, top, if text { 64.0 } else { 99.0 }, 10 + j.to_u8(), std.text.from_utf8_lossy(component_bytes(s.meta, MODULE_DATA)), label)
             if text { w.setting(x + 209.0, top, 33.0, 14 + j.to_u8(), "${display_scale(s)}", localized("gtceu.gui.central_monitor.text_scale")) }
-        } else { write_text("gt.name.$j", label, x + 125.0, top + 5.0, 0.85, INK) }
+        } else { write_text("gt.name.$j", label, x + 145.0, top + 5.0, 0.85, INK) }
     }
 }

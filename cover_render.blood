@@ -29,6 +29,7 @@ pub struct FacePicture {
 pub struct Faces {
     pub screens: Vec<ScreenContent> = []
     pub ring: u32 = 0
+    pub plates: Map<u64, u32> = Map.new()
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()
     epoch: u64 = 0
@@ -72,6 +73,7 @@ priv fn cover_sprite(spec: CoverType, inward: bool) -> str {
         .Items => "item_detector", .Fluid => "fluid_detector", .Energy => "energy_detector", .Activity => "activity_detector",
         .Maintenance => "maintenance_detector", .Solar => "solar_panel", .Water => "infinite_water", .Facade => "",
         .EnderSignal => "ender_redstone_link", .EnderItems => "ender_item_link", .EnderFluid => "ender_fluid_link",
+        .Screen => "computer_monitor", .Beacon => "wireless_transmitter",
     }
     if spec.advanced { name.push("_advanced") }
     if inward && spec.kind is .Arm | .Conveyor { name.push("_inverted") }
@@ -109,6 +111,11 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
                 for c in m.covers {
                     if c.spec.kind == .Facade { put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.channel.to_u64(), layer: FACADE_LAYER }); continue }
                     put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, sprite: c.item.item, layer: if c.inward { 1 } else { 0 } })
+                    if c.spec.kind != .Screen { continue }
+                    let .Some(board) = p.boards.get_view((i, c.side)) else { continue }
+                    if board.shown.is_empty() || board.shown.len() > MOST_SHOWN { continue }
+                    put_picture(mut b, FacePicture { cell: m.spot.cell, side: c.side, layer: SCREEN_TEXT, sprite: 1 << 63 | 100 << 34 | 1 << 16 | 1, count: board.shown.len().to_u32() })
+                    b.push_str(board.shown)
                 }
             }
         }
@@ -136,7 +143,7 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
         let count: u32 = word(mut r)?
         let fill: u8 = small(mut r)?
         if layer is SCREEN_TEXT | SCREEN_IMAGE {
-            if count == 0 || count > 512 || count.to_u64() > left { fail BadSave {} }
+            if count == 0 || count.to_u64() > MOST_SHOWN || count.to_u64() > left { fail BadSave {} }
             let data: [u8] = r.take(count.to_u64()) ?? fail BadSave {}
             left -= count.to_u64()
             let path: str = std.text.from_utf8_lossy(data)
@@ -159,8 +166,13 @@ pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
         f.read(bytes) catch { _ => f.visible.clear() }
-        for content in f.screens {
-            if content.sprite != 0 { let _ = marrow.Ui.sprite_require(std.text.from_utf8_lossy(content.text)) }
+        for pic in f.visible {
+            if !(pic.layer is SCREEN_TEXT | SCREEN_IMAGE) { continue }
+            let k: u64 = pic.count.to_u64()
+            if pic.layer == SCREEN_IMAGE { let _ = marrow.Ui.sprite_require(std.text.from_utf8_lossy(f.screens[k].text)); continue }
+            let cover: bool = pic.sprite >> 63 != 0
+            let scale: f32 = ((pic.sprite >> 34) & 0xffff).to_f32() / 100.0
+            f.screens[k].lay_out(if cover { 90.0 } else { (pic.sprite & 65535).to_f32() * 135.0 / scale }, if cover { COVER_INK } else { WHITE_INK }, next.payload_len.to_u64())
         }
         f.register()
     }
@@ -205,6 +217,8 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
             let _ = marrow.Gpu.tex_destroy(pair.1)
         }
         if f.ring != 0 { let _ = marrow.Gpu.mesh_unregister(f.ring); f.ring = 0 }
+        for plate in f.plates.values_view() { let _ = marrow.Gpu.mesh_unregister(plate) }
+        f.plates.clear()
         f.meshes.clear()
         f.epoch = epoch
     }
@@ -217,7 +231,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
             STOCK_LAYER => { draw_stock(pic); continue },
             VESSEL_LAYER => { f.vessel(pic); continue },
             POOL_LAYER => { f.pool(pic); continue },
-            SCREEN_TEXT | SCREEN_IMAGE => { f.draw_screen(pic, camera); continue },
+            SCREEN_TEXT | SCREEN_IMAGE => { if !away_from(camera, toward(pic.cell.middle(), pic.side, 0.51), pic.side) { f.draw_screen(pic, camera) }; continue },
             FUSION_LAYER => { f.draw_ring(pic, camera); continue },
             _ => {},
         }

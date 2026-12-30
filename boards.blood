@@ -1,0 +1,395 @@
+namespace gregtech
+
+pub const NOTED: str = "gtceu:notes"
+pub const AIMED: str = "gtceu:target"
+pub const SCRIPT: str = "gtceu:script"
+pub const BOARD_ROWS: u64 = 8
+priv const SLOWEST: u32 = 1200
+priv const LONGEST: u64 = 480
+priv const ASK_LINE: u8 = 30
+priv const ASK_BLANK: u8 = 40
+priv const ASK_INTERVAL: u8 = 50
+priv const KNOWN_WORDS: str = "active amperage bf block calc click cmp color combine count data ender energy energyCapacity eval fluidCount formatInt fromAscii if item itemCount maintenance maxProgress obf previousText progress quad random rect redstone repeat select strike subList tick tm toAscii toChars underline voltage"
+
+pub struct Board {
+    pub lines: Vec<str> = Vec.filled(BOARD_ROWS, "")
+    pub blanks: Vec<str> = Vec.filled(BOARD_ROWS, "")
+    pub items: Vec<Stack> = Vec.filled(BOARD_ROWS, Stack {})
+    pub notes: Map<u64, Notes> = Map.new()
+    pub brains: Map<u32, Brain> = Map.new()
+    pub interval: u32 = 100
+    pub shown: str = ""
+}
+
+@derive(Copy)
+pub struct Tap {
+    pub x: f64
+    pub y: f64
+    pub read: u64 = 0
+}
+
+pub fn Plant.energy_of(p: Plant, i: u32) -> (i64, i64) {
+    let m: view Machine = p.machines[i.to_u64()]
+    let (energy, capacity): (i64, i64) = (m.energy, p.rig(i).power.capacity)
+    if p.rig(i).role == .Substation { return (m.current.grid.bank.stored.low, m.current.grid.bank.capacity.low) }
+    if p.rig(i).role == .ActiveTransformer && m.multi.formed {
+        for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
+        for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
+    } else if p.rig(i).role == .Fusion && m.multi.formed {
+        capacity = fusion_capacity(m.current.grid)
+    } else if (p.rig(i).job == .Grid || p.rig(i).role == .Monitor) && m.multi.formed {
+        for h in m.current.grid.hatches {
+            energy += p.machines[h.to_u64()].energy
+            capacity += p.rig(h).power.capacity
+        }
+    }
+    (energy, capacity)
+}
+
+priv fn Plant.count_here(p: Plant, s: Place, fits: Stack -> bool) -> i64 needs { marrow.WorldRead } {
+    let total: i64 = 0
+    if p.find(s) is .Some(at) {
+        for item in p.machines[(p.proxy(at) ?? at).to_u64()].items { if !item.is_empty() && fits(item) { total += item.count.to_i64() } }
+        return total
+    }
+    let (c, text): (Cell, [u8; 0]) = (s.cell, [])
+    let .Some(box) = marrow.WorldRead.container_info(s.dim, c.x, c.y, c.z, 0, mut text) else { return -1 }
+    for j in 0..box.slot_count {
+        let item: Stack = from_handle(marrow.WorldRead.container_slot_get(s.dim, c.x, c.y, c.z, j.to_u16()))
+        if !item.is_empty() && fits(item) { total += item.count.to_i64() }
+    }
+    total
+}
+
+priv fn worded(s: Stack) -> str needs { marrow.WorldRead } {
+    if s.is_empty() { "0 air" } else { "${s.count} ${item_title(s)}" }
+}
+
+pub fn Plant.look_up_word(mut p: Plant, name: str, a: Vec<str>, mut r: Reader) -> Phrase needs { marrow.WorldRead, marrow.WorldWrite } fails { Slip } {
+    let n: u64 = a.len()
+    let here: Option<u32> = p.find(r.place)
+    match name {
+        "energy" | "energyCapacity" => {
+            expect(n, 0, false)?
+            let (stored, room): (i64, i64) = if here is .Some(i) {
+                if p.rig(i).power.kind is .Buffer | .Charger { battery_totals(p.machines[i.to_u64()].items, p.rigs.cells) } else { p.energy_of(p.proxy(i) ?? i) }
+            } else { (0, 0) }
+            return number_phrase(if name == "energy" { stored } else { room })
+        },
+        "itemCount" => {
+            if n == 0 { return number_phrase(p.count_here(r.place, { _ => true })) }
+            if n == 1 {
+                let wanted: u64 = id_of(a[0])
+                return number_phrase(p.count_here(r.place, { s => s.item == wanted }))
+            }
+            if a[0] != "filter" { fail Slip { why: BAD_ARGS } }
+            let slot: u64 = r.slot(a[1])?
+            let filter: Stack = r.slots[slot]
+            let c: Cover = Cover { spec: p.covers.types.lookup(filter.item) ?? CoverType { kind: .Storage }, item: filter, side: 0, filter }
+            if c.spec.kind != .ItemFilter { fail Slip { why: "Missing filter in slot ${slot + 1}!" } }
+            c.read_setup(filter.meta)
+            return number_phrase(p.count_here(r.place, { s => p.matches_filter(c, s, false) }))
+        },
+        "fluidCount" => {
+            if n > 1 { expect(n, 1, false)? }
+            let total: i64 = 0
+            if here is .Some(i) {
+                for t in p.machines[(p.proxy(i) ?? i).to_u64()].tanks { if n == 0 || t.fluid == id_of(a[0]) { total += t.amount.to_i64() } }
+            }
+            return number_phrase(total)
+        },
+        "redstone" => {
+            expect(n, 2, true)?
+            if a[0] == "get" {
+                let side: u64 = FACES.find_index({ f => f == a[1] }) ?? fail Slip { why: BAD_ARGS }
+                return number_phrase(input_signal(r.place, side).to_i64())
+            }
+            if a[0] != "set" { fail Slip { why: BAD_ARGS } }
+            let power: i32 = small_number(a[1])?
+            in_range("redstone power", 0, 15, power.to_i64())?
+            if !r.cover { fail Slip { why: NOT_HERE } }
+            r.signal = power.to_u8()
+            return Phrase {}
+        },
+        "progress" | "maxProgress" | "active" => {
+            expect(n, 0, false)?
+            let i: u32 = here ?? fail Slip { why: NOT_HERE }
+            if p.rig(i).recipes.is_empty() && p.rig(i).pattern is .None { fail Slip { why: NOT_HERE } }
+            let w: view Work = p.machines[i.to_u64()].work
+            return match name { "progress" => number_phrase(w.progress.to_i64()), "maxProgress" => number_phrase(w.ticks.to_i64()), _ => truth(w.status is .Working | .Waiting) }
+        },
+        "maintenance" => {
+            expect(n, 0, false)?
+            let i: u32 = here ?? fail Slip { why: NOT_HERE }
+            if p.rig(i).role == .Maintenance { return truth(p.machines[i.to_u64()].multi.fixed != 63) }
+            for h in p.machines[i.to_u64()].multi.parts { if p.rig(h).role == .Maintenance { return truth(p.machines[h.to_u64()].multi.fixed != 63) } }
+            fail Slip { why: NOT_HERE }
+        },
+        "voltage" | "amperage" => {
+            expect(n, 0, false)?
+            let i: u32 = here ?? fail Slip { why: NOT_HERE }
+            if p.rig(i).job != .Cable || p.rig(i).role != .None { fail Slip { why: NOT_HERE } }
+            p.metering = p.clock + 2 * SLOWEST.to_u64()
+            let amps: f64 = p.amps_lately(i).to_f64() / 20.0
+            return phrase_of(java_number(if name == "amperage" { amps } else { p.machines[i.to_u64()].wiring.volts.to_f64() * amps }))
+        },
+        "click" => {
+            let i: u32 = p.tapped(r.place) ?? fail Slip { why: NOT_HERE }
+            let tap: Option<Tap> = p.taps.lookup(i)
+            if n > 0 {
+                expect(n, 1, false)?
+                let (x, y): (f64, f64) = if tap is .Some(t) { (t.x, t.y) } else { (0.0, 0.0) }
+                return phrase_of(java_number(match a[0] { "x" => x, "y" => y, _ => fail Slip { why: BAD_ARGS } }))
+            }
+            let .Some(t) = tap else { return truth(false) }
+            if t.read == 0 { p.taps.insert(i, Tap { read: p.clock, ..t }) }
+            return truth(t.read == 0 || t.read == p.clock)
+        },
+        "item" => {
+            expect(n, 1, false)?
+            return phrase_of(worded(r.slots[r.slot(a[0])?]))
+        },
+        "ender" => return p.ender_word(a, mut r)?,
+        "nbt" | "blockNbt" | "cmd" | "module" | "setImage" => fail Slip { why: NOT_HERE },
+        _ => fail Slip { why: "No such placeholder: '$name'!" },
+    }
+}
+
+priv fn Plant.tapped(p: Plant, s: Place) -> Option<u32> {
+    let i: u32 = p.find(s) ?? return .None
+    if p.rig(i).name == "advanced_monitor" { return .Some(i) }
+    if p.rig(i).role != .Monitor { return .None }
+    let last: Option<u32> = .None
+    for h in p.machines[i.to_u64()].multi.parts {
+        if p.rig(h).name != "advanced_monitor" { continue }
+        if last is .None || p.taps.lookup(h) is .Some(_) { last = .Some(h) }
+    }
+    last
+}
+
+priv fn Plant.ender_word(mut p: Plant, a: Vec<str>, mut r: Reader) -> Phrase needs { marrow.WorldRead } fails { Slip } {
+    expect(a.len(), 2, true)?
+    let channel: u32 = std.num.parse_u32(a[1]) catch { _ => fail Slip { why: "Invalid number '${a[1]}'!" } }
+    let known: Option<Ender> = p.covers.channels.lookup(channel)
+    let link: Ender = known ?? Ender {}
+    match a[0] {
+        "redstone" => {
+            if known is .None || a.len() < 5 { return number_phrase(link.signal.to_i64()) }
+            let power: i32 = small_number(a[4])?
+            in_range("redstone signal", 0, 15, power.to_i64())?
+            link.signal = power.to_u8()
+            p.covers.channels.insert(channel, link)
+            Phrase {}
+        },
+        "item" => number_phrase(link.item.count.to_i64()),
+        "itemId" => phrase_of(worded(link.item)),
+        "fluid" => number_phrase(link.tank.amount.to_i64()),
+        "itemPull" | "itemPush" => {
+            if r.slots.is_empty() { fail Slip { why: NOT_HERE } }
+            if known is .None { return Phrase {} }
+            let pull: bool = a[0] == "itemPull"
+            for k in 0..r.slots.len() {
+                let s: Stack = r.slots[k]
+                let (from, to): (Stack, Stack) = if pull { (link.item, s) } else { (s, link.item) }
+                if from.is_empty() || !to.is_empty() && !to.same(from) || to.count >= most_of(from.item, from.meta) { continue }
+                let (less, more): (Stack, Stack) = (from.of(from.count - 1), from.of(to.count + 1))
+                r.slots[k] = if pull { more } else { less }
+                link.item = if pull { less } else { more }
+                p.covers.channels.insert(channel, link)
+                break
+            }
+            Phrase {}
+        },
+        _ => fail Slip { why: BAD_ARGS },
+    }
+}
+
+pub fn Board.template(b: Board) -> str {
+    let pieces: Vec<str> = std.text.join(b.lines, "\n").split("{}")
+    let out: str = pieces[0].clone()
+    for k in 1..pieces.len() {
+        out.push(if k <= b.blanks.len() { "{${b.blanks[k - 1]}}" } else { "{}" })
+        out.push(pieces[k])
+    }
+    move out
+}
+
+pub fn Plant.write_board(mut p: Plant, i: u32, side: u64, timer: u64) -> Option<u8> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(seen) = p.boards.get_view((i, side)) else { return .None }
+    if timer % seen.interval.to_u64() != 0 { return .None }
+    let .Some(b) = p.boards.remove((i, side)) else { return .None }
+    let r: Reader = Reader {
+        place: p.machines[i.to_u64()].spot, side, cover: true, before: b.shown.split("\n")
+        slots: std.mem.replace(mut b.items, []), notes: std.mem.replace(mut b.notes, Map.new()), brains: std.mem.replace(mut b.brains, Map.new())
+    }
+    b.shown = p.phrase(b.template(), mut r).coded()
+    b.items = std.mem.replace(mut r.slots, [])
+    b.notes = std.mem.replace(mut r.notes, Map.new())
+    b.brains = std.mem.replace(mut r.brains, Map.new())
+    p.boards.insert((i, side), move b)
+    .Some(r.signal)
+}
+
+pub fn Board.settle(mut b: Board) needs { marrow.WorldWrite } {
+    for slot in b.notes.keys() {
+        let .Some(notes) = b.notes.remove(slot) else { continue }
+        let _ = b.items[slot].mark(NOTED, notes.bytes())
+    }
+}
+
+pub fn Plant.settle_board(mut p: Plant, i: u32, side: u64) needs { marrow.WorldWrite } {
+    let .Some(b) = p.boards.remove((i, side)) else { return }
+    b.settle()
+    p.boards.insert((i, side), move b)
+}
+
+pub fn Plant.take_board(mut p: Plant, i: u32, side: u64) -> Vec<Stack> needs { marrow.WorldWrite } {
+    let .Some(b) = p.boards.remove((i, side)) else { return [] }
+    b.settle()
+    move b.items
+}
+
+pub fn Plant.edit_board(mut p: Plant, i: u32, side: u64, bytes: [u8]) {
+    let .Some(b) = p.boards.remove((i, side)) else { return }
+    let text: str = std.text.from_utf8_lossy(bytes[2..]).replace("\n", "")
+    let row: u64 = bytes[1].to_u64() % 10
+    if bytes[1] == ASK_INTERVAL { b.interval = std.num.clamp(std.num.parse_u32(text) ?? b.interval, 1, SLOWEST) } else if row < BOARD_ROWS && text.len() <= LONGEST {
+        if bytes[1] / 10 == ASK_LINE / 10 { b.lines[row] = move text } else if bytes[1] / 10 == ASK_BLANK / 10 { b.blanks[row] = move text }
+    }
+    p.boards.insert((i, side), move b)
+}
+
+pub fn Board.script(b: Board) -> Vec<u8> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_u32_le(b.interval)
+    for all in [b.lines.view_of(), b.blanks.view_of()] {
+        for line in all {
+            out.push_u16_le(line.len().to_u16())
+            out.push_str(line)
+        }
+    }
+    out.into_vec()
+}
+
+pub fn Board.follow(mut b: Board, mut r: std.bytes.Reader) fails { BadSave } {
+    b.interval = std.num.clamp(word(mut r)?, 1, SLOWEST)
+    for k in 0..2 * BOARD_ROWS {
+        let size: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+        let line: str = std.text.from_utf8_lossy(r.take(size) ?? fail BadSave {})
+        if k < BOARD_ROWS { b.lines[k] = move line } else { b.blanks[k - BOARD_ROWS] = move line }
+    }
+}
+
+pub fn Plant.put_boards(p: Plant, mut b: std.bytes.Bytes) {
+    b.push_u32_le(p.boards.len().to_u32())
+    for (i, side) in p.boards.keys() {
+        let .Some(board) = p.boards.get_view((i, side)) else { continue }
+        b.push_bytes(aim_bytes(p.machines[i.to_u64()].spot, side))
+        b.push_bytes(board.script())
+        for s in board.items { put_cover_stack(mut b, s) }
+        b.push_u32_le(board.notes.len().to_u32())
+        for slot in board.notes.keys() {
+            let .Some(notes) = board.notes.get_view(slot) else { continue }
+            let bytes: Vec<u8> = notes.bytes()
+            b.push_u32_le(slot.to_u32())
+            b.push_u32_le(bytes.len().to_u32())
+            b.push_bytes(bytes)
+        }
+    }
+}
+
+pub fn Plant.read_boards(mut p: Plant, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+    for _ in 0..word(mut r)? {
+        let place: Place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }
+        let side: u64 = small(mut r)?.to_u64()
+        let board: Board = read_board(mut r, metas)?
+        if p.find(place) is .Some(i) { p.boards.insert((i, side), move board) }
+    }
+}
+
+pub fn read_board(mut r: std.bytes.Reader, metas: Map<u32, u32>) -> Board fails { BadSave } {
+    let b: Board = Board {}
+    b.follow(mut r)?
+    for k in 0..BOARD_ROWS { b.items[k] = cover_stack(mut r, metas)? }
+    for _ in 0..word(mut r)? {
+        let slot: u64 = word(mut r)?.to_u64()
+        let size: u64 = word(mut r)?.to_u64()
+        let notes: Notes = read_notes(r.take(size) ?? fail BadSave {})?
+        if slot < BOARD_ROWS { b.notes.insert(slot, move notes) }
+    }
+    move b
+}
+
+pub fn aim_bytes(s: Place, side: u64) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in [s.dim, s.cell.x, s.cell.y, s.cell.z] { b.push_u32_le(v.to_u32()) }
+    b.push_byte(side.to_u8())
+    b.into_vec()
+}
+
+pub fn aim_of(meta: u32) -> Option<(Place, u64)> needs { marrow.WorldRead } {
+    let bytes: Vec<u8> = component_bytes(meta, AIMED)
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    let (.Some(dim), .Some(x), .Some(y), .Some(z), .Some(side)) = (r.i32_le(), r.i32_le(), r.i32_le(), r.i32_le(), r.u8()) else { return .None }
+    .Some((Place { dim, cell: Cell { x, y, z } }, side.to_u64()))
+}
+
+pub fn Plant.use_stick(mut p: Plant, i: u32, side: u64, kind: CoverKind, u: User, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let stick: Stack = u.held()
+    if stick.item != pattern_id("data_stick") { return false }
+    if kind == .Beacon { return !sneaks && stick.mark(AIMED, aim_bytes(p.machines[i.to_u64()].spot, side)) && u.hold(stick) }
+    if kind != .Screen { return false }
+    let .Some(b) = p.boards.remove((i, side)) else { return false }
+    let done: bool = if sneaks { stick.mark(SCRIPT, b.script()) && u.hold(stick) } else {
+        let bytes: Vec<u8> = component_bytes(stick.meta, SCRIPT)
+        let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+        (try b.follow(mut r)) is .Ok(_)
+    }
+    p.boards.insert((i, side), move b)
+    done
+}
+
+pub fn Mod.tap_screen(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core } {
+    if m.plant.rig(i).name != "advanced_monitor" || ev.face != m.plant.machines[i.to_u64()].facing { return false }
+    let .Some(hit) = marrow.Core.event_hit() else { return false }
+    let across: f32 = if ev.face >= 4 { hit.hit_z } else { hit.hit_x }
+    m.plant.taps.insert(i, Tap { x: across.to_f64(), y: (if ev.face < 2 { hit.hit_z } else { hit.hit_y }).to_f64() })
+    true
+}
+
+pub fn Window.board_panel(mut w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    if w.view.script.len() != 2 * BOARD_ROWS + 1 { return }
+    let page: str = "computer_monitor_cover"
+    for (n, sign, key) in [(0u8, "abc", "edit_displayed_text"), (1, "{}", "edit_blank_placeholders"), (2, "?", "placeholder_reference.0")] {
+        let area: marrow.Rect = marrow.rect(x + 158.0 + n.to_f32() * 20.0, y + 18.0, 18.0, 18.0)
+        frame(if w.page == n { "base/background" } else { "base/background_inverse" }, (area.x, area.y), (18.0, 18.0))
+        write_text("gt.page.$n", sign, area.x + 9.0 - text_width(sign) * 0.4, area.y + 6.0, 0.8, if w.page == n { INK } else { WHITE_INK })
+        if marrow.Ui.sense("gt.page.sense.$n", marrow.UiRole.Button, sign, area).clicked { w.page = n; w.fields.clear() }
+        if marrow.Ui.hit_test(area) { kit_vanilla.mc_tooltip_sdk("gt.page.tip", localized("gtceu.gui.$page.$key"), []) }
+    }
+    w.setting(x + 220.0, y + 18.0, 24.0, ASK_INTERVAL, w.view.script[2 * BOARD_ROWS].clone(), localized("gtceu.gui.$page.update_interval"))
+    if w.page == 2 { return w.word_list(x + 8.0, y + 40.0) }
+    for j in 0..BOARD_ROWS {
+        let at: (f32, f32) = (x + 8.0 + (j / 4 * 118).to_f32(), y + 40.0 + (j % 4 * 20).to_f32())
+        let blank: bool = w.page == 1
+        let label: str = filled(localized("gtceu.gui.$page.${if blank { "second_page_textbox_tooltip.0" } else { "main_textbox_tooltip.0" }}"), ["${j + 1}"])
+        w.setting(at.0, at.1, 116.0, (if blank { ASK_BLANK } else { ASK_LINE }) + j.to_u8(), w.view.script[if blank { BOARD_ROWS + j } else { j }].clone(), label)
+    }
+}
+
+priv fn Window.word_list(w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    let names: Vec<str> = KNOWN_WORDS.split(" ")
+    for k in 0..names.len() {
+        let area: marrow.Rect = marrow.rect(x + (k % 5 * 47).to_f32(), y + (k / 5 * 9).to_f32(), 46.0, 9.0)
+        write_text("gt.word.$k", names[k], area.x, area.y, 0.75, INK)
+        if !marrow.Ui.hit_test(area) { continue }
+        let told: Vec<str> = []
+        for n in 0..8u32 {
+            let key: str = "gtceu.placeholder_info.${names[k]}.$n"
+            let line: str = localized(key)
+            if line == key { break }
+            told.push(move line)
+        }
+        kit_vanilla.mc_tooltip_sdk("gt.word.tip", names[k].clone(), told)
+    }
+}

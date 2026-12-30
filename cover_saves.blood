@@ -75,6 +75,7 @@ pub fn Plant.read_covers(mut p: Plant, i: u64, mut r: std.bytes.Reader, metas: M
         if c.expression.size > 0 { p.covers.changed = true }
         if c.spec.period > 0 { p.covers.active.push((i.to_u32(), c.side)) }
         if c.spec.kind == .Storage { p.machines[i].pocket = Vec.filled(18, Stack {}) }
+        if c.spec.kind == .Screen { p.boards.insert((i.to_u32(), c.side), Board {}) }
         p.machines[i].covers.push(c)
     }
     for j in 0..p.machines[i].pocket.len() { p.machines[i].pocket[j] = cover_stack(mut r, metas)? }

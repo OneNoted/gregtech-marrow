@@ -2,6 +2,11 @@ namespace gregtech
 
 priv fn cover_layout(c: Cover) -> Layout {
     let l: Layout = Layout { background: "base/background", slot: "base/slot", size: (176.0, 221.0), bag: (7.0, 139.0), bar_at: (0.0, 0.0) }
+    if c.spec.kind == .Screen {
+        l.size = (250.0, 221.0)
+        l.bag = (44.0, 139.0)
+        for j in 0..BOARD_ROWS { l.slots.push((8.0 + (j * 18).to_f32(), 18.0, "")) }
+    }
     if c.spec.kind is .Storage | .ItemFilter | .FluidFilter {
         l.size = (178.0, 173.0)
         l.bag = (8.0, 91.0)
@@ -25,6 +30,7 @@ priv fn cover_title(c: Cover) -> str needs { marrow.Assets } {
         .Items => "item_detector", .Fluid => "fluid_detector", .Energy => "energy_detector", .Activity => "activity_detector",
         .Maintenance => "maintenance_detector", .Solar => "solar_panel", .Water => "infinite_water", .Facade => "facade",
         .EnderSignal => "ender_redstone_link", .EnderItems => "ender_item_link", .EnderFluid => "ender_fluid_link",
+        .Screen => "computer_monitor", .Beacon => "wireless_transmitter",
     }
     let key: str = if kind.ends_with("_voiding") { "${kind.replace("_", ".")}${if c.spec.advanced { ".advanced" } else { "" }}" } else { kind.clone() }
     let suffix: str = match c.spec.kind { .Arm => "robot_arm", .Conveyor => "conveyor_module", .Pump => "electric_pump", _ => kind.clone() }
@@ -58,7 +64,7 @@ pub fn Window.setting(mut w: Window, x: f32, y: f32, width: f32, action: u8, val
     let area: marrow.Rect = marrow.rect(x, y, width, 18.0)
     frame("base/background_inverse", (x, y), (width, 18.0))
     let previous: str = w.fields.lookup(action) ?? value.clone()
-    let edit: marrow.InputResult = marrow.Ui.text_edit("gt.setting.$action", previous, label, 128, area, 0)
+    let edit: marrow.InputResult = marrow.Ui.text_edit("gt.setting.$action", previous, label, 480, area, 0)
     if edit.changed { w.fields.insert(action, edit.value.clone()) }
     if edit.submitted || !edit.focused && w.fields.contains(action) {
         let _ = w.fields.remove(action)
@@ -110,6 +116,7 @@ pub fn Window.cover_panel(mut w: Window, c: Cover, x: f32, y: f32) needs { marro
     let kind: CoverKind = c.spec.kind
     write_text("gt.title", cover_title(c), x + 10.0, y + 5.0, 0.85, INK)
     if kind == .Storage { return }
+    if kind == .Screen { return w.board_panel(x, y) }
     let filter: bool = kind is .ItemFilter | .FluidFilter
     let motor: bool = kind is .Conveyor | .Arm | .Pump | .Regulator
     let ender: bool = kind is .EnderItems | .EnderFluid | .EnderSignal

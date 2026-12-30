@@ -3,6 +3,7 @@ namespace gregtech
 pub struct Window {
     pub fields: Map<u8, str> = Map.new()
     pub choosing: bool = false
+    pub page: u8 = 0
     pub view: View = View {}
     pub open: bool = false
     pub sheet: u8 = 0

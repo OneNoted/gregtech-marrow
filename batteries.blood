@@ -220,7 +220,7 @@ pub fn Plant.buffer_output(mut p: Plant, i: u32) -> bool needs { marrow.WorldRea
 pub fn Plant.most_in(p: Plant, i: u32, slot: u64, s: Stack, most: u32) -> u32 needs { marrow.WorldRead } {
     let r: view Rig = p.rig(i)
     let fits: bool = match r.role {
-        .Monitor => return if module_item(s.item) { 1 } else { 0 },
+        .Monitor => return if (if slot < 4 { module_item(s.item) } else { storage_medium(s.item) }) { 1 } else { 0 },
         .Holder => return if storage_medium(s.item) == (slot == 1) { 1 } else { 0 },
         .Rotor => return if s.item == pattern_id("turbine_rotor") { 1 } else { 0 },
         .Data => p.data_item(i, s.item),

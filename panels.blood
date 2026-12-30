@@ -24,7 +24,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
         .Monitor => {
             l.size = (250.0, 204.0)
             l.bag = (44.0, 122.0)
-            for j in 0..4u64 { l.slots.push((101.0, 20.0 + j.to_f32() * 23.0, "")) }
+            for x in [101.0f32, 122.0] { for j in 0..4u64 { l.slots.push((x, 20.0 + j.to_f32() * 23.0, if x > 110.0 { "overlay/data_orb_overlay" } else { "" })) } }
         },
         .Holder => l.slots = [(79.0, 36.0, "overlay/research_station_overlay"), (15.0, 36.0, "overlay/data_orb_overlay")],
         .Line | .Fusion => return .Some(cell_layout(0)),

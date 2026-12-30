@@ -1,0 +1,94 @@
+namespace gregtech
+
+priv fn answer(mut p: Plant, mut r: Reader, text: str) -> str needs { marrow.WorldRead, marrow.WorldWrite } {
+    p.phrase(text, mut r).coded()
+}
+
+priv fn asked(action: u8, text: str) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(ASK_COVER)
+    b.push_byte(action)
+    b.push_str(text)
+    b.into_vec()
+}
+
+test "the monitor's words count, compare, repeat, paint and quote like the original's" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } {
+        let n: u64 = p.place("lv_forge_hammer", 0)
+        p.machines[n].energy = 1700
+        p.machines[n].items[0] = Stack { item: RAW, count: 12 }
+        let r: Reader = Reader { place: p.machines[n].spot }
+        for (text, wanted) in [
+            ("Energy: {energy}/{energyCapacity} EU", "Energy: 1700/2048 EU")
+            ("{calc {energy} * 100} {calc 7 / 2} {calc 7.0 / 2} {calc 1 << 5} {calc ~ 4} {calc sqrt 9} {calc round 2.5}", "170000 3 3.5 32 -5 3.0 3")
+            ("{itemCount} {itemCount minecraft:stone} {active} {progress}", "12 0 0 0")
+            ("{if {cmp {energy} > 1000} \"plenty left\" low}", "plenty left")
+            ("{if 0 yes} {if 0 yes no} {select 1 a b c} {count a a b a}", " no b 2")
+            ("{color red {energy}}{underline x}{strike y}{color blue {obf z}}", "§r§c1700§r§nx§r§my§r§9§kz")
+            ("{color gold a {b", "§r§4Exceptions:\n1:17: Unclosed bracket!")
+            ("{repeat 3 ab}|{combine a b c}|{subList 2 4 a b c}|{toChars abc}|{toAscii A}|{fromAscii 66}", "ababab|a b c|a b|a b c|65|B")
+            ("a\\nb\nc \\{x\\} \"{y} z\"", "a\nb\nc {x} {y} z")
+            ("{formatInt 1234567} {formatInt 999} {tm}{block}", "1.23M 999.00 ™█")
+            ("{eval \"{energy}\"}", "1700")
+            ("{nothing}", "§r§4Exceptions:\n1:9: No such placeholder: 'nothing'!")
+            ("{energy 1}", "§r§4Exceptions:\n1:10: Expected 0 args, got 1!")
+            ("a}", "§r§4Exceptions:\nUnexpected closing bracket!")
+            ("{data get 1 0}", "§r§4Exceptions:\n1:14: This feature is not supported by this block/cover!")
+            ("{calc 1 / 0}", "§r§4Exceptions:\n1:12: / by zero")
+        ] { assert answer(mut p, mut r, text) == wanted }
+        let painted: Phrase = p.phrase("{rect 0.5 0 1 2 0xff0000}{quad 0 0 1 0 1 1 0 1 255 255 255 255}", mut r)
+        assert painted.shapes.len() == 2 && painted.shapes[0].corners == [0.5, 0.0, 1.5, 0.0, 1.5, 2.0, 0.5, 2.0] && painted.shapes[0].rgb == 0xff0000 && painted.shapes[1].rgb == 255
+        assert answer(mut p, mut r, "{repeat 50000 \"long words here\"}").contains("Too much text!")
+        assert answer(mut p, mut r, "{repeat 40 {repeat 2000 x}}").contains("Too much text!")
+    }
+}
+
+test "a monitor cover shows its lines, keeps notes on a data stick, gives a signal and is saved" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } {
+        let n: u64 = p.place("lv_forge_hammer", 0)
+        p.machines[n].energy = 32
+        p.machines[n].offset = 0
+        assert p.mount(0, 5, Stack { item: pattern_id("computer_monitor_cover"), count: 1 })
+        p.edit_board(0, 5, asked(30, "{} EU"))
+        p.edit_board(0, 5, asked(40, "energy"))
+        p.edit_board(0, 5, asked(31, "{data set 1 0 {calc {data get 1 0} + 1}}{data get 1 0}{redstone set 7}"))
+        p.edit_board(0, 5, asked(50, "1"))
+        let .Some(b) = p.boards.remove((0, 5)) else { assert false; return }
+        assert b.interval == 1
+        b.items[0] = Stack { item: pattern_id("data_stick"), count: 1 }
+        b.notes.insert(0, Notes { lines: ["4"] })
+        p.boards.insert((0, 5), move b)
+        p.tick()
+        p.tick()
+        assert p.boards.get_view((0, 5)) is .Some(now) && now.shown.starts_with("32 EU\n6") && p.machines[n].covers[0].signal == 7
+        let saved: Vec<u8> = p.save([])
+        let q: Plant = hammer_plant(10000)
+        q.load(saved, { _ => 0 })?
+        q.tick()
+        assert q.boards.get_view((0, 5)) is .Some(again) && again.shown.starts_with("32 EU\n7") && again.items[0].item == pattern_id("data_stick")
+        let kept: Vec<Stack> = q.take_board(0, 5)
+        let notes: Notes = read_notes(component_bytes(kept[0].meta, NOTED))?
+        assert notes.lines[0] == "7" && q.boards.is_empty()
+    }
+}
+
+test "a transmitter's place travels on a data stick, and loops of the smallest language run" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let u: User = owner(sim)
+    provide { marrow.SimHost(sim) } {
+        let n: u64 = p.place("lv_forge_hammer", 3)
+        assert p.mount(0, 1, Stack { item: pattern_id("wireless_transmitter_cover"), count: 1 })
+        assert u.hold(Stack { item: pattern_id("data_stick"), count: 1 })
+        assert p.use_stick(0, 1, .Beacon, u, false) && aim_of(u.held().meta) == .Some((p.machines[n].spot, 1))
+        let r: Reader = Reader { place: p.machines[n].spot, slots: [Stack { item: pattern_id("data_orb"), count: 1 }] }
+        assert answer(mut p, mut r, "{bf 1 ++++[>+++<-]}{data get 1 1}") == "12"
+    }
+}

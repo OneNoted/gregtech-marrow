@@ -92,6 +92,9 @@ pub struct Plant {
     pub awake: Vec<u32> = []
     pub structures: Structures = Structures {}
     pub funnels: Funnels = Funnels {}
+    pub boards: Map<(u32, u64), Board> = Map.new()
+    pub taps: Map<u32, Tap> = Map.new()
+    pub metering: u64 = 0
     pub clock: u64 = 0
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
     pub states: Map<(u16, u32), u32> = Map.new()
@@ -150,6 +153,7 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
     p.detach(i)
     if !p.machines[i.to_u64()].covers.is_empty() {
         p.covers.active.retain({ pair => pair.0 != i })
+        for side in 0..6u64 { let _ = p.boards.remove((i, side)) }
         if !p.covers.rules.is_empty() { p.covers.changed = true }
     }
     let s: Place = p.machines[i.to_u64()].spot
@@ -169,6 +173,8 @@ pub fn Plant.forget(mut p: Plant) {
     p.patients.clear()
     p.structures = Structures {}
     p.funnels = Funnels {}
+    p.boards.clear()
+    p.taps.clear()
     p.machines.clear()
     p.free.clear()
     p.at.clear()

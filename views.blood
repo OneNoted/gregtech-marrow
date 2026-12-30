@@ -35,6 +35,7 @@ pub struct View {
     pub items: Vec<Stack> = []
     pub tanks: Vec<Tank> = []
     pub numbers: Vec<i32> = []
+    pub script: Vec<str> = []
     pub patches: Vec<(u32, Vec<u8>)> = []
 }
 
@@ -67,22 +68,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let m: view Machine = p.machines[i.to_u64()]
     let stored: u32 = if m.multi.steam is .Some(h) { p.machines[h.to_u64()].tanks[0].amount } else { 0 }
     let issue: str = if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
-    let energy: i64 = m.energy
-    let capacity: i64 = p.rig(i).power.capacity
-    if p.rig(i).role == .Substation {
-        energy = m.current.grid.bank.stored.low
-        capacity = m.current.grid.bank.capacity.low
-    } else if p.rig(i).role == .ActiveTransformer && m.multi.formed {
-        for h in m.current.grid.hatches { energy += p.rig(h).power.voltage * p.rig(h).power.amps }
-        for h in m.current.grid.bank.outlets { capacity += p.rig(h).power.voltage * p.rig(h).power.amps }
-    } else if p.rig(i).role == .Fusion && m.multi.formed {
-        capacity = fusion_capacity(m.current.grid)
-    } else if p.rig(i).job == .Grid && m.multi.formed {
-        for h in m.current.grid.hatches {
-            energy += p.machines[h.to_u64()].energy
-            capacity += p.rig(h).power.capacity
-        }
-    }
+    let (energy, capacity): (i64, i64) = p.energy_of(i)
     View {
         store: m.store
         energy, capacity, eu: m.work.eu, tier: if p.rig(i).job == .Grid { m.current.grid.tier } else { p.rig(i).tier }
@@ -135,6 +121,11 @@ pub fn View.encode(v: View) -> Vec<u8> {
     }
     b.push_byte(v.numbers.len().to_u8())
     for n in v.numbers { b.push_u32_le(n.to_u32()) }
+    b.push_byte(v.script.len().to_u8())
+    for line in v.script {
+        b.push_u16_le(line.len().to_u16())
+        b.push_str(line)
+    }
     b.push_byte(v.patches.len().to_u8())
     for p in v.patches {
         b.push_u32_le(p.0)
@@ -195,6 +186,10 @@ pub fn View.decode(bytes: [u8], types: Map<u64, CoverType>) -> View fails { BadS
     v.items = read_stacks(mut r)?
     for _ in 0..(r.u16_le() ?? fail BadSave {}) { v.tanks.push(Tank { fluid: long(mut r)?, amount: word(mut r)?, size: word(mut r)? }) }
     for _ in 0..small(mut r)? { v.numbers.push(word(mut r)?.to_i32()) }
+    for _ in 0..small(mut r)? {
+        let size: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+        v.script.push(std.text.from_utf8_lossy(r.take(size) ?? fail BadSave {}))
+    }
     for _ in 0..small(mut r)? {
         let meta: u32 = word(mut r)?
         let size: u64 = word(mut r)?.to_u64()
@@ -386,11 +381,18 @@ pub fn Plant.visible_items(p: Plant, i: u32, face: u64) -> Vec<Stack> {
     if face == 6 && p.rig(i).store.screen() { return [] }
     if face == 6 { return m.items.clone() }
     let .Some(k) = m.cover_at(face) else { return [] }
-    if m.covers[k].spec.kind == .Storage { m.pocket.clone() } else { [] }
+    match m.covers[k].spec.kind {
+        .Storage => m.pocket.clone(),
+        .Screen => if p.boards.get_view((i, face)) is .Some(b) { b.items.clone() } else { [] },
+        _ => [],
+    }
 }
 
 pub fn Plant.keep_item(mut p: Plant, i: u32, face: u64, n: u64, now: Stack) {
-    if face == 6 { p.machines[i.to_u64()].items[n] = now } else { p.machines[i.to_u64()].pocket[n] = now }
+    if face == 6 { p.machines[i.to_u64()].items[n] = now; return }
+    let .Some(b) = p.boards.remove((i, face)) else { p.machines[i.to_u64()].pocket[n] = now; return }
+    b.items[n] = now
+    p.boards.insert((i, face), move b)
 }
 
 pub fn Plant.cover_view(p: Plant, i: u32, face: u64, mut v: View) {
@@ -399,4 +401,8 @@ pub fn Plant.cover_view(p: Plant, i: u32, face: u64, mut v: View) {
     v.items = p.visible_items(i, face)
     v.tanks.clear()
     v.cover = .Some(m.covers[k])
+    if p.boards.get_view((i, face)) is .Some(b) {
+        for all in [b.lines.view_of(), b.blanks.view_of()] { for line in all { v.script.push(line.clone()) } }
+        v.script.push("${b.interval}")
+    }
 }

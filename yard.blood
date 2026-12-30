@@ -12,6 +12,7 @@ pub fn Plant.settle(mut p: Plant, s: Place, block: u64) -> Option<u32> needs { m
     if p.find(s) is .Some(i) { return .Some(i) }
     let .Some(rig) = p.rigs.by_block.lookup(block) else { return .None }
     let i: u32 = p.add(s, rig, (facing_of(marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z)) ?? 2).to_u8())
+    p.read_roll(i)
     p.redraw(i)
     .Some(i)
 }
@@ -30,6 +31,7 @@ priv fn Plant.at_home(p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
 }
 
 pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool) needs { marrow.WorldRead } {
+    p.check_chunk(dim, cx, cz)
     for n in 0..p.machines.len() {
         let s: Place = p.machines[n].spot
         if !p.machines[n].alive || s.dim != dim || chunk_of(s.cell) != (cx, cz) { continue }
@@ -104,17 +106,19 @@ priv fn place_of(ev: marrow.EventContext) -> Place {
 
 pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    with_mod { m => let _ = m.plant.settle(place_of(ev), ev.block_hash) }
+    with_mod { m => m.plant.changed(place_of(ev), false); let _ = m.plant.settle(place_of(ev), ev.block_hash) }
 }
 
 pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.Core, marrow.WorldWrite } {
-    with_mod { m => if m.plant.find(Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }) is .Some(i) { m.plant.clear_out(i) } }
+    let s: Place = Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }
+    with_mod { m => m.plant.changed(s, true); if m.plant.find(s) is .Some(i) { m.plant.clear_out(i) } }
 }
 
 pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     if !m.plant.rigs.by_block.contains(ev.block_hash) || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return false }
     let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return false }
-    if m.use_bucket(i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { return true }
+    if m.part_click(i, ev) is .Some(done) { return done }
+    if m.use_bucket(m.plant.proxy(i) ?? i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { return true }
     m.open(ev.player_id, place_of(ev))
 }
 

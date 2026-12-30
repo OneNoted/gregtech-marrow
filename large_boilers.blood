@@ -1,0 +1,175 @@
+namespace gregtech
+
+pub fn maximum(r: Rig) -> u32 {
+    match r.name {
+        "steel_large_boiler" => 1800,
+        "titanium_large_boiler" => 3200,
+        "tungstensteel_large_boiler" => 6400,
+        _ => 800,
+    }
+}
+
+pub fn scaled_time(ticks: u32, before: u32, after: u32) -> u32 {
+    ((ticks.to_u64() * before.to_u64() + after.to_u64() / 2) / after.to_u64()).to_u32()
+}
+
+pub fn Plant.base_burn(p: Plant, i: u32, ticks: u32) -> u32 {
+    for h in p.machines[i.to_u64()].multi.parts {
+        if p.rig(h).role == .Maintenance { return ticks * p.machines[h.to_u64()].multi.duration / 100 }
+    }
+    ticks
+}
+
+pub fn Plant.throttle(mut p: Plant, i: u32, up: bool) {
+    if p.rig(i).role != .Large { return }
+    let n: u64 = i.to_u64()
+    let old: u32 = p.machines[n].multi.throttle
+    let now: u32 = if up { std.num.min(100, old + 5) } else { std.num.max(25, old - 5) }
+    if p.machines[n].work.recipe is .Some(recipe) {
+        let ticks: u32 = p.base_burn(i, p.book.table.recipes[recipe].ticks)
+        p.machines[n].work.ticks = scaled_time(ticks, 100, now)
+        p.machines[n].work.progress = scaled_time(p.machines[n].work.progress, old, now)
+    }
+    p.machines[n].multi.throttle = now
+}
+
+pub fn Plant.ready_boiler(p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    for part in p.machines[i.to_u64()].multi.parts {
+        let h: view Machine = p.machines[part.to_u64()]
+        if p.rig(part).role == .Maintenance && h.multi.fixed != 63 { return false }
+        if p.rig(part).role == .Muffler {
+            let c: Cell = h.spot.cell.step(h.facing.to_u64(), 1)
+            if marrow.WorldRead.get_block(h.spot.dim, c.x, c.y, c.z) != 0 { return false }
+        }
+    }
+    true
+}
+
+pub fn Plant.service_boiler(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for j in 0..p.machines[i.to_u64()].multi.parts.len() {
+        let part: u32 = p.machines[i.to_u64()].multi.parts[j]
+        let n: u64 = part.to_u64()
+        if p.rig(part).role == .Muffler {
+            let s: Place = p.machines[n].spot
+            let side: u64 = p.machines[n].facing.to_u64()
+            smoke(s.dim, face_point(s.cell, side, 0.6), "minecraft:large_smoke")
+            if (p.clock + p.machines[n].offset.to_u64()) % 10 == 0 {
+                let c: Cell = s.cell.step(side, 1)
+                clear_snow(s.dim, c, marrow.WorldRead.get_block(s.dim, c.x, c.y, c.z))
+            }
+        }
+        if p.rig(part).role != .Maintenance || !manual(p.rig(part)) { continue }
+        let duration: u32 = p.machines[n].multi.duration
+        let factor: u32 = if duration < 100 { 2100 - 20 * duration } else { 900 - 8 * duration }
+        p.machines[n].multi.service += 1
+        if p.machines[n].multi.service * factor < 100000 { continue }
+        p.machines[n].multi.service = 0
+        if p.dice.next_u64() % 6000 == 0 {
+            p.machines[n].multi.fixed &= 63 ^ (1u8 << (p.dice.next_u64() % 6).to_u8())
+            p.machines[i.to_u64()].work.dirty = true
+        }
+    }
+}
+
+pub fn manual(r: Rig) -> bool {
+    r.name == "maintenance_hatch" || r.name == "configurable_maintenance_hatch"
+}
+
+pub fn Plant.recover_ash(mut p: Plant, i: u32) {
+    for j in 0..p.machines[i.to_u64()].multi.parts.len() {
+        let part: u32 = p.machines[i.to_u64()].multi.parts[j]
+        if p.rig(part).role != .Muffler { continue }
+        let chance: u64 = std.num.max(1, p.rig(part).tier.to_u64() * 10)
+        if p.dice.next_u64() % 100 <= chance {
+            let _ = put_stack(mut p.machines[part.to_u64()].items, Stack { item: id_of("gtceu:tiny_ash_dust"), count: 1 }, FULL_STACK)
+        }
+    }
+}
+
+priv fn blast(s: Place) needs { marrow.WorldWrite } {
+    let c: Cell = s.cell
+    let at: marrow.Vec3d = c.middle()
+    marrow.WorldWrite.set_block(s.dim, c.x, c.y, c.z, 0)
+    let _ = marrow.WorldWrite.explode(s.dim, at.x, at.y, at.z, 2.0, marrow.EXPLODE_BLOCKS, ai.EntityId.null())
+}
+
+priv fn Plant.explode_boiler(mut p: Plant, i: u32) needs { marrow.WorldWrite } {
+    let s: Place = p.machines[i.to_u64()].spot
+    let center: Cell = s.cell.step(DOWN, 1).step(opposite(p.machines[i.to_u64()].facing.to_u64()), 1)
+    p.remove(i)
+    blast(s)
+    if p.dice.next_u64() % 100 > 80 { blast(Place { dim: s.dim, cell: center }) }
+    for a in 2..6u64 {
+        for b in 2..6u64 {
+            if p.dice.next_u64() % 100 > 80 { blast(Place { dim: s.dim, cell: center.step(a, 1).step(b, 1) }) }
+        }
+    }
+}
+
+pub fn Plant.large_boiler(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let tick: u64 = p.clock + p.machines[n].offset.to_u64()
+    let formed: bool = p.machines[n].multi.formed
+    let busy: bool = formed && p.run_batch(i)
+    let heat: u32 = p.machines[n].boiler.heat
+    let max: u32 = maximum(p.rig(i))
+    if formed && p.machines[n].work.status == .Working {
+        heat = std.num.max(heat, 1)
+        if tick % 10 == 0 { heat = std.num.min(heat + (if max == 6400 { 20 } else { 10 }), max) }
+    } else if heat > 0 && (formed || p.machines[n].multi.fault is .Some(_)) { heat -= 1 }
+    p.machines[n].boiler.heat = heat
+    if !formed { return heat > 0 && p.machines[n].multi.fault is .Some(_) }
+    if tick % 5 == 0 {
+        let need: u32 = if heat >= 100 { heat * p.machines[n].multi.throttle * 5 / 16000 } else { 0 }
+        let water: u32 = if need == 0 { 0 } else { p.draw_fluid(i, Stuff { kind: FLUID_TAG, what: id_of("c:water") }, need) }
+        p.machines[n].multi.rate = water * 32
+        if water > 0 { p.distribute(i, Stuff { kind: FLUID, what: id_of(STEAM_FLUID) }, water * 160) }
+        if water < need { p.explode_boiler(i); return false }
+    }
+    busy || heat > 0
+}
+
+pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let role: Role = p.rig(i).role
+    let n: u64 = i.to_u64()
+    if role == .Large { return p.large_boiler(i) }
+    if p.rig(i).pattern is .Some(_) && !p.machines[n].multi.formed { return false }
+    match role {
+        .Input | .Output | .Valve | .CokeHatch | .SteamHatch => p.transfer(i),
+        .Pump => p.pump(i),
+        .Pile => p.charcoal(i),
+        .Coke | .Furnace => {
+            let busy: bool = p.run_batch(i)
+            p.fire(i)
+            busy || role == .Furnace
+        },
+        .Parallel => p.run_batch(i),
+        _ => false,
+    }
+}
+
+pub fn Mod.part_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> Option<bool> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let role: Role = m.plant.rig(i).role
+    let n: u64 = i.to_u64()
+    if role == .Reservoir && !m.plant.machines[n].multi.formed { return .Some(false) }
+    let u: User = user_of(ev)
+    if role == .Pile { return .Some(m.plant.light_pile(i, u, ev.item_hash)) }
+    if role == .Maintenance && manual(m.plant.rig(i)) {
+        let fixed: u8 = m.plant.machines[n].multi.fixed
+        if ev.item_hash == id_of("gtceu:duct_tape") && fixed != 63 {
+            let held: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+            if held.is_empty() || !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(held.of(held.count - 1))) { return .Some(false) }
+            m.plant.machines[n].multi.fixed = 63
+        } else if m.tools.lookup(ev.item_hash) is .Some(t) {
+            let bit: u8 = match m.kinds[t.kind].name {
+                "wrench" => 1, "screwdriver" => 2, "mallet" => 4, "hammer" => 8, "wire_cutter" => 16, "crowbar" => 32, _ => 0,
+            }
+            if bit & fixed != 0 || bit == 0 { return .None }
+            let _ = u.wear(1)
+            m.plant.machines[n].multi.fixed |= bit
+        } else { return .None }
+        m.plant.wake(i)
+        return .Some(true)
+    }
+    .None
+}

@@ -27,6 +27,9 @@ pub struct Rig {
     pub id: u64
     pub name: str
     pub title: str
+    pub role: Role = .None
+    pub skin: str = ""
+    pub pattern: Option<u64> = .None
     pub job: Job
     pub tier: u8
     pub steel: bool
@@ -41,6 +44,7 @@ pub struct Rig {
 }
 
 pub struct Rigs {
+    pub patterns: Vec<Pattern> = []
     pub all: Vec<Rig>
     pub by_block: Map<u64, u16>
     pub kinds: Vec<RecipeKind>
@@ -122,8 +126,13 @@ pub fn Rigs.load() -> Rigs {
             .LiquidBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK, STEAM_TANK],
             _ => {},
         }
+        configure_part(mut rig, m)
         rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
         rigs.all.push(move rig)
+    }
+    rigs.patterns = read_patterns()
+    for i in 0..rigs.patterns.len() {
+        if rigs.by_block.lookup(pattern_id(rigs.patterns[i].name)) is .Some(r) { rigs.all[r.to_u64()].pattern = .Some(i) }
     }
     move rigs
 }

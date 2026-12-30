@@ -41,7 +41,9 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
         let .Some(stuff) = m.tool else { continue }
         for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic }) }
     }
-    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: empty_plant(), window: Window { fluids: fluid_names(Materials.load()?) }, buckets: Buckets.load(Materials.load()?) }
+    let plant: Plant = empty_plant()
+    plant.filters(materials)
+    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: move plant, window: Window { fluids: fluid_names(Materials.load()?) }, buckets: Buckets.load(Materials.load()?) }
 }
 
 priv fn empty_plant() -> Plant {
@@ -102,6 +104,7 @@ pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 }
 
 priv fn Mod.on_change(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.kind == marrow.BEV_NEIGHBOR_CHANGED { m.plant.changed(Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }, false) }
     if ev.block_hash == id_of(RUBBER_LEAVES) { return m.watch_leaf(ev) }
     if ev.block_hash == id_of(RUBBER_SAPLING) { return m.on_sapling(ev) }
     if !m.rocks.contains(ev.block_hash) { return }
@@ -233,6 +236,7 @@ pub fn on_world_load() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.S
         m.forget()
         m.plant.book = RecipeBook.load()
         m.open_plant()
+        m.plant.read_biomes()
     }
 }
 

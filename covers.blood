@@ -49,6 +49,7 @@ pub struct Cover {
     pub rate: u32 = 0
     pub left: u32 = 0
     pub amount: u32 = 1
+    pub waiting: u32 = 0
     pub low: u32 = 64
     pub high: u32 = 512
     pub channel: u32 = 0
@@ -156,18 +157,31 @@ pub fn Machine.drawn(m: Machine) -> u8 {
     mask
 }
 
-pub fn RecipeBook.matches_filter(book: RecipeBook, c: Cover, s: Stack, fluid: bool) -> bool {
-    if c.filter.is_empty() { return true }
-    let yes: bool = false
+pub fn RecipeBook.filter_amount(book: RecipeBook, c: Cover, s: Stack, fluid: bool) -> u32 {
+    if c.filter.is_empty() { return c.amount }
+    let count: u32 = 0
     if c.filter.item == pattern_id("item_smart_filter") {
         let name: str = ["electrolyzer", "centrifuge", "sifter"][c.smart.to_u64()]
-        yes = book.find(pattern_id(name), [RecipeSlot { what: s.item, amount: std.u32.MAX }], [], .None).is_some()
+        let slot: RecipeSlot = RecipeSlot { what: s.item, amount: std.u32.MAX }
+        if book.find(pattern_id(name), [slot], [], .None) is .Some(i) {
+            let recipe: MachineRecipe = book.table.recipes[i]
+            for k in recipe.start..recipe.outputs {
+                let input: Stuff = book.table.stuff[k]
+                if accepts(input, slot, book.tags.items) { count = input.amount; break }
+            }
+        }
     } else if c.filter.item == pattern_id("item_tag_filter") || c.filter.item == pattern_id("fluid_tag_filter") {
-        yes = if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
+        let match_tag: bool = if fluid { book.tags.fluids.holds(c.tag, s.item) } else { book.tags.items.holds(c.tag, s.item) }
+        if match_tag { count = c.amount }
     } else {
-        for sample in c.samples { if sample.same(s) { yes = true; break } }
+        for sample in c.samples { if sample.same(s) { count = std.num.max(1, sample.count); break } }
     }
-    yes != c.blacklist
+    if c.blacklist { return if count == 0 { c.amount } else { 0 } }
+    count
+}
+
+pub fn RecipeBook.matches_filter(book: RecipeBook, c: Cover, s: Stack, fluid: bool) -> bool {
+    book.filter_amount(c, s, fluid) > 0
 }
 
 pub fn Plant.allows(p: Plant, i: u32, side: u64, s: Stack, fluid: bool, input: bool) -> bool {

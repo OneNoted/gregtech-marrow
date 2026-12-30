@@ -1,10 +1,11 @@
 namespace gregtech
 
-priv fn Cover.request(c: Cover, available: u32, there: u64) -> u32 {
+priv fn Cover.request(mut c: Cover, available: u32, there: u64, amount: u32) -> u32 {
     let limit: u32 = std.num.min(available, c.left)
+    if c.mode == 1 && available >= amount && limit < amount { c.waiting = std.num.max(c.waiting, amount) }
     match c.mode {
-        1 => if limit >= c.amount { c.amount } else { 0 },
-        2 => std.num.min(limit, c.amount - std.num.min(c.amount.to_u64(), there).to_u32()),
+        1 => if limit >= amount { amount } else { 0 },
+        2 => std.num.min(limit, amount - std.num.min(amount.to_u64(), there).to_u32()),
         _ => limit,
     }
 }
@@ -54,9 +55,12 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
     for k in begin..end {
         if c.left == 0 { break }
         let s: Stack = if src is .Some(j) { p.machines[j.to_u64()].items[k] } else { from_handle(marrow.WorldRead.container_slot_get(from.dim, pos.x, pos.y, pos.z, k.to_u16())) }
-        if s.is_empty() || !p.book.matches_filter(c, s, false) { continue }
+        if s.is_empty() { continue }
+        let batch: u32 = p.book.filter_amount(c, s, false)
+        if batch == 0 { continue }
         if src is .Some(j) && !p.allows(j, opposite(face), s, false, false) { continue }
         let there: u64 = if c.mode == 2 { p.count_at(dest, s, false) } else { 0 }
+        let slot: u16 = if c.mode == 1 { marrow.STORAGE_SLOT_ANY } else { k.to_u16() }
         let available: u32 = s.count
         if c.mode == 1 && src is .Some(j) {
             for l in k + 1..end {
@@ -64,7 +68,12 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
                 if more.same(s) { available += more.count }
             }
         }
-        let want: u32 = c.request(available, there)
+        if c.mode == 1 && src.is_none() {
+            let can_take: i64 = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), slot, s.item, s.meta, -batch.to_i64(), 0, true).moved
+            if can_take != -batch.to_i64() { continue }
+            available = batch
+        }
+        let want: u32 = c.request(available, there, batch)
         if want == 0 { continue }
         let source: u32 = src ?? std.u32.MAX
         if c.mode == 1 || src.is_none() {
@@ -73,7 +82,7 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
             want = room
         }
         if src.is_none() {
-            let taken: i64 = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), k.to_u16(), s.item, s.meta, -want.to_i64(), 0, false).moved
+            let taken: i64 = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), slot, s.item, s.meta, -want.to_i64(), 0, false).moved
             if taken >= 0 { continue }
             want = (-taken).to_u32()
         }
@@ -93,7 +102,7 @@ pub fn Plant.move_items(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
             }
             p.wake(j)
         } else if sent < want {
-            let _ = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), k.to_u16(), s.item, s.meta, (want - sent).to_i64(), 0, false)
+            let _ = marrow.WorldWrite.storage_transfer_ex(from.dim, pos.x, pos.y, pos.z, opposite(face).to_u8(), slot, s.item, s.meta, (want - sent).to_i64(), 0, false)
         }
         if c.mode == 1 && sent > 0 { break }
     }
@@ -111,8 +120,9 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
         let t: Tank = p.machines[n].tanks[k]
         if t.amount == 0 || !p.gives_away(src, k) && !(p.rig(src).job is .Pipe | .Drum | .Crate) { continue }
         let s: Stack = Stack { item: t.fluid, count: t.amount }
-        if !p.book.matches_filter(c, s, true) || !p.allows(src, opposite(face), s, true, false) { continue }
-        let amount: u32 = c.request(t.amount, if c.mode == 2 { p.count_at(dest, s, true) } else { 0 })
+        let batch: u32 = p.book.filter_amount(c, s, true)
+        if batch == 0 || !p.allows(src, opposite(face), s, true, false) { continue }
+        let amount: u32 = c.request(t.amount, if c.mode == 2 { p.count_at(dest, s, true) } else { 0 }, batch)
         if amount == 0 || c.mode == 1 && p.room_for(dest, face, t.fluid) < amount { continue }
         let sent: u32 = p.offer_fluid(dest, face, t.fluid, amount)
         if sent == 0 { continue }
@@ -125,7 +135,7 @@ pub fn Plant.move_fluid(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
 
 pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
     let n: u64 = i.to_u64()
-    let keep: u32 = if c.spec.advanced && c.mode == 1 { c.amount } else { 0 }
+    let overflow: bool = c.spec.advanced && c.mode == 1
     let fluid: bool = c.spec.kind == .VoidFluid
     let (begin, end): (u64, u64) = if fluid { (0, p.machines[n].tanks.len()) } else { output_range(p.rig(i)) }
     let kept: Map<(u64, u32), u32> = Map.new()
@@ -135,7 +145,10 @@ pub fn Plant.discard(mut p: Plant, i: u32, c: Cover) {
             let t: Tank = p.machines[n].tanks[k]
             Stack { item: t.fluid, count: t.amount }
         } else { p.machines[n].items[k] }
-        if s.is_empty() || !p.book.matches_filter(c, s, fluid) { continue }
+        if s.is_empty() { continue }
+        let batch: u32 = p.book.filter_amount(c, s, fluid)
+        if batch == 0 { continue }
+        let keep: u32 = if overflow { batch } else { 0 }
         let before: u32 = kept.lookup((s.item, s.meta)) ?? 0
         let left: u32 = std.num.min(s.count, keep - before)
         if keep > 0 { kept.insert((s.item, s.meta), before + left) }
@@ -162,7 +175,7 @@ pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
                 let moved: u32 = std.num.min(std.num.min(s.count, c.left), max - channel.item.count)
                 if moved == 0 { break }
                 channel.item = s.of(channel.item.count + moved)
-                p.machines[n].items[k] = s.of(s.count - moved)
+                if p.rig(i).store != .CreativeChest { p.machines[n].items[k] = s.of(s.count - moved) }
                 c.left -= moved
                 p.wake(i)
             }
@@ -180,7 +193,7 @@ pub fn Plant.link_ender(mut p: Plant, i: u32, mut c: Cover) needs { marrow.World
             if moved == 0 { break }
             channel.tank.fluid = t.fluid
             channel.tank.amount += moved
-            let _ = p.machines[n].tanks[k].drain(moved)
+            if p.rig(i).store != .CreativeTank { let _ = p.machines[n].tanks[k].drain(moved) }
             c.left -= moved
             p.wake(i)
         }

@@ -115,7 +115,8 @@ pub fn Plant.run_covers(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrit
         }
         if !p.machines[n].alive { continue }
         if timer % 20 == 0 {
-            c.left = if c.mode == 1 && c.left < c.amount { c.left + c.rate } else { c.rate }
+            c.left = if c.mode == 1 && c.left < c.waiting { c.left + c.rate } else { c.rate }
+            c.waiting = 0
         }
         let changed: bool = c.signal != p.machines[n].covers[k].signal
         p.machines[n].covers[k] = c

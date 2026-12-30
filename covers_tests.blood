@@ -263,3 +263,100 @@ test "covers send only nearby faces and remove the last picture cleanly" {
     faces.read(p.pictures(0, at, Buckets {}))?
     assert faces.visible.is_empty()
 }
+
+test "covers distinguish the two filter directions, manual modes, blacklist and both sides" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("steel_drum", 1)
+    for (n, name, item) in [(a, "item_filter", "minecraft:iron_ingot"), (b, "fluid_filter", "minecraft:water")] {
+        fit(mut p, n, 4, name)
+        let yes: Stack = Stack { item: id_of(item), count: 1 }
+        let no: Stack = Stack { item: id_of(if n == a { "minecraft:coal" } else { "minecraft:lava" }), count: 1 }
+        let c: Cover = p.machines[n].covers[0]
+        c.samples[0] = yes
+        for mode in 0..3u8 {
+            c.mode = mode
+            for manual in 0..3u8 {
+                c.manual = manual
+                for invert in [false, true] {
+                    c.blacklist = invert
+                    p.machines[n].covers[0] = c
+                    for input in [true, false] {
+                        let primary: bool = mode == 2 || (mode == 0) == input
+                        for sample in [yes, no] {
+                            let expected: bool = if primary || manual == 1 { sample.same(yes) != invert } else { manual == 2 }
+                            assert p.allows(n.to_u32(), 4, sample, n == b, input) == expected
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "covers take an exact batch across stacks only after the whole amount fits" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    let b: u64 = p.place("wood_crate", 1)
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 64 }
+    fit(mut p, a, 5, "lv_robot_arm")
+    p.machines[a].covers[0].mode = 1
+    p.machines[a].covers[0].amount = 12
+    p.machines[a].items[0] = s.of(9)
+    p.machines[a].items[1] = s.of(5)
+    p.machines[b].items = Vec.filled(27, s)
+    p.machines[b].items[0] = s.of(53)
+    p.pass(25)
+    assert p.machines[a].items[0] == s.of(9) && p.machines[b].items[0] == s.of(53)
+    p.machines[b].items[0] = s.of(52)
+    p.pass(5)
+    assert p.machines[a].items[0].is_empty() && p.machines[a].items[1] == s.of(2)
+    assert p.machines[b].items[0] == s
+}
+
+test "covers remember latch values until the opposite threshold is crossed" {
+    let c: Cover = Cover { item: Stack {}, side: 1, spec: CoverType { kind: .Energy, advanced: true }, latch: true, low: 33, high: 66 }
+    c.signal = indicator(c, 32, 100)
+    assert c.signal == 15 && indicator(c, 50, 100) == 15
+    c.signal = indicator(c, 66, 100)
+    assert c.signal == 0 && indicator(c, 50, 100) == 0
+    c.mode = 1
+    c.inverted = true
+    assert indicator(c, 70, 1000) == 15
+    c.latch = false
+    assert indicator(c, 44, 1000) == 10
+}
+
+test "covers use sampled amounts for exact import from a split vanilla inventory" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("wood_crate", 0)
+    fit(mut p, a, 5, "lv_robot_arm")
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 4 }
+    p.machines[a].covers[0].inward = true
+    p.machines[a].covers[0].mode = 1
+    p.machines[a].covers[0].filter = Stack { item: pattern_id("item_filter"), count: 1 }
+    p.machines[a].covers[0].samples[0] = s.of(6)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, 0, true)
+    marrow.sim_set_container(sim, 0, 1, 64, 0, 2, 0, "")
+    for k in 0..2u16 { marrow.sim_set_container_slot(sim, 0, 1, 64, 0, k, to_handle(s), "", 64, true, true) }
+    provide { marrow.SimHost(sim) } {
+        for _ in 0..45 { p.tick() }
+        assert p.machines[a].items[0] == s.of(6)
+        assert from_handle(marrow.WorldRead.container_slot_get(0, 1, 64, 0, 1)) == s.of(2)
+    }
+}
+
+test "covers smart filters read the batch size from each recipe family" {
+    let s: Stack = Stack { item: id_of("gtceu:gold_dust"), count: 1 }
+    for k in 0..3u8 {
+        let kind: u64 = pattern_id(["electrolyzer", "centrifuge", "sifter"][k.to_u64()])
+        let book: RecipeBook = RecipeBook.index(MachineTable {
+            recipes: [MachineRecipe { id: 1, kind, category: 0, ticks: 10, eu: 16, start: 0, outputs: 1, conditions: 1, end: 1 }]
+            stuff: [Stuff { kind: ITEM, what: s.item, amount: 7 }]
+        }, RecipeTags {})
+        let c: Cover = Cover { side: 5, spec: CoverType { kind: .Arm }, item: Stack {}, smart: k, filter: Stack { item: pattern_id("item_smart_filter"), count: 1 } }
+        assert book.filter_amount(c, s, false) == 7
+    }
+}

@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 15
+priv const SAVE_VERSION: u16 = 16
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())

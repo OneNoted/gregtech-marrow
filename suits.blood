@@ -1,0 +1,167 @@
+namespace gregtech
+
+priv const SUIT: str = "gtceu:suit"
+pub const ENGINE_OFF: u8 = 1
+pub const HOVER: u8 = 2
+pub const SHARE: u8 = 4
+pub const NIGHT: u8 = 8
+pub const STEP_OFF: u8 = 16
+pub const LEAP: u8 = 32
+pub const FEET_SLOT: u16 = 36
+pub const CHEST_SLOT: u16 = 38
+priv const HEAD_SLOT: u16 = 39
+priv const SUITS: str = """
+nightvision_goggles|head|goggles|2|0|nightvision_goggles
+electric_jetpack|chest|jetpack|15|0|jetpack
+advanced_electric_jetpack|chest|jetpack|256|0|advanced_jetpack
+liquid_fuel_jetpack|chest|jetpack|1|0|liquid_fuel_jetpack
+nanomuscle_helmet|head|nano|512|15|nano_muscule_suite
+nanomuscle_chestplate|chest|nano|512|40|nano_muscule_suite
+nanomuscle_leggings|legs|nano|512|30|nano_muscule_suite
+nanomuscle_boots|feet|nano|512|15|nano_muscule_suite
+advanced_nanomuscle_chestplate|chest|nano|512|40|advanced_nano_muscle_suite
+quarktech_helmet|head|quark|8192|15|quark_tech_suite
+quarktech_chestplate|chest|quark|8192|48|quark_tech_suite
+quarktech_leggings|legs|quark|8192|30|quark_tech_suite
+quarktech_boots|feet|quark|8192|15|quark_tech_suite
+advanced_quarktech_chestplate|chest|quark|8192|60|advanced_quark_tech_suite
+"""
+priv const WORN: str = """
+face_mask|head|1|bad_hazmat
+rubber_gloves|chest|1|bad_hazmat
+hazmat_headpiece|head|2|hazmat
+hazmat_chestpiece|chest|6|hazmat
+hazmat_leggings|legs|5|hazmat
+hazmat_boots|feet|2|hazmat
+"""
+priv const JETS: str = """
+electric_jetpack|1.0|1.0|0.18|0.1|0.12|0.3|0.08|minecraft:smoke
+advanced_electric_jetpack|2.5|1.3|0.34|0.03|0.13|0.48|0.14|minecraft:cloud
+liquid_fuel_jetpack|1.0|1.0|0.18|0.14|0.1|0.22|0.0|minecraft:large_smoke
+advanced_nanomuscle_chestplate|4.0|1.8|0.4|0.005|0.14|0.8|0.19|
+advanced_quarktech_chestplate|6.0|2.4|0.45|0.0|0.15|0.9|0.21|
+"""
+
+@derive(Copy, Eq)
+pub enum SuitKind {
+    Goggles
+    Jetpack
+    Nano
+    Quark
+}
+
+@derive(Copy)
+pub struct Suit {
+    pub kind: SuitKind
+    pub slot: u8
+    pub use_eu: i64
+    pub cover: u8
+}
+
+@derive(Copy)
+pub struct Jet {
+    pub thirst: f64
+    pub dash: f64
+    pub climb: f64
+    pub sink: f64
+    pub push: f64
+    pub lift: f64
+    pub glide: f64
+    pub smoke: u64
+}
+
+pub struct Wardrobe {
+    pub suits: Map<u64, Suit> = suits()
+    pub jets: Map<u64, Jet> = jets()
+}
+
+priv fn body_slot(word: str) -> u8 {
+    match word { "head" => 0, "chest" => 1, "legs" => 2, _ => 3 }
+}
+
+priv fn suits() -> Map<u64, Suit> {
+    let out: Map<u64, Suit> = Map.new()
+    for c in rows(SUITS) {
+        let kind: SuitKind = match c[2] { "goggles" => .Goggles, "jetpack" => .Jetpack, "nano" => .Nano, _ => .Quark }
+        out.insert(content.id_hash(NS, c[0]), Suit { kind, slot: body_slot(c[1]), use_eu: std.num.parse_i64(c[3]) ?? 0, cover: (std.num.parse_u32(c[4]) ?? 0).to_u8() })
+    }
+    move out
+}
+
+priv fn decimal(s: str) -> f64 {
+    std.num.parse_f64(s) ?? 0.0
+}
+
+priv fn jets() -> Map<u64, Jet> {
+    let out: Map<u64, Jet> = Map.new()
+    for c in rows(JETS) {
+        out.insert(content.id_hash(NS, c[0]), Jet {
+            thirst: decimal(c[1]), dash: decimal(c[2]), climb: decimal(c[3]), sink: decimal(c[4]), push: decimal(c[5]), lift: decimal(c[6]), glide: decimal(c[7])
+            smoke: if c[8].is_empty() { 0 } else { id_of(c[8]) }
+        })
+    }
+    move out
+}
+
+pub fn suit_flags(meta: u32) -> u8 needs { marrow.WorldRead } {
+    let on: [u8; 1] = [0]
+    if meta != 0 && marrow.WorldRead.component_read(meta, id_of(SUIT), mut on) == 1 { on[0] } else { 0 }
+}
+
+pub fn Suit.pieces(s: Suit) -> str {
+    ["helmet", "chestplate", "leggings", "boots"][s.slot.to_u64()].clone()
+}
+
+pub fn Suit.shield(s: Suit, mut worn: Stack, strong: bool) -> bool needs { marrow.WorldWrite } {
+    if s.cover == 0 { return true }
+    let where: str = ["head", "chest", "legs", "feet"][s.slot.to_u64()].clone()
+    let points: f64 = s.cover.to_f64() / (if strong { 5.0 } else { 25.0 })
+    let looks: str = "{\"minecraft:attribute_modifiers\":[{\"type\":\"minecraft:armor\",\"id\":\"minecraft:armor.${s.pieces()}\",\"amount\":${points}d,\"operation\":\"add_value\",\"slot\":\"$where\"},{\"type\":\"minecraft:armor_toughness\",\"id\":\"minecraft:armor.${s.pieces()}\",\"amount\":5.0d,\"operation\":\"add_value\",\"slot\":\"$where\"}]}"
+    let meta: u32 = marrow.WorldWrite.component_intern_snbt(worn.meta, marrow.SNBT_ITEM_COMPONENTS, looks)
+    if meta == marrow.META_ID_INVALID { return false }
+    worn.meta = meta
+    true
+}
+
+pub fn suit_def(id: str, def: content.ItemDef) -> Option<(content.ItemDef, str)> {
+    for c in rows(SUITS) {
+        if c[0] != id { continue }
+        let points: f32 = decimal(c[4]).to_f32() / 25.0
+        return .Some((content.ItemDef { category: content.ITEM_ARMOR, enchantability: 50, armor_slot: content.ARMOR_HEAD + body_slot(c[1]), armor_pts: points, toughness: if points > 0.0 { 5.0 } else { 0.0 }, ..def }, c[5].clone()))
+    }
+    for c in rows(WORN) {
+        if c[0] != id { continue }
+        return .Some((content.ItemDef { category: content.ITEM_ARMOR, enchantability: 10, armor_slot: content.ARMOR_HEAD + body_slot(c[1]), armor_pts: decimal(c[2]).to_f32(), ..def }, c[3].clone()))
+    }
+    .None
+}
+
+priv const SUIT_KEYS: [(str, u16); 6] = [("enable_jetpack", 71), ("armor_hover", 72), ("armor_charging", 78), ("armor_mode_switch", 77), ("enable_step_assist", 39), ("enable_boots", 46)]
+
+pub fn register_suits(mut b: content.ContentPackBuilder) {
+    for (name, key) in SUIT_KEYS {
+        b.add_keybind(NS, name, "GregTech", content.KeybindDef { id_hash: 0, name_off: 0, name_len: 0, category_off: 0, category_len: 0, default_key: key, mod_mask: 0, context: content.KEYCTX_INGAME })
+    }
+}
+
+pub fn write_suits(mut clot: pack.ClotBuilder) {
+    let done: Set<str> = Set.new()
+    for table in [SUITS, WORN] {
+        for c in rows(table) {
+            let look: str = c[c.len() - 1].clone()
+            if !done.insert(look.clone()) { continue }
+            let several: bool = look.contains("suite") || look == "hazmat"
+            let body: str = if several || look == "bad_hazmat" { "${look}_1" } else { look.clone() }
+            let legs: str = if several { ",\"humanoid_leggings\":[{\"texture\":\"$NS:${look}_2\"}]" } else { "" }
+            clot.add_asset("assets/gtceu/equipment/$look.json", "{\"layers\":{\"humanoid\":[{\"texture\":\"$NS:$body\"}]$legs}}")
+        }
+    }
+}
+
+pub fn suit_shield(mut worn: Stack, strong: bool) -> bool needs { marrow.WorldWrite } {
+    for c in rows(SUITS) {
+        if content.id_hash(NS, c[0]) != worn.item { continue }
+        return Suit { kind: .Nano, slot: body_slot(c[1]), use_eu: 0, cover: (std.num.parse_u32(c[4]) ?? 0).to_u8() }.shield(mut worn, strong)
+    }
+    true
+}

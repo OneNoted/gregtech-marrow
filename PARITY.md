@@ -9,7 +9,7 @@ The numbers come from the running original, not from its source.
 | Items | 8,808 | 8,801 |
 | Blocks | 3,920 | 3,914 |
 | Fluids of its own | 435 | 435 |
-| Recipes by hand and in furnaces | 10,783 | 10,769 |
+| Recipes by hand and in furnaces | 10,783 | 10,770 |
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
@@ -24,10 +24,10 @@ An age is done when it can be played from its first item to its last one in surv
 | Age | What it brings | State |
 |---|---|---|
 | 1. Stone | Materials and their forms, ores in the world, rubber trees, stones, hand tools, armour | done |
-| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | nearly done |
-| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | cables, machines, generators, batteries, tools and the blast furnace run |
-| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | open |
-| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | open |
+| 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | works, a play-through in survival is still missing |
+| 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | works, a play-through in survival is still missing |
+| 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | turbines, engines, substation, terminal, prospector and armour work, the rest is in work |
+| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | the large machines, lasers and the active transformer work |
 | 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | open |
 | 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | open |
 
@@ -42,9 +42,12 @@ An age is done when it can be played from its first item to its last one in surv
 - A powered tool in the crafting grid loses durability like a hand tool. It should pay with its charge (Marrow issue 4088).
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
 - The brewery does not brew potions, because a potion is not a fluid here yet.
+- The nano and quark suits do not change their look when an advanced chestplate is worn with them.
+- The portable scanners do nothing yet.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
 
 ## Different on purpose
 
 - The original's veins are laid out with other random numbers, so the same seed gives other veins of the same kinds.
-- The simulation works differently inside, see `docs/simulation.md`. The results must be the same.
+- The simulation works differently inside. The results must be the same.
+- What the original does with things in a bag every tick is done here every tenth tick with ten times the amount.

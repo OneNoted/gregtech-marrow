@@ -1,0 +1,47 @@
+# Items that do something
+
+What an item remembers lives in components of its stack. Every component is written with `Stack.mark` or `Stack.note` and read with `component_read` or `component_bytes`.
+
+| Component | Holds | On |
+|---|---|---|
+| `gtceu:charge`, `gtceu:capacity` | EU as 64 bits. The capacity only when it differs from the item's own | everything in `CELLS` (`batteries.blood`) |
+| `gtceu:active` | 1 while switched on | batteries that charge the bag, magnets, nano saber |
+| `gtceu:mode` | one number | which filter a magnet uses |
+| `gtceu:uses` | uses left | spray cans, matchbox |
+| `gtceu:open` | 1 while the lid is open | lighters |
+| `gtceu:fluid` | fluid and amount | cells, lighters, the fuel jetpack |
+| `gtceu:area` | columns, rows, layers to each side | powered tools that dig an area |
+| `gtceu:circuit` | the setting, 1 to 32. No component means 0 | programmed circuit |
+| `gtceu:filter` | the whole setup of a filter | filters and magnets |
+| `gtceu:card` | settings and covers of a machine | machine memory card |
+| `gtceu:suit` | one bit each for engine off, hover, sharing, night vision, step assist off, leaping | powered armour |
+
+Two of them hold stacks (`filter`, `card`). A stack inside a component keeps its own components as bytes, because the numbers the game gives them change with every start (`put_metas`, `take_metas`).
+
+## One walk through every bag
+
+`Mod.mind_pockets` looks into every bag once in 10 ticks, each player on another tick. It charges tools from batteries that are switched on, pulls items to magnets, burns the nano saber's charge and minds the suit. What the original does every tick is done here ten times as much every tenth tick, which costs a tenth and writes a tenth of the stacks.
+
+## Windows of things in the hand
+
+A window that only shows and sets one value opens with one byte (`open_sheet`): the area of a tool, the setting of a circuit. The client draws it from the stack it holds and asks for the change. Filters and magnets use the window of a filter cover: the viewer has the face `IN_HAND` instead of the face of a machine.
+
+## The terminal
+
+`Pattern.gaps` lists the empty cells of a structure with the blocks that may go there, in the order of the original: first what a layer still needs, then what the whole structure still needs, then anything that fits. `Mod.build_up` takes them from the bag, prefers a kind it has already used (so that coils stay equal) and turns machines to the outside.
+
+## Prospector
+
+One chunk a tick is read from a snapshot (`Mod.look_under`), section by section from the top. A section without an ore in its palette is skipped. The client gets for every column which ores it holds and how many, and paints them into a texture. The topmost ore gives the colour.
+
+## Powered armour
+
+The numbers stand in three tables in `suits.blood`. Armour points change when the charge falls below one use, so `Battery.fill` rewrites them at that point.
+
+Flight belongs to the client, because the game lets the client decide where its player is. `Mod.fly` changes the speed every tick with the formula of the original and tells the server only when flying starts, stops or becomes fast. The server takes the energy, lets the player float and answers when the charge ends. Falls, fire and hits come through `on_combat_damage`.
+
+A step of one block, faster floors and digging in the air without a penalty are attributes and traits of the player, set only when they change.
+
+## Ordinary ores
+
+The original removes the ores of the game itself. `clear_old_ores` in `blobs.blood` replaces their features and the density of the large copper and iron veins with nothing.

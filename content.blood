@@ -227,6 +227,7 @@ pub fn Book.register(book: Book, mut b: content.ContentPackBuilder) fails { BadM
     register_parts(mut b)?
     register_charge_bars(mut b)
     register_gadgets(mut b)
+    register_suits(mut b)
     register_machines(mut b)
     register_miner_pipe(mut b)
     for name in SOUNDS.split(" ") {

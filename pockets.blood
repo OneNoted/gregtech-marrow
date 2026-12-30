@@ -15,12 +15,18 @@ pub fn is_on(meta: u32) -> bool needs { marrow.WorldRead } {
 
 pub fn Battery.fill(b: Battery, mut s: Stack, charge: i64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let step: i64 = std.num.max(b.capacity / 7, 1)
-    let (old, now): (i64, i64) = (charge_of(s.meta) / step, charge / step)
+    let had: i64 = charge_of(s.meta)
+    let (old, now): (i64, i64) = (had / step, charge / step)
     if !s.note(CHARGE, charge) { return false }
-    if !b.provides || old == now { return true }
+    if b.shield > 0 && (had >= b.shield) != (charge >= b.shield) { return suit_shield(mut s, charge >= b.shield) }
+    if !b.shown || old == now { return true }
     let meta: u32 = marrow.WorldWrite.component_intern_snbt(s.meta, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:custom_model_data\":{\"floats\":[${now}.0f]}}")
     if meta != marrow.META_ID_INVALID { s.meta = meta }
     true
+}
+
+priv fn Battery.shares(b: Battery, s: Stack) -> bool needs { marrow.WorldRead } {
+    b.shield > 0 && suit_flags(s.meta) & SHARE != 0
 }
 
 pub fn Mod.switch_on(m: Mod, u: User) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -41,7 +47,7 @@ pub fn Mod.switch_on(m: Mod, u: User) -> bool needs { marrow.WorldRead, marrow.W
     held.item == id_of(SABER) && (!on || charge_of(held.meta) >= SABER_COST) && held.draw_saber(on) && u.hold(held)
 }
 
-priv fn Stack.draw_saber(mut s: Stack, on: bool) -> bool needs { marrow.WorldWrite } {
+pub fn Stack.draw_saber(mut s: Stack, on: bool) -> bool needs { marrow.WorldWrite } {
     let damage: f32 = SABER_DAMAGE + (if on { SABER_BOOST } else { 0.0 })
     let looks: str = "{\"minecraft:custom_model_data\":{\"flags\":[$on]},\"minecraft:attribute_modifiers\":[{\"type\":\"minecraft:attack_damage\",\"id\":\"minecraft:base_attack_damage\",\"amount\":${damage}d,\"operation\":\"add_value\",\"slot\":\"mainhand\"},{\"type\":\"minecraft:attack_speed\",\"id\":\"minecraft:base_attack_speed\",\"amount\":-2.0d,\"operation\":\"add_value\",\"slot\":\"mainhand\"}]}"
     let meta: u32 = marrow.WorldWrite.component_intern_snbt(s.meta, marrow.SNBT_ITEM_COMPONENTS, looks)
@@ -55,14 +61,20 @@ pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marro
     let count: u64 = std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64()
     for n in 0..count {
         if (m.plant.clock + players[n].to_u64()) % POCKET_BEAT != 0 { continue }
+        m.mind_suits(players[n])
         for slot in 0..BAG {
             let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
             if s.count != 1 { continue }
             let .Some(b) = battery_of(m.plant.rigs.cells, s) else { continue }
+            if b.shares(s) {
+                let spent: i64 = m.charge_pockets(players[n], b, charge_of(s.meta), slot)
+                if spent > 0 && b.fill(mut s, charge_of(s.meta) - spent) { let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s)) }
+                continue
+            }
             if !is_on(s.meta) { continue }
             let charge: i64 = charge_of(s.meta)
             if b.provides {
-                let spent: i64 = m.charge_pockets(players[n], b, charge)
+                let spent: i64 = m.charge_pockets(players[n], b, charge, BAG)
                 if spent == 0 || !b.fill(mut s, charge - spent) { continue }
             } else if magnet_of(s.item) is .Some(magnet) {
                 if charge < magnet.cost || !m.pull(players[..count], n, magnet, s) || !b.fill(mut s, charge - magnet.cost) { continue }
@@ -75,15 +87,16 @@ pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marro
     }
 }
 
-priv fn Mod.charge_pockets(m: Mod, player: u32, from: Battery, charge: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
-    let limit: i64 = std.num.min(charge, volts(from.tier) * POCKET_BEAT.to_i64())
+priv fn Mod.charge_pockets(m: Mod, player: u32, from: Battery, charge: i64, own: u16) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let limit: i64 = if own < BAG { charge } else { std.num.min(charge, volts(from.tier) * POCKET_BEAT.to_i64()) }
     let left: i64 = limit
     for slot in 0..BAG {
         if left == 0 { break }
+        if slot == own { continue }
         let s: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
         if s.count != 1 { continue }
         let .Some(b) = battery_of(m.plant.rigs.cells, s) else { continue }
-        if b.provides || b.tier > from.tier { continue }
+        if own == BAG && b.provides || !b.rechargeable || b.tier > from.tier { continue }
         let had: i64 = charge_of(s.meta)
         let given: i64 = std.num.min(left, std.num.min(b.capacity - had, volts(b.tier) * POCKET_BEAT.to_i64()))
         if given <= 0 || !b.fill(mut s, had + given) || !marrow.WorldWrite.set_player_slot(player, slot, to_handle(s)) { continue }

@@ -30,6 +30,11 @@ pub struct Mod {
     pub window: Window = Window {}
     pub listeners: Vec<Listener> = []
     pub prospects: Vec<Prospect> = []
+    pub wardrobe: Wardrobe = Wardrobe {}
+    pub flyers: Vec<Flyer> = []
+    pub recruits: Vec<ai.EntityId> = []
+    pub paces: Map<u32, f64> = Map.new()
+    pub flight: Flight = Flight {}
     pub ore_names: OreNames = OreNames {}
     pub ears: Ears = Ears {}
     pub tips: Tips = Tips {}
@@ -285,6 +290,10 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.viewers.clear()
     m.listeners.clear()
     m.prospects.clear()
+    m.flyers.clear()
+    m.recruits.clear()
+    m.paces.clear()
+    m.flight = Flight {}
     m.ore_names = OreNames {}
     m.faces.sent.clear()
     m.faces.visible.clear()

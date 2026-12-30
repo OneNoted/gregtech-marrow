@@ -57,6 +57,15 @@ pub fn Plant.mallet(mut p: Plant, i: u32, player: u32, sneaks: bool) -> bool nee
     true
 }
 
+pub fn Plant.hush(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+    let r: view Rig = p.rig(i)
+    if r.recipes.is_empty() || !(r.job is .Steam | .Electric | .Grid) && r.pattern is .None { return false }
+    let quiet: bool = !p.machines[i.to_u64()].quiet
+    p.machines[i.to_u64()].quiet = quiet
+    say(player, "gtceu.machine.muffle.${if quiet { "on" } else { "off" }}")
+    true
+}
+
 pub fn Plant.pour_down(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
     let on: bool = !p.machines[i.to_u64()].pours
     p.machines[i.to_u64()].pours = on
@@ -72,6 +81,7 @@ pub fn Mod.use_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs {
     let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
     let done: bool = match m.kinds[held.kind].like {
         "wrench" => m.plant.wrench(i, side, sneaks),
+        "hammer" => m.plant.hush(i, ev.player_id),
         "mallet" => m.plant.mallet(i, ev.player_id, sneaks),
         "screwdriver" if m.plant.rig(i).store != .None && side == m.plant.machines[i.to_u64()].side.to_u64() => { m.plant.store_switch(i, 5); true },
         "screwdriver" => m.plant.resize_area(i, m.user_of(ev), sneaks) || m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),

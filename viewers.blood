@@ -12,6 +12,8 @@ pub const ASK_PANEL: u8 = 4
 pub const ASK_COVER: u8 = 5
 pub const ASK_AREA: u8 = 6
 pub const ASK_CIRCUIT: u8 = 7
+pub const ASK_SUIT: u8 = 8
+pub const ASK_FLY: u8 = 9
 
 priv const REACH: f64 = 64.0
 priv const MOST_ASKS: u64 = 64
@@ -177,6 +179,8 @@ priv fn action_of(n: u8) -> Option<storage.SlotAction> {
 pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
     if bytes.len() == 3 && bytes[0] == ASK_AREA { return m.set_area(player, bytes[1], bytes[2] == 1) }
     if bytes.len() == 2 && bytes[0] == ASK_CIRCUIT { return set_circuit(player, bytes[1]) }
+    if bytes.len() == 2 && bytes[0] == ASK_SUIT { return m.turn_suit(player, bytes[1]) }
+    if bytes.len() == 2 && bytes[0] == ASK_FLY { return m.hear_flight(player, bytes[1]) }
     if bytes.len() == 1 && bytes[0] == ASK_CLOSE { m.prospects.retain({ p => p.player != player }) }
     let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
     if bytes.is_empty() { return }

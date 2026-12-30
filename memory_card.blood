@@ -13,6 +13,7 @@ pub struct Settings {
     pub circuit: u8 = 255
     pub open: u8 = 0
     pub shut: u8 = 0
+    pub quiet: bool = false
     pub covers: Vec<Cover> = []
 }
 
@@ -36,7 +37,8 @@ pub fn Plant.settings_of(p: Plant, i: u32) -> Vec<u8> needs { marrow.WorldRead }
     b.push_bytes(names)
     b.push_u64_le(r.id)
     let pipe: u8 = if r.job is .Pipe | .Cable { 1 } else { 0 }
-    for n in [pipe, m.facing, m.side, m.current.automatic, m.current.allow, m.current.circuit ?? 255, m.open, m.shut, m.covers.len().to_u8()] { b.push_byte(n) }
+    let quiet: u8 = if m.quiet { 1 } else { 0 }
+    for n in [pipe, m.facing, m.side, m.current.automatic, m.current.allow, m.current.circuit ?? 255, m.open, m.shut, quiet, m.covers.len().to_u8()] { b.push_byte(n) }
     for c in m.covers { put_cover(mut b, c) }
     b.into_vec()
 }
@@ -53,6 +55,7 @@ pub fn read_settings(bytes: [u8], names: ([u8]) -> Map<u32, u32>) -> Settings fa
     s.circuit = small(mut r)?
     s.open = small(mut r)?
     s.shut = small(mut r)?
+    s.quiet = small(mut r)? == 1
     if s.facing >= 6 || s.side >= 6 { fail BadSave {} }
     let types: Map<u64, CoverType> = cover_types()
     for _ in 0..std.num.min(small(mut r)?, 6) { s.covers.push(read_cover(mut r, metas, types)?) }
@@ -129,6 +132,7 @@ priv fn Mod.apply_settings(mut m: Mod, u: User, i: u32, s: Settings) needs { mar
     } else if !s.pipe {
         if m.plant.can_face(i, s.facing.to_u64()) { m.plant.machines[n].facing = s.facing }
         m.plant.machines[n].side = s.side
+        m.plant.machines[n].quiet = s.quiet
         m.plant.machines[n].current.automatic = s.automatic
         m.plant.machines[n].current.allow = s.allow
         if s.circuit <= 32 && m.plant.rig(i).takes_circuit() { m.plant.machines[n].current.circuit = .Some(s.circuit) }
@@ -174,6 +178,7 @@ pub fn Rigs.card_lines(rigs: Rigs, meta: u32, open: bool) -> Vec<str> needs { ma
         if r.items_out > 0 { out.push(s.outlet_line(1, "item")) }
         if r.tanks.len() > r.fluids_in { out.push(s.outlet_line(2, "fluid")) }
     }
+    if !r.recipes.is_empty() { out.push(filled(localized("behaviour.setting.tooltip.muffled"), [localized("behaviour.memory_card.${if s.quiet { "enabled" } else { "disabled" }}")])) }
     if s.circuit <= 32 { out.push("${localized("behaviour.setting.tooltip.circuit_config")}§e${s.circuit}") }
     let wanted: Vec<Stack> = s.needs_items()
     if wanted.is_empty() { return move out }

@@ -134,7 +134,15 @@ pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool, own: Told 
     for line in own.more { t.shown.push(line.clone()) }
 }
 
+priv const SUIT_LINES: [(str, u8, bool); 5] = [("message.nightvision.", NIGHT, true), ("message.step_assist.", STEP_OFF, false), ("hud.engine_enabled|", ENGINE_OFF, false), ("hud.hover_mode|", HOVER, true), ("energy_share.tooltip|", SHARE, true)]
+
 priv fn as_it_is(line: str, meta: u32) -> str needs { marrow.WorldRead } {
+    if line.contains("{metaarmor.") {
+        for (part, bit, normal) in SUIT_LINES {
+            if !line.contains(part) { continue }
+            return if (suit_flags(meta) & bit != 0) == normal { line.replace("disabled}", "enabled}") } else { line.replace("enabled}", "disabled}") }
+        }
+    }
     if meta == 0 || !line.contains("{behavio") && !line.contains("{metaitem.int_circuit") { return line.clone() }
     if line.contains("behavior.item_magnet.") && is_on(meta) { return line.replace("disabled", "enabled") }
     for one in ["{behaviour.paintspray.uses|", "{behaviour.lighter.uses|", "{metaitem.int_circuit.configuration|"] {

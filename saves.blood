@@ -3,7 +3,7 @@ namespace gregtech
 pub struct BadSave {}
 
 priv const SAVE_MAGIC: u32 = 0x4c505447
-priv const SAVE_VERSION: u16 = 16
+priv const SAVE_VERSION: u16 = 17
 
 priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
     b.push_u16_le(all.len().to_u16())
@@ -43,7 +43,7 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64, c
     b.push_u64_le(m.energy.to_u64())
     b.push_byte(if m.boiler.dry { 1 } else { 0 })
     b.push_u64_le(m.boiler.burns)
-    for v in [m.open, m.shut, if m.pours { 1 } else { 0 }] { b.push_byte(v) }
+    for v in [m.open, m.shut, (if m.pours { 1 } else { 0 }) + (if m.quiet { 2 } else { 0 })] { b.push_byte(v) }
     m.drill.put(mut b)
     put_stacks(mut b, m.items)
     put_tanks(mut b, m.tanks)
@@ -168,7 +168,8 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         p.machines[i].energy = energy
         p.machines[i].open = open
         p.machines[i].shut = shut
-        p.machines[i].pours = pours != 0
+        p.machines[i].pours = pours & 1 != 0
+        p.machines[i].quiet = pours & 2 != 0
         p.machines[i].drill = move drill
         p.machines[i].read_rest(mut r, metas)?
         read_assembly(mut p.machines[i], mut r, p.clock)?

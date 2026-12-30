@@ -1,0 +1,91 @@
+namespace gregtech
+
+priv fn wearer(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 5.0, y: 64.0, z: 5.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, air: 300, ..marrow.player_vitals_empty() }))
+}
+
+priv fn charged(id: str, charge: i64) -> Stack needs { marrow.WorldRead, marrow.WorldWrite } {
+    let s: Stack = Stack { item: id_of("gtceu:$id"), count: 1 }
+    let .Some(b) = battery_of(batteries(), s) else { return Stack {} }
+    if b.fill(mut s, charge) { s } else { Stack {} }
+}
+
+priv fn worn(slot: u16) -> Stack needs { marrow.WorldRead } {
+    from_handle(marrow.WorldRead.player_slot_get(7, slot))
+}
+
+test "every suit has a battery, a place on the body and a look" {
+    let cells: Map<u64, Battery> = batteries()
+    let w: Wardrobe = Wardrobe {}
+    assert w.suits.len() == 14 && w.jets.len() == 5
+    for id in w.jets.keys_view() { assert w.suits.contains(id) }
+    for id in w.suits.keys_view() { assert cells.contains(id) != (id == id_of("gtceu:liquid_fuel_jetpack")) }
+    let .Some((head, look)) = suit_def("hazmat_headpiece", item_def(1, 220, false)) else { assert false; return }
+    assert head.armor_slot == content.ARMOR_HEAD && head.armor_pts == 2.0 && head.durability == 220 && look == "hazmat"
+    let .Some((chest, _)) = suit_def("advanced_quarktech_chestplate", item_def(1, 0, false)) else { assert false; return }
+    assert chest.armor_slot == content.ARMOR_HEAD + 1 && chest.armor_pts > 2.39 && chest.armor_pts < 2.41
+}
+
+test "keys turn the parts of a suit on and off" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let _ = marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(charged("electric_jetpack", 1000)))
+        let _ = marrow.WorldWrite.set_player_slot(7, FEET_SLOT, to_handle(charged("quarktech_boots", 0)))
+        for (key, slot, flags) in [(0u8, CHEST_SLOT, ENGINE_OFF), (1, CHEST_SLOT, ENGINE_OFF | HOVER), (0, CHEST_SLOT, HOVER), (2, CHEST_SLOT, HOVER), (4, FEET_SLOT, STEP_OFF), (5, FEET_SLOT, STEP_OFF | LEAP), (3, FEET_SLOT, STEP_OFF | LEAP)] {
+            m.on_ask(7, [ASK_SUIT, key])
+            assert suit_flags(worn(slot).meta) == flags
+        }
+        assert charge_of(worn(CHEST_SLOT).meta) == 1000
+    }
+}
+
+test "a jetpack burns energy only while it flies and stops when it is empty" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let _ = marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(charged("advanced_electric_jetpack", 10000)))
+        m.mind_suits(7)
+        assert charge_of(worn(CHEST_SLOT).meta) == 10000
+        m.on_ask(7, [ASK_FLY, 1])
+        m.mind_suits(7)
+        assert charge_of(worn(CHEST_SLOT).meta) == 7440
+        m.on_ask(7, [ASK_FLY, 3])
+        m.mind_suits(7)
+        assert charge_of(worn(CHEST_SLOT).meta) == 1040
+        m.mind_suits(7)
+        assert charge_of(worn(CHEST_SLOT).meta) == 0 && m.flyers[0].flying
+        m.mind_suits(7)
+        assert !m.flyers[0].flying
+    }
+}
+
+test "suits take the hit from their charge, boots take the fall, quark does not burn" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    wearer(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let _ = marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(charged("nanomuscle_chestplate", 10000)))
+        assert !m.soften(7, 0, 9.0)
+        assert charge_of(worn(CHEST_SLOT).meta) == 10000 - 51 * 2
+        assert !m.soften(7, marrow.COMBAT_FLAG_BYPASSES_ARMOR, 9.0) && charge_of(worn(CHEST_SLOT).meta) == 9898
+        assert !m.soften(7, marrow.COMBAT_FLAG_IS_FIRE, 1.0)
+        let _ = marrow.WorldWrite.set_player_slot(7, CHEST_SLOT, to_handle(charged("quarktech_chestplate", 0)))
+        assert m.soften(7, marrow.COMBAT_FLAG_IS_FIRE, 1.0)
+    }
+}
+
+test "flying straight ahead turns with the view and stays as slow as the original" {
+    let views: [(f32, f64, f64); 3] = [(0.0, 0.0, 0.0064), (90.0, -0.0064, 0.0), (180.0, 0.0, -0.0064)]
+    for (yaw, x, z) in views {
+        let v: marrow.Vec3d = marrow.Vec3d { x: 0.0, y: 0.0, z: 0.0 }
+        push_ahead(mut v, 0.0, 0.08, yaw)
+        assert std.f64.abs(v.x - x) < 0.000001 && std.f64.abs(v.z - z) < 0.000001
+    }
+}

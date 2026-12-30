@@ -43,7 +43,7 @@ pub fn Plant.heard_from(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
         let c: marrow.Vec3d = s.cell.middle()
         let (x, y, z): (f64, f64, f64) = (c.x - at.x, c.y - at.y, c.z - at.z)
         let far: f64 = x * x + y * y + z * z
-        if s.dim != dim || far > EARSHOT * EARSHOT { continue }
+        if s.dim != dim || far > EARSHOT * EARSHOT || p.machines[i.to_u64()].quiet { continue }
         let sound: u64 = p.hum_of(i)
         if sound != 0 { near.push((far, i, sound)) }
     }

@@ -103,7 +103,7 @@ pub fn Mod.on_crafted(m: Mod, ev: marrow.EventContext) needs { marrow.WorldRead,
         let .Some(b) = battery_of(m.plant.rigs.cells, source) else { continue }
         if m.tools.contains(source.item) { continue }
         let made: Stack = Stack { item: ev.item_hash, count: 1, meta: marrow.event_item_meta_id(ev) }
-        if made.note(CHARGE, b.charge(source)) && made.note(CAPACITY, b.capacity) { let _ = marrow.WorldWrite.item_crafted_set_meta(made.meta) }
+        if kind.fill(mut made, b.charge(source)) && made.note(CAPACITY, b.capacity) { let _ = marrow.WorldWrite.item_crafted_set_meta(made.meta) }
         return
     }
 }

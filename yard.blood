@@ -67,6 +67,8 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Data, marrow.Net, marrow.WorldRe
     m.serve_ears()
     m.serve_eyes()
     m.serve_faces()
+    m.mind_ground()
+    m.arm_recruits()
     m.mind_pockets()
     m.serve_prospects()
 }
@@ -170,6 +172,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Gpu, marrow.Net, marrow.Ui, marr
 pub fn on_hud_2d() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Gpu, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
+        if !m.window.seen { m.draw_suit_lines() }
         if m.window.seen {
             match m.window.sheet { AREA_MARK => m.draw_area(), SETTINGS_MARK => m.draw_settings(), PROSPECT_MARK => m.draw_chart(), _ => {} }
         }
@@ -185,6 +188,8 @@ pub fn on_player_leave() needs { marrow.Core, marrow.WorldWrite } {
     with_mod { m =>
         m.close(ev.player_id)
         let _ = m.faces.sent.remove(ev.player_id)
+        m.prospects.retain({ p => p.player != ev.player_id })
+        m.flyers.retain({ f => f.player != ev.player_id })
         if m.listeners.find_index({ l => l.player == ev.player_id }) is .Some(at) { let _ = m.listeners.swap_remove(at) catch { _ => return } }
     }
 }

@@ -13,6 +13,7 @@ titanium_fluid_cell|128000|titanium|
 tungsten_steel_fluid_cell|512000|tungsten_steel|
 invar_lighter|100|||butane propane
 platinum_lighter|1000|||butane propane
+liquid_fuel_jetpack|16000|||naphtha sulfuric_light_fuel methanol ethanol octane bio_diesel light_fuel diesel cetane_boosted_diesel rocket_fuel gasoline high_octane_gasoline toluene oil_light oil_medium
 """
 
 pub struct Vessel {

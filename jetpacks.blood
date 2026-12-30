@@ -1,0 +1,139 @@
+namespace gregtech
+
+pub struct Flight {
+    pub sent: u8 = 0
+    pub spring: f64 = 0.0
+}
+
+pub fn on_client_tick() needs { marrow.Core, marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
+    with_mod { m => m.fly() }
+}
+
+priv fn ask_suit(kind: u8, what: u8) needs { marrow.Net } {
+    let _ = marrow.Net.send_server(id_of(TO_SERVER), [kind, what])
+}
+
+priv fn Mod.fly(mut m: Mod) needs { marrow.Input, marrow.InputWrite, marrow.Net, marrow.WorldRead } {
+    let who: ai.EntityId = marrow.WorldRead.local_player_entity()
+    let .Some(body) = marrow.WorldRead.entity_get(who) else { return }
+    let me: u32 = (who.bits & std.u32.MAX.to_u64()).to_u32()
+    for n in 0..SUIT_KEYS.len() { if marrow.Input.keybind_just_pressed(content.id_hash(NS, SUIT_KEYS[n].0)) { ask_suit(ASK_SUIT, n.to_u8()) } }
+    let (jump, sneak, forward): (bool, bool, bool) = (marrow.Input.action_down(marrow.ACTION_JUMP), marrow.Input.action_down(marrow.ACTION_SNEAK), marrow.Input.action_down(marrow.ACTION_FORWARD))
+    let sprint: bool = body.flags & marrow.ENTITY_FLAG_SPRINTING != 0
+    let ground: bool = body.flags & marrow.ENTITY_FLAG_ON_GROUND != 0
+    let wet: bool = body.flags & marrow.ENTITY_FLAG_IN_WATER != 0
+    let v: marrow.Vec3d = body.vel
+    let changed: bool = false
+    let now: u8 = 0
+    if m.worn_at(me, CHEST_SLOT) is .Some((s, suit)) {
+        if m.wardrobe.jets.lookup(s.item) is .Some(jet) {
+            if m.jet_ready(s, suit) && !ground && suit_flags(s.meta) & ENGINE_OFF == 0 {
+                changed = jet.steer(mut v, suit_flags(s.meta) & HOVER != 0, jump, sneak, sprint, wet, body.yaw)
+                if changed { now = 1 + (if sprint { 2 } else { 0 }) }
+            }
+        }
+    }
+    if m.worn_at(me, FEET_SLOT + 1) is .Some((s, suit)) {
+        if suit.kind == .Quark && charge_of(s.meta) >= suit.use_eu / 100 && run(mut v, sprint && forward, ground, wet, jump, sneak, body.yaw) { changed = true }
+    }
+    if m.worn_at(me, FEET_SLOT) is .Some((s, suit)) {
+        if suit.kind == .Quark && suit_flags(s.meta) & LEAP != 0 && m.flight.leap(mut v, ground, wet, jump, charge_of(s.meta) >= suit.use_eu / 100) { changed = true }
+    }
+    if changed { let _ = marrow.InputWrite.local_player_set_velocity(v.x.to_f32(), v.y.to_f32(), v.z.to_f32(), marrow.LOCAL_VEL_SET | marrow.LOCAL_VEL_RESET_FALL_DISTANCE) }
+    if now != m.flight.sent { m.flight.sent = now; ask_suit(ASK_FLY, now) }
+}
+
+priv fn Mod.jet_ready(m: Mod, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead } {
+    if s.item == id_of("gtceu:liquid_fuel_jetpack") { fluid_in(s.meta).1 > 0 } else { charge_of(s.meta) >= suit.use_eu }
+}
+
+pub fn push_ahead(mut v: marrow.Vec3d, side: f64, ahead: f64, yaw: f32) {
+    let size: f64 = std.f64.sqrt(side * side + ahead * ahead)
+    if size < 0.0000001 { return }
+    let turn: f64 = yaw.to_f64() * std.f64.PI / 180.0
+    let (s, c): (f64, f64) = (std.f64.sin(turn), std.f64.cos(turn))
+    v.x += (side * c - ahead * s) * size
+    v.z += (ahead * c + side * s) * size
+}
+
+pub fn Jet.steer(j: Jet, mut v: marrow.Vec3d, hover: bool, jump: bool, sneak: bool, sprint: bool, wet: bool, yaw: f32) -> bool needs { marrow.Input } {
+    let moved: bool = hover || jump
+    if moved {
+        let aim: f64 = if hover { if jump && sneak { j.sink } else if jump { j.climb } else if sneak { -j.climb } else { -j.sink } } else if sneak { 0.0 } else { j.lift * (if wet { 0.4 } else { 1.0 }) }
+        v.y = std.num.min(v.y + j.push * (if v.y < 0.3 { 2.5 } else { 1.0 }), aim)
+    }
+    let glide: f64 = if sneak { j.glide * 0.5 } else { j.glide }
+    let (side, ahead): (f64, f64) = (0.0, 0.0)
+    if marrow.Input.action_down(marrow.ACTION_FORWARD) { ahead += if sprint { glide * j.dash } else { glide } }
+    if marrow.Input.action_down(marrow.ACTION_BACK) { ahead -= glide * 0.8 }
+    if marrow.Input.action_down(marrow.ACTION_LEFT) { side += glide }
+    if marrow.Input.action_down(marrow.ACTION_RIGHT) { side -= glide }
+    push_ahead(mut v, side, ahead, yaw)
+    moved || side != 0.0 || ahead != 0.0
+}
+
+priv fn run(mut v: marrow.Vec3d, sprint: bool, ground: bool, wet: bool, jump: bool, sneak: bool, yaw: f32) -> bool {
+    if sprint && (ground || wet) {
+        let speed: f64 = if wet { 0.1 } else { 0.25 }
+        push_ahead(mut v, 0.0, std.f64.sqrt(speed), yaw)
+        if wet && jump { v.y += 0.1 }
+        return true
+    }
+    if !wet || !jump && !sneak { return false }
+    if sneak { v.y -= 0.085 }
+    if jump { v.y += 0.085 }
+    true
+}
+
+pub fn Flight.leap(mut f: Flight, mut v: marrow.Vec3d, ground: bool, wet: bool, jump: bool, full: bool) -> bool needs { marrow.Net } {
+    if full && ground { f.spring = 1.0 }
+    if v.y < 0.0 || f.spring <= 0.0 || wet { return false }
+    if !jump {
+        if f.spring < 1.0 { f.spring = 0.0 }
+        return false
+    }
+    if f.spring == 1.0 {
+        v.x *= 3.6
+        v.z *= 3.6
+        ask_suit(ASK_FLY, 4)
+    }
+    v.y += f.spring * 0.32
+    f.spring *= 0.7
+    true
+}
+
+pub fn Mod.draw_suit_lines(m: Mod) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    let me: u32 = (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32()
+    let .Some((s, suit)) = m.worn_at(me, CHEST_SLOT) else { return }
+    let lines: Vec<str> = []
+    if s.item == id_of("gtceu:liquid_fuel_jetpack") {
+        let amount: u32 = fluid_in(s.meta).1
+        if amount == 0 { return }
+        lines.push(filled(localized("metaarmor.hud.fuel_lvl"), [percent(amount.to_f64(), FUEL_TANK.to_f64())]))
+    } else {
+        let .Some(b) = battery_of(m.plant.rigs.cells, s) else { return }
+        if charge_of(s.meta) == 0 { return }
+        lines.push(filled(localized("metaarmor.hud.energy_lvl"), [percent(charge_of(s.meta).to_f64(), b.capacity.to_f64())]))
+    }
+    if m.wardrobe.jets.contains(s.item) {
+        for line in flight_lines(s.meta, suit) { lines.push(line.clone()) }
+    }
+    for n in 0..lines.len() { write_text("gt.suit.$n", lines[n], 1.0, 1.0 + 9.0 * n.to_f32(), 1.0, WHITE_INK) }
+}
+
+priv fn percent(part: f64, all: f64) -> str {
+    let tenths: i64 = std.f64.round(part * 1000.0 / all).to_i64()
+    "${tenths / 10}.${tenths % 10}%"
+}
+
+priv fn switch_word(on: bool) -> str needs { marrow.Assets } {
+    localized("metaarmor.hud.status.${if on { "enabled" } else { "disabled" }}")
+}
+
+pub fn flight_lines(meta: u32, suit: Suit) -> Vec<str> needs { marrow.Assets, marrow.WorldRead } {
+    let flags: u8 = suit_flags(meta)
+    let out: Vec<str> = [filled(localized("metaarmor.hud.engine_enabled"), [switch_word(flags & ENGINE_OFF == 0)])]
+    if suit.kind is .Nano | .Quark { out.push(filled(localized("mataarmor.hud.supply_mode"), [switch_word(flags & SHARE != 0)])) }
+    out.push(filled(localized("metaarmor.hud.hover_mode"), [switch_word(flags & HOVER != 0)]))
+    move out
+}

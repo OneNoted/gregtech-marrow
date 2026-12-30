@@ -6,7 +6,7 @@ priv const LIST_HIGH: f32 = 160.0
 priv const LIGHT: u32 = 0xffffff
 priv const DARK: u32 = 0x666666
 priv const CROSSHAIR: u32 = 0xff0000ff
-priv const HOVER: u32 = 0x6c6c6c4b
+priv const HOVERED: u32 = 0x6c6c6c4b
 priv const VANILLA_ORES: str = " coal iron copper gold redstone lapis diamond emerald "
 
 pub struct Chart {
@@ -135,7 +135,7 @@ priv fn Mod.chart_tip(m: Mod, map: marrow.Rect) needs { marrow.Assets, marrow.In
     let (cx, cz): (u64, u64) = (std.f32.floor((mx - map.x) / 16.0).to_u64(), std.f32.floor((my - map.y) / 16.0).to_u64())
     let wide: u64 = c.wide()
     if cx * 16 >= wide || cz * 16 >= wide { return }
-    solid(marrow.rect(map.x + (cx * 16).to_f32(), map.y + (cz * 16).to_f32(), 16.0, 16.0), HOVER)
+    solid(marrow.rect(map.x + (cx * 16).to_f32(), map.y + (cz * 16).to_f32(), 16.0, 16.0), HOVERED)
     let totals: Vec<(u32, u32)> = []
     for n in 0..256u64 {
         for pair in c.cells[(cz * 16 + n / 16) * wide + cx * 16 + n % 16] {

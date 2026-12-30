@@ -1,0 +1,31 @@
+namespace gregtech
+
+priv const ZOMBIES: str = "minecraft:zombie minecraft:husk minecraft:drowned minecraft:zombie_villager minecraft:zombified_piglin"
+priv const ARMED_PERCENT: u64 = 3
+priv const HARD: u8 = 3
+
+pub fn on_entity_spawn() needs { marrow.Core, marrow.WorldRead } {
+    let .Some(ev) = marrow.WorldRead.entity_spawn_event() else { return }
+    if ev.kind != marrow.SPAWN_KIND_FINALIZE || ev.flags & marrow.SPAWN_FLAG_CHUNK_GEN != 0 || !is_zombie(ev.entity_type_hash) { return }
+    with_mod { m => if m.dice.next_u64() % 100 < ARMED_PERCENT && hard(ev.dim) { m.recruits.push(ai.EntityId { bits: ev.player_id.to_u64() }) } }
+}
+
+pub fn is_zombie(kind: u64) -> bool {
+    for name in ZOMBIES.split(" ") { if id_of(name) == kind { return true } }
+    false
+}
+
+priv fn hard(dim: i32) -> bool needs { marrow.WorldRead } {
+    if marrow.WorldRead.world_info(dim) is .Some(w) { w.difficulty == HARD } else { false }
+}
+
+pub fn Mod.arm_recruits(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if m.recruits.is_empty() { return }
+    let saber: Stack = Stack { item: id_of(SABER), count: 1 }
+    if saber.draw_saber(true) {
+        for who in m.recruits {
+            if marrow.WorldWrite.entity_equip_set(who, 0, saber.item, saber.meta, 1) { let _ = marrow.WorldWrite.entity_merge_nbt(who, "{drop_chances:{mainhand:0.0f}}") }
+        }
+    }
+    m.recruits.clear()
+}

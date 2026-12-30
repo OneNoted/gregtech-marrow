@@ -1,0 +1,250 @@
+namespace gregtech
+
+priv const NIGHT_LONG: i32 = 400
+priv const NIGHT_AGAIN: i32 = 240
+priv const NIGHT_COST: i64 = 4
+priv const SAFE_FALL: f32 = 3.2
+priv const STEP_MORE: f64 = 0.4023
+priv const AIR_LOW: i32 = 100
+priv const AIR_MORE: i32 = 200
+priv const FUEL_TANK: u32 = 16000
+priv const CURES: str = "minecraft:poison=10000 minecraft:wither=25000 minecraft:nausea=8000 minecraft:mining_fatigue=12500 minecraft:slowness=9000 minecraft:unluck=5000"
+priv const TELLS: [str; 6] = ["jetpack.flight", "jetpack.hover", "share", "nightvision", "step_assist", "boosted_jump"]
+
+@derive(Copy)
+pub struct Flyer {
+    pub player: u32
+    pub flying: bool = false
+    pub fast: bool = false
+    pub burn: i32 = 0
+    pub traits: u32 = 0
+    pub steps: bool = false
+    pub pace: f64 = 0.0
+}
+
+pub fn Mod.worn_at(m: Mod, player: u32, slot: u16) -> Option<(Stack, Suit)> needs { marrow.WorldRead } {
+    let s: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    let .Some(suit) = m.wardrobe.suits.lookup(s.item) else { return .None }
+    if suit.slot.to_u16() + slot == HEAD_SLOT { .Some((s, suit)) } else { .None }
+}
+
+pub fn Mod.spend(m: Mod, player: u32, slot: u16, worn: Stack, amount: i64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(b) = battery_of(m.plant.rigs.cells, worn) else { return false }
+    let s: Stack = worn
+    b.fill(mut s, std.num.max(0, charge_of(s.meta) - amount)) && marrow.WorldWrite.set_player_slot(player, slot, to_handle(s))
+}
+
+priv fn wear_again(player: u32, slot: u16, s: Stack) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(s))
+}
+
+pub fn Mod.turn_suit(mut m: Mod, player: u32, which: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let slot: u16 = match which { 0 | 1 | 2 => CHEST_SLOT, 3 => HEAD_SLOT, 4 | 5 => FEET_SLOT, _ => return }
+    let .Some((s, suit)) = m.worn_at(player, slot) else { return }
+    let flies: bool = m.wardrobe.jets.contains(s.item)
+    let allowed: bool = match which { 0 | 1 => flies, 2 => flies && suit.kind is .Nano | .Quark, 3 => true, 4 => suit.kind is .Nano | .Quark, _ => suit.kind == .Quark }
+    if !allowed { return }
+    let bit: u8 = 1 << which
+    let flags: u8 = suit_flags(s.meta) ^ bit
+    let on: bool = (flags & bit != 0) != (bit is ENGINE_OFF | STEP_OFF)
+    let line: str = if suit.kind == .Quark { "qts" } else { "nms" }
+    let word: str = if on { "enable" } else { "disable" }
+    if on && which is 2 | 3 && charge_of(s.meta) < NIGHT_COST { return tell_suit(player, "metaarmor.$line.${TELLS[which.to_u64()]}.error") }
+    if !s.mark(SUIT, [flags]) { return }
+    wear_again(player, slot, s)
+    if which == 3 && !on { let _ = cure(player, id_of("minecraft:night_vision")) }
+    tell_suit(player, "metaarmor.${if which > 1 { "$line." } else { "" }}${TELLS[which.to_u64()]}.$word${if which > 2 { "d" } else { "" }}")
+}
+
+priv fn tell_suit(player: u32, key: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_ACTIONBAR | marrow.MSG_FLAG_TRANSLATABLE, key)
+}
+
+pub fn Mod.flyer(mut m: Mod, player: u32) -> u64 {
+    if m.flyers.find_index({ f => f.player == player }) is .Some(n) { return n }
+    m.flyers.push(Flyer { player })
+    m.flyers.len() - 1
+}
+
+pub fn Mod.hear_flight(mut m: Mod, player: u32, what: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if what == 4 {
+        let .Some((s, suit)) = m.worn_at(player, FEET_SLOT) else { return }
+        if suit.kind == .Quark && suit_flags(s.meta) & LEAP != 0 { let _ = m.spend(player, FEET_SLOT, s, suit.use_eu / 100) }
+        return
+    }
+    let n: u64 = m.flyer(player)
+    m.flyers[n].flying = what & 1 != 0
+    m.flyers[n].fast = what & 2 != 0
+}
+
+pub fn Mod.mind_suits(mut m: Mod, player: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    if m.worn_at(player, HEAD_SLOT) is .Some((s, suit)) { m.mind_helmet(player, v, s, suit) }
+    let traits: u32 = 0
+    if m.worn_at(player, CHEST_SLOT) is .Some((s, suit)) {
+        if m.wardrobe.jets.lookup(s.item) is .Some(jet) {
+            traits = marrow.TRAIT_NO_AIR_MINE_PENALTY | marrow.TRAIT_NO_WATER_MINE_PENALTY
+            if m.burn_fuel(player, jet, s, suit) {
+                traits |= marrow.TRAIT_ALLOW_FLOATING
+                if jet.smoke != 0 && m.flyers[m.flyer(player)].flying { jet_smoke(player, jet.smoke) }
+            }
+        }
+        if suit.kind == .Quark && marrow.WorldRead.entity_fire_ticks(marrow.player_entity(player)) > 0 { let _ = marrow.WorldWrite.entity_set_fire(marrow.player_entity(player), 0) }
+    }
+    if m.worn_at(player, FEET_SLOT + 1) is .Some((s, suit)) {
+        let .Some(body) = marrow.WorldRead.entity_get(marrow.player_entity(player)) else { return }
+        if suit.kind == .Quark && body.flags & marrow.ENTITY_FLAG_SPRINTING != 0 && charge_of(s.meta) >= suit.use_eu / 100 { let _ = m.spend(player, FEET_SLOT + 1, s, suit.use_eu / 100) }
+    }
+    let steps: bool = if m.worn_at(player, FEET_SLOT) is .Some((s, _)) { suit_flags(s.meta) & STEP_OFF == 0 } else { false }
+    m.set_traits(player, traits, steps)
+}
+
+priv fn jet_smoke(player: u32, smoke: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(body) = marrow.WorldRead.entity_get(marrow.player_entity(player)) else { return }
+    let look: marrow.Vec3d = look_of(body.yaw, 0.0)
+    let _ = marrow.WorldWrite.spawn_particle(body.dim, smoke, marrow.Vec3d { x: body.pos.x - look.x * 0.4, y: body.pos.y + 0.5, z: body.pos.z - look.z * 0.4 }, marrow.Vec3d { x: 0.1, y: 0.2, z: 0.1 }, 0.02, 8, 0, 0)
+}
+
+priv fn Mod.set_traits(mut m: Mod, player: u32, traits: u32, steps: bool) needs { marrow.WorldWrite } {
+    let n: u64 = m.flyer(player)
+    let who: ai.EntityId = marrow.player_entity(player)
+    if m.flyers[n].traits != traits && marrow.WorldWrite.entity_set_traits(who, traits, 0, 0, 0) { m.flyers[n].traits = traits }
+    if m.flyers[n].steps == steps { return }
+    m.flyers[n].steps = steps
+    let step: u64 = id_of("minecraft:step_height")
+    let _ = if steps { marrow.WorldWrite.entity_attr_modifier_set(who, step, "gtceu:step_assist", STEP_MORE, marrow.ATTR_OP_ADD_VALUE, false) } else { marrow.WorldWrite.entity_attr_modifier_remove(who, step, "gtceu:step_assist") }
+}
+
+pub fn Mod.pace_of(mut m: Mod, state: u32) -> f64 needs { marrow.Data, marrow.WorldRead } {
+    if m.paces.lookup(state) is .Some(pace) { return pace }
+    let block: u64 = id_of(block_name(state))
+    let pace: f64 = if in_tag("c:very_fast_walkable_blocks", block) { 0.6 } else if in_tag("c:fast_walkable_blocks", block) { 0.25 } else if in_tag("c:slow_walkable_blocks", block) { -0.2 } else { 0.0 }
+    m.paces.insert(state, pace)
+    pace
+}
+
+pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let players: [u32; 256] = [0; 256]
+    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
+        let who: ai.EntityId = marrow.player_entity(players[n])
+        let .Some(body) = marrow.WorldRead.entity_get(who) else { continue }
+        let pace: f64 = 0.0
+        if body.flags & marrow.ENTITY_FLAG_ON_GROUND != 0 && body.flags & (marrow.ENTITY_FLAG_IN_WATER | marrow.ENTITY_FLAG_SNEAKING) == 0 {
+            pace = m.pace_of(marrow.WorldRead.get_block(body.dim, std.f64.floor(body.pos.x).to_i32(), std.f64.floor(body.pos.y - 0.00001).to_i32(), std.f64.floor(body.pos.z).to_i32()))
+        }
+        let k: u64 = m.flyer(players[n])
+        if m.flyers[k].pace == pace { continue }
+        m.flyers[k].pace = pace
+        let speed: u64 = id_of("minecraft:movement_speed")
+        let _ = if pace == 0.0 { marrow.WorldWrite.entity_attr_modifier_remove(who, speed, "gtceu:block_speed_boost") } else { marrow.WorldWrite.entity_attr_modifier_set(who, speed, "gtceu:block_speed_boost", pace, marrow.ATTR_OP_ADD_MULTIPLIED_BASE, false) }
+    }
+}
+
+priv fn Mod.burn_fuel(mut m: Mod, player: u32, jet: Jet, s: Stack, suit: Suit) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = m.flyer(player)
+    if !m.flyers[n].flying { return suit_flags(s.meta) & HOVER != 0 }
+    if s.item != id_of("gtceu:liquid_fuel_jetpack") {
+        let cost: i64 = std.f64.round(suit.use_eu.to_f64() * (if m.flyers[n].fast { jet.thirst } else { 1.0 })).to_i64() * POCKET_BEAT.to_i64()
+        m.flyers[n].flying = charge_of(s.meta) >= suit.use_eu && m.spend(player, CHEST_SLOT, s, cost)
+        return m.flyers[n].flying
+    }
+    if m.flyers[n].burn <= 0 {
+        let (fluid, amount): (u64, u32) = fluid_in(s.meta)
+        let .Some((sip, ticks)) = m.fuel_of(fluid, amount) else { m.flyers[n].flying = false; return false }
+        let rest: Stack = s
+        if !rest.fill(fluid, amount - sip) { return false }
+        m.flyers[n].burn += ticks
+        wear_again(player, CHEST_SLOT, rest)
+    }
+    m.flyers[n].burn -= POCKET_BEAT.to_i32()
+    true
+}
+
+pub fn Mod.fuel_of(m: Mod, fluid: u64, amount: u32) -> Option<(u32, i32)> {
+    if amount == 0 { return .None }
+    let .Some(n) = m.plant.book.find(id_of("gtceu:combustion_generator"), [], [RecipeSlot { what: fluid, amount }], .None) else { return .None }
+    let r: MachineRecipe = m.plant.book.table.recipes[n]
+    let sip: u32 = m.plant.book.table.stuff[r.start].amount
+    let runs: u32 = std.num.min(amount / sip, std.num.max(1, (POCKET_BEAT.to_u32() + r.ticks - 1) / r.ticks))
+    .Some((sip * runs, (r.ticks * runs).to_i32()))
+}
+
+priv fn Mod.mind_helmet(m: Mod, player: u32, v: marrow.PlayerVitals, s: Stack, suit: Suit) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let left: i64 = charge_of(s.meta)
+    let active: [marrow.ActiveEffect; 64] = [marrow.active_effect_empty(); 64]
+    let count: u64 = marrow.WorldRead.player_effects(player, mut active).to_u64()
+    if suit_flags(s.meta) & NIGHT != 0 && left >= NIGHT_COST {
+        let ticks: i32 = 0
+        for e in active[..count] {
+            if e.effect_hash == id_of("minecraft:night_vision") { ticks = if e.duration_ticks < 0 { NIGHT_LONG } else { e.duration_ticks } }
+            if e.effect_hash == id_of("minecraft:blindness") { let _ = cure(player, e.effect_hash) }
+        }
+        if ticks <= NIGHT_AGAIN && marrow.WorldWrite.player_effect(player.to_u64(), id_of("minecraft:night_vision"), NIGHT_LONG, 0, true, false) { left -= NIGHT_COST }
+    }
+    if suit.kind == .Quark {
+        for line in CURES.split(" ") {
+            let c: Vec<str> = line.split("=")
+            for e in active[..count] {
+                let cost: i64 = (std.num.parse_i64(c[1]) ?? 0) * (e.amplifier.to_i64() + 1)
+                if e.effect_hash == id_of(c[0]) && left >= cost && cure(player, e.effect_hash) { left -= cost }
+            }
+        }
+        let (small, big): (i64, i64) = (suit.use_eu / 100, suit.use_eu / 10)
+        if v.air < AIR_LOW && left >= small && marrow.WorldWrite.entity_set_air_supply(marrow.player_entity(player), v.air + AIR_MORE) { left -= small }
+        if left >= big && marrow.WorldRead.player_can_eat(player, false) && feed(player) { left -= big }
+    }
+    if left != charge_of(s.meta) { let _ = m.spend(player, HEAD_SLOT, s, charge_of(s.meta) - left) }
+}
+
+priv fn cure(player: u32, effect: u64) -> bool needs { marrow.WorldWrite } {
+    marrow.WorldWrite.player_effect(player.to_u64(), effect, 0, 0, false, false)
+}
+
+priv fn feed(player: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    for slot in 0..36u16 {
+        let food: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
+        if food.is_empty() || marrow.WorldRead.item_food(food.item, food.meta) is .None { continue }
+        let .Some(left) = marrow.WorldWrite.player_consume_stack(player, food.item, food.meta) else { return false }
+        wear_again(player, slot, food.of(food.count - 1))
+        if left.amount > 0 && left.key.bits != food.item { give(player, from_handle(left)) }
+        return true
+    }
+    false
+}
+
+pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let hit: marrow.CombatEventInfo = marrow.Core.combat_info()
+    let .Some(player) = marrow.entity_player_id(ai.EntityId { bits: hit.target_id }) else { return }
+    with_mod { m => if m.soften(player, hit.flags, hit.damage_in) { marrow.Core.cancel_event() } }
+}
+
+pub fn Mod.soften(mut m: Mod, player: u32, flags: u32, damage: f32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let chest: Option<(Stack, Suit)> = m.worn_at(player, CHEST_SLOT)
+    if flags & marrow.COMBAT_FLAG_IS_FALL != 0 { return m.land(player, chest) }
+    if chest is .Some((_, suit)) { if suit.kind == .Quark && flags & marrow.COMBAT_FLAG_IS_FIRE != 0 { return true } }
+    if flags & marrow.COMBAT_FLAG_BYPASSES_ARMOR != 0 { return false }
+    let blow: i64 = std.num.max(1, (damage / 4.0).to_i64())
+    for slot in FEET_SLOT..=HEAD_SLOT {
+        let .Some((s, suit)) = m.worn_at(player, slot) else { continue }
+        let share: i64 = match suit.kind { .Nano => 10, .Quark => 100, _ => continue }
+        let _ = m.spend(player, slot, s, suit.use_eu / share * blow)
+    }
+    false
+}
+
+priv fn Mod.land(mut m: Mod, player: u32, chest: Option<(Stack, Suit)>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let depth: f32 = marrow.WorldRead.player_fall_distance(player)
+    if depth < SAFE_FALL { return false }
+    if m.worn_at(player, FEET_SLOT) is .Some((s, suit)) {
+        let share: i64 = if suit.kind == .Quark { 100 } else { 10 }
+        let _ = m.spend(player, FEET_SLOT, s, suit.use_eu / share * (depth - 1.2).to_i64())
+        return true
+    }
+    let .Some((s, suit)) = chest else { return false }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return false }
+    let full: bool = if s.item == id_of("gtceu:liquid_fuel_jetpack") { m.fuel_of(fluid_in(s.meta).0, fluid_in(s.meta).1) is .Some(_) } else { charge_of(s.meta) >= suit.use_eu }
+    if !m.wardrobe.jets.contains(s.item) || !full || depth < v.health + SAFE_FALL { return false }
+    if s.mark(SUIT, [suit_flags(s.meta) & (255 ^ ENGINE_OFF) | HOVER]) { wear_again(player, CHEST_SLOT, s) }
+    tell_suit(player, "metaarmor.jetpack.emergency_hover_mode")
+    true
+}

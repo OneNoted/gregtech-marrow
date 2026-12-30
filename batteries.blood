@@ -37,6 +37,19 @@ portable_debug_scanner|2|1000000|tool
 prospector.lv|1|100000|tool
 prospector.hv|3|1600000|tool
 prospector.luv|6|1000000000|tool
+nightvision_goggles|1|80000|tool
+electric_jetpack|2|1000000|shown
+advanced_electric_jetpack|3|6400000|tool
+nanomuscle_helmet|3|6400000|tool
+nanomuscle_chestplate|3|6400000|tool
+nanomuscle_leggings|3|6400000|tool
+nanomuscle_boots|3|6400000|tool
+advanced_nanomuscle_chestplate|3|12800000|tool
+quarktech_helmet|5|100000000|tool
+quarktech_chestplate|5|100000000|tool
+quarktech_leggings|5|100000000|tool
+quarktech_boots|5|100000000|tool
+advanced_quarktech_chestplate|6|1000000000|tool
 lv_item_magnet|1|100000|tool
 hv_item_magnet|3|1600000|tool
 """
@@ -47,15 +60,20 @@ pub struct Battery {
     pub capacity: i64
     pub provides: bool
     pub rechargeable: bool
+    pub shown: bool = false
+    pub shield: i64 = 0
 }
 
 priv fn batteries() -> Map<u64, Battery> {
     let out: Map<u64, Battery> = Map.new()
     for c in rows(CELLS) {
+        let shield: i64 = if c[0].contains("nanomuscle") { 512 } else if c[0].contains("quarktech") { 8192 } else { 0 }
         out.insert(content.id_hash(NS, c[0]), Battery {
+            shield
             tier: (std.num.parse_u64(c[1]) ?? 0).to_u8()
             capacity: std.num.parse_i64(c[2]) ?? 0
-            provides: c.len() == 3 || c[3] != "tool"
+            provides: c.len() == 3 || c[3] == "single"
+            shown: c.len() == 3 || c[3] != "tool"
             rechargeable: c.len() == 3 || c[3] != "single"
         })
     }

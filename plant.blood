@@ -73,6 +73,7 @@ pub struct Machine {
     pub came: u8 = 0
     pub before: u8 = 0
     pub pours: bool = false
+    pub quiet: bool = false
 }
 
 pub struct Plant {

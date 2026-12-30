@@ -1,0 +1,247 @@
+namespace gregtech
+
+priv const COLD: u32 = 120
+priv const PIPE_BEAT: u64 = 5
+priv const MOST_CHANNELS: u64 = 9
+
+@derive(Copy)
+pub struct Bearing {
+    pub kelvin: u32
+    pub gas: bool
+    pub acid: bool
+    pub cryo: bool
+    pub plasma: bool
+}
+
+@derive(Copy)
+pub struct FluidFact {
+    pub kelvin: u32
+    pub kind: FluidKind
+    pub acid: bool
+}
+
+@derive(Copy)
+pub struct PipeSize {
+    pub times: u32
+    pub channels: u32
+}
+
+pub fn pipe_size(form: str) -> Option<PipeSize> {
+    match form {
+        "tiny_fluid_pipe" => .Some(PipeSize { times: 1, channels: 1 }),
+        "small_fluid_pipe" => .Some(PipeSize { times: 2, channels: 1 }),
+        "normal_fluid_pipe" => .Some(PipeSize { times: 6, channels: 1 }),
+        "large_fluid_pipe" => .Some(PipeSize { times: 12, channels: 1 }),
+        "huge_fluid_pipe" => .Some(PipeSize { times: 24, channels: 1 }),
+        "quadruple_fluid_pipe" => .Some(PipeSize { times: 2, channels: 4 }),
+        "nonuple_fluid_pipe" => .Some(PipeSize { times: 2, channels: 9 }),
+        _ => .None,
+    }
+}
+
+pub fn fluid_facts(materials: Materials) -> Map<u64, FluidFact> {
+    let out: Map<u64, FluidFact> = Map.new()
+    for m in materials.all {
+        for f in m.fluids { out.insert(id_of(f.id), FluidFact { kelvin: f.kelvin, kind: f.kind, acid: f.acid }) }
+    }
+    move out
+}
+
+pub fn FluidPipe.bearing(p: FluidPipe) -> Bearing {
+    Bearing { kelvin: p.max_kelvin, gas: p.gas, acid: p.acid, cryo: p.cryo, plasma: p.plasma }
+}
+
+pub fn Bearing.holds(b: Bearing, f: FluidFact) -> bool {
+    if f.acid && !b.acid || f.kind is .Plasma && !b.plasma || f.kind is .Gas && !b.gas { return false }
+    if f.kelvin < COLD && !b.cryo { return false }
+    f.kelvin <= b.kelvin
+}
+
+pub fn Machine.opens(m: Machine, side: u64) -> bool {
+    m.open & 1u8 << side.to_u8() != 0
+}
+
+pub fn Machine.shuts(m: Machine, side: u64) -> bool {
+    m.shut & 1u8 << side.to_u8() != 0
+}
+
+priv fn Machine.channel_for(m: Machine, fluid: u64) -> Option<u64> {
+    let free: Option<u64> = .None
+    for back in 0..m.tanks.len() {
+        let n: u64 = m.tanks.len() - 1 - back
+        if m.tanks[n].amount == 0 { free = .Some(n) } else if m.tanks[n].fluid == fluid { return .Some(n) }
+    }
+    free
+}
+
+pub fn Plant.pipe_room(p: Plant, i: u32, from_side: u64, fluid: u64) -> u32 {
+    let m: view Machine = p.machines[i.to_u64()]
+    if !m.opens(from_side) || m.shuts(from_side) { return 0 }
+    let .Some(n) = m.channel_for(fluid) else { return 0 }
+    m.tanks[n].size - m.tanks[n].amount
+}
+
+pub fn Plant.fill_pipe(mut p: Plant, i: u32, from_side: u64, fluid: u64, amount: u32) -> u32 {
+    let moved: u32 = std.num.min(p.pipe_room(i, from_side, fluid), amount)
+    let at: u64 = i.to_u64()
+    let .Some(n) = p.machines[at].channel_for(fluid) else { return 0 }
+    if moved == 0 { return 0 }
+    p.machines[at].tanks[n] = Tank { fluid, amount: p.machines[at].tanks[n].amount + moved, size: p.machines[at].tanks[n].size }
+    p.machines[at].came |= 1u8 << from_side.to_u8()
+    p.wake(i)
+    moved
+}
+
+priv fn neighbour(s: Place, side: u64) -> Place {
+    Place { dim: s.dim, cell: s.cell.step(side, 1) }
+}
+
+priv fn Plant.spread(mut p: Plant, i: u32, n: u64) {
+    let at: u64 = i.to_u64()
+    let s: Place = p.machines[at].spot
+    let t: Tank = p.machines[at].tanks[n]
+    let room: [u32; 6] = [0; 6]
+    let all: u64 = 0
+    let first: u64 = p.dice.next_u64() % 6
+    for k in 0..6u64 {
+        let side: u64 = (first + k) % 6
+        if !p.machines[at].opens(side) || p.machines[at].came & 1u8 << side.to_u8() != 0 { continue }
+        room[side] = std.num.min(p.room_for(neighbour(s, side), opposite(side), t.fluid), t.amount)
+        all += room[side].to_u64()
+    }
+    if all == 0 { return }
+    let most: u64 = std.num.min(t.size / 2, t.amount).to_u64()
+    for k in 0..6u64 {
+        let side: u64 = (first + k) % 6
+        let left: u32 = p.machines[at].tanks[n].amount
+        if room[side] == 0 || left == 0 { continue }
+        let part: u32 = if all > most { std.num.max((room[side].to_u64() * most / all).to_u32(), 1) } else { room[side] }
+        let moved: u32 = p.offer_fluid(neighbour(s, side), opposite(side), t.fluid, std.num.min(part, left))
+        let _ = p.machines[at].tanks[n].drain(moved)
+    }
+}
+
+pub fn Plant.flow(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let at: u64 = i.to_u64()
+    if (p.clock + p.machines[at].offset.to_u64()) % PIPE_BEAT != 0 { return true }
+    if p.endure(i) { return false }
+    let m: view Machine = p.machines[at]
+    let came: u8 = if m.came == 63 { 0 } else { m.came }
+    p.machines[at].came = came
+    let rests: bool = p.machines[at].before == came
+    let holds: bool = false
+    for n in 0..p.machines[at].tanks.len() {
+        if p.machines[at].tanks[n].amount == 0 { continue }
+        holds = true
+        if !rests { continue }
+        p.spread(i, n)
+        p.machines[at].came = 0
+    }
+    let moving: bool = p.machines[at].before != p.machines[at].came
+    p.machines[at].before = p.machines[at].came
+    holds || moving
+}
+
+priv fn cloud(s: Place, kind: str, count: u32) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.spawn_particle(s.dim, id_of(kind), s.cell.middle(), marrow.Vec3d { x: 0.1, y: 0.3, z: 0.1 }, 0.1, count, 0, 0)
+}
+
+priv fn hurt_near(s: Place, far: f64, damage: str, amount: f32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let c: marrow.Vec3d = s.cell.middle()
+    let near: [ai.EntityId; 16] = [ai.EntityId.null(); 16]
+    let reach: f64 = far + 0.5
+    let count: u32 = marrow.WorldRead.entity_query_box(s.dim, marrow.Vec3d { x: c.x - reach, y: c.y - reach, z: c.z - reach }, marrow.Vec3d { x: c.x + reach, y: c.y + reach, z: c.z + reach }, mut near)
+    for n in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[n], id_of(damage), amount, ai.EntityId.null()) }
+}
+
+pub fn burn_damage(kelvin: u32, times: f32, most: f32) -> (str, f32) {
+    if kelvin > 320 { return ("gtceu:heat", std.num.min(std.f32.floor(times * (kelvin - 300).to_f32() / 50.0), most)) }
+    if kelvin < 260 { return ("minecraft:freeze", std.num.min(std.f32.floor(times * (273 - kelvin).to_f32() / 25.0), most)) }
+    ("gtceu:heat", 0.0)
+}
+
+priv fn Plant.lucky(mut p: Plant, one_in: u64) -> bool {
+    p.dice.next_u64() % one_in == 0
+}
+
+priv fn Plant.keep_part(mut p: Plant, i: u32, n: u64, part: u32, of: u32) {
+    let t: Tank = p.machines[i.to_u64()].tanks[n]
+    let left: u32 = (t.amount.to_u64() * part.to_u64() / of.to_u64()).to_u32()
+    p.machines[i.to_u64()].tanks[n] = Tank { fluid: if left == 0 { 0 } else { t.fluid }, amount: left, size: t.size }
+}
+
+priv fn Plant.endure(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let at: u64 = i.to_u64()
+    let bears: Bearing = p.rig(i).bears
+    let s: Place = p.machines[at].spot
+    let slow: bool = (p.clock + p.machines[at].offset.to_u64()) % 20 == 0
+    for n in 0..std.num.min(p.machines[at].tanks.len(), MOST_CHANNELS) {
+        let t: Tank = p.machines[at].tanks[n]
+        if t.amount == 0 || p.machines[at].came == 0 { continue }
+        let .Some(f) = p.rigs.fluids.lookup(t.fluid) else { continue }
+        let leaks: bool = f.kind is .Gas && !bears.gas
+        let melts: bool = f.kind is .Plasma && !bears.plasma
+        let burns: bool = f.kelvin > bears.kelvin && !(f.kind is .Plasma && bears.plasma)
+        let cracks: bool = f.kelvin < COLD && !bears.cryo
+        let rots: bool = f.acid && !bears.acid
+        if !leaks && !melts && !burns && !cracks && !rots { continue }
+        marrow.WorldWrite.play_sound(id_of("minecraft:block.lava.extinguish"), 0, s.dim, s.cell.middle(), 1.0, 1.0, 0)
+        let (harm, amount): (str, f32) = burn_damage(f.kelvin, 2.0, 10.0)
+        if slow && !rots && amount > 0.0 { hurt_near(s, 2.0, harm, amount) }
+        if slow && rots { hurt_near(s, 1.0, "gtceu:chemical", 2.0) }
+        if leaks {
+            cloud(s, "minecraft:smoke", 7)
+            p.keep_part(i, n, 9, 10)
+            if p.lucky(if burns { 3 } else { 7 }) { p.lose(i, 0); let _ = marrow.WorldWrite.explode(s.dim, s.cell.middle().x, s.cell.middle().y, s.cell.middle().z, 1.5, 0, ai.EntityId.null()); return true }
+        }
+        if rots {
+            cloud(s, "minecraft:crit", 3)
+            p.keep_part(i, n, 3, 4)
+            if p.lucky(10) { p.lose(i, 0); return true }
+        }
+        if burns || melts {
+            cloud(s, "minecraft:flame", if melts { 7 } else { 3 })
+            p.keep_part(i, n, 1, 4)
+            if p.lucky(10) { p.lose(i, marrow.WorldRead.block_state_id("minecraft:fire") ?? 0); return true }
+        }
+        if cracks {
+            cloud(s, "minecraft:cloud", 3)
+            p.keep_part(i, n, 1, 4)
+            if p.lucky(10) { p.lose(i, 0); return true }
+        }
+    }
+    false
+}
+
+priv fn Plant.lose(mut p: Plant, i: u32, instead: u32) needs { marrow.WorldWrite } {
+    let s: Place = p.machines[i.to_u64()].spot
+    p.remove(i)
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, instead)
+}
+
+pub fn Plant.takes_pipes(p: Plant, i: u32, side: u64) -> bool {
+    match p.rig(i).job {
+        .Pipe | .Drum => true,
+        .Nothing | .Crate => false,
+        _ => side != p.machines[i.to_u64()].facing.to_u64(),
+    }
+}
+
+pub fn Plant.join(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let bit: u8 = 1u8 << side.to_u8()
+    let at: u64 = i.to_u64()
+    p.machines[at].open = if open { p.machines[at].open | bit } else { p.machines[at].open & (63 ^ bit) }
+    p.wake(i)
+    p.redraw(i)
+    let .Some(other) = p.find(neighbour(p.machines[at].spot, side)) else { return }
+    if p.rig(other).job != .Pipe || p.machines[other.to_u64()].opens(opposite(side)) == open { return }
+    p.join(other, opposite(side), open)
+}
+
+pub fn Plant.lay_pipe(mut p: Plant, i: u32, clicked: Option<u64>) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for side in 0..6u64 {
+        let .Some(other) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        let waits: bool = p.rig(other).job is .Pipe && p.machines[other.to_u64()].opens(opposite(side))
+        if waits || clicked == .Some(side) && p.takes_pipes(other, opposite(side)) { p.join(i, side, true) }
+    }
+}

@@ -7,6 +7,9 @@ pub enum Job {
     SolidBoiler
     LiquidBoiler
     SolarBoiler
+    Pipe
+    Drum
+    Crate
 }
 
 pub struct RecipeKind {
@@ -38,15 +41,38 @@ pub struct Rig {
     pub items_in: u64 = 0
     pub items_out: u64 = 0
     pub tanks: Vec<u32> = []
+    pub bears: Bearing
 }
 
 pub struct Rigs {
     pub all: Vec<Rig>
     pub by_block: Map<u64, u16>
     pub kinds: Vec<RecipeKind>
+    pub fluids: Map<u64, FluidFact>
 }
 
 pub const STEAM_TANK: u32 = 16000
+priv const ANYTHING: Bearing = Bearing { kelvin: std.u32.MAX, gas: true, acid: true, cryo: true, plasma: true }
+priv const DRUMS: str = """
+wood_drum|wood|16000
+bronze_drum|bronze|32000
+steel_drum|steel|64000
+aluminium_drum|aluminium|128000
+stainless_steel_drum|stainless_steel|256000
+gold_drum|gold|32000
+titanium_drum|titanium|512000
+tungsten_steel_drum|tungsten_steel|1024000
+"""
+priv const CRATES: str = """
+wood_crate|27
+bronze_crate|54
+steel_crate|72
+aluminium_crate|90
+stainless_steel_crate|108
+titanium_crate|126
+tungsten_steel_crate|144
+"""
+pub const FLUID_PIPES: [str; 7] = ["tiny_fluid_pipe", "small_fluid_pipe", "normal_fluid_pipe", "large_fluid_pipe", "huge_fluid_pipe", "quadruple_fluid_pipe", "nonuple_fluid_pipe"]
 pub const WATER: u64 = 0
 pub const STEAM: u64 = 1
 pub const FUEL: u64 = 2
@@ -79,6 +105,8 @@ priv fn job_of(kind: str) -> Job {
         "SteamSolidBoiler" => .SolidBoiler,
         "SteamLiquidBoiler" => .LiquidBoiler,
         "SteamSolarBoiler" => .SolarBoiler,
+        "Drum" => .Drum,
+        "Crate" => .Crate,
         _ => .Nothing,
     }
 }
@@ -90,8 +118,37 @@ pub fn Rigs.kind(rigs: Rigs, id: u64) -> Option<view RecipeKind> {
     .None
 }
 
-pub fn Rigs.load() -> Rigs {
-    let rigs: Rigs = Rigs { all: [], by_block: Map.new(), kinds: read_recipe_kinds() }
+priv fn Rigs.push(mut rigs: Rigs, move rig: Rig) {
+    rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
+    rigs.all.push(move rig)
+}
+
+priv fn Rigs.add_pipes(mut rigs: Rigs, materials: Materials) {
+    for m in materials.all {
+        let .Some(pipe) = m.fluid_pipe else { continue }
+        for form in FLUID_PIPES {
+            let .Some(size) = pipe_size(form) else { continue }
+            if m.wood && !(form is "small_fluid_pipe" | "normal_fluid_pipe" | "large_fluid_pipe") { continue }
+            let name: str = "${m.name}_$form"
+            rigs.push(Rig {
+                id: content.id_hash(NS, name), title: name.clone(), name: move name, job: .Pipe, tier: 0, steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: []
+                tanks: Vec.filled(size.channels.to_u64(), pipe.throughput * size.times * 20), bears: pipe.bearing()
+            })
+        }
+    }
+}
+
+priv fn Rig.stock(mut rig: Rig, materials: Materials) {
+    for c in rows(CRATES) { if c[0] == rig.name { rig.items_in = std.num.parse_u64(c[1]) ?? 0 } }
+    for c in rows(DRUMS) {
+        if c[0] != rig.name { continue }
+        rig.tanks = [std.num.parse_u32(c[2]) ?? 0]
+        if materials.find(c[1]) is .Some(m) { if m.fluid_pipe is .Some(pipe) { rig.bears = pipe.bearing() } }
+    }
+}
+
+pub fn Rigs.load(materials: Materials) -> Rigs {
+    let rigs: Rigs = Rigs { all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
     for m in read_machines() {
         let rig: Rig = Rig {
             id: content.id_hash(NS, m.id)
@@ -105,7 +162,9 @@ pub fn Rigs.load() -> Rigs {
             pictures: m.pictures()
             vents: m.steam_powered()
             recipes: []
+            bears: ANYTHING
         }
+        if rig.job is .Drum | .Crate { rig.stock(materials) }
         for r in m.recipes { rig.recipes.push(id_of("$NS:$r")) }
         if rig.job is .Steam {
             let .Some(kind) = rigs.kind(rig.recipes[0]) else { continue }
@@ -122,8 +181,8 @@ pub fn Rigs.load() -> Rigs {
             .LiquidBoiler => rig.tanks = [STEAM_TANK, STEAM_TANK, STEAM_TANK],
             _ => {},
         }
-        rigs.by_block.insert(rig.id, rigs.all.len().to_u16())
-        rigs.all.push(move rig)
+        rigs.push(move rig)
     }
+    rigs.add_pipes(materials)
     move rigs
 }

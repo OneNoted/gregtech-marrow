@@ -104,16 +104,21 @@ priv fn place_of(ev: marrow.EventContext) -> Place {
 
 pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    with_mod { m => let _ = m.plant.settle(place_of(ev), ev.block_hash) }
+    with_mod { m =>
+        let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return }
+        if m.plant.rig(i).job is .Pipe { m.plant.lay_pipe(i, if ev.face < 6 { .Some(opposite(ev.face.to_u64())) } else { .None }) }
+    }
 }
 
 pub fn on_block_break_committed(ev: marrow.BlockBreakCommittedEvent) needs { marrow.Core, marrow.WorldWrite } {
     with_mod { m => if m.plant.find(Place { dim: ev.dim, cell: Cell { x: ev.x, y: ev.y, z: ev.z } }) is .Some(i) { m.plant.clear_out(i) } }
 }
 
-pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
-    if !m.plant.rigs.by_block.contains(ev.block_hash) || ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return false }
+pub fn Mod.on_machine_click(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    if !m.plant.rigs.by_block.contains(ev.block_hash) { return false }
     let .Some(i) = m.plant.settle(place_of(ev), ev.block_hash) else { return false }
+    if m.use_tool(i, ev) { return true }
+    if ev.flags & marrow.BEV_FLAG_SNEAKING != 0 { return false }
     if m.use_bucket(i, ev.player_id, ev.flags & marrow.EV_FLAG_CREATIVE != 0) { return true }
     m.open(ev.player_id, place_of(ev))
 }

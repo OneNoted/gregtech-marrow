@@ -11,7 +11,7 @@ priv fn tags() -> RecipeTags {
 }
 
 priv fn small_plant(recipes: Vec<MachineRecipe>, stuff: Vec<Stuff>) -> Plant {
-    Plant.new(Rigs.load(), RecipeBook.index(MachineTable { recipes: recipes.clone(), stuff: stuff.clone() }, tags()))
+    Plant.new(Rigs.load(Materials.load() catch { _ => Materials { all: [], by_name: Map.new() } }), RecipeBook.index(MachineTable { recipes: recipes.clone(), stuff: stuff.clone() }, tags()))
 }
 
 priv fn hammer_plant(chance: u16) -> Plant {

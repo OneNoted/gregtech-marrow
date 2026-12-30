@@ -51,6 +51,11 @@ pub struct Machine {
     pub work: Work = Work {}
     pub boiler: Boiler = Boiler {}
     pub energy: i64 = 0
+    pub open: u8 = 0
+    pub shut: u8 = 0
+    pub came: u8 = 0
+    pub before: u8 = 0
+    pub pours: bool = false
 }
 
 pub struct Plant {
@@ -143,7 +148,9 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     let busy: bool = match p.rig(i).job {
         .Steam => p.work(i),
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
-        .Nothing => false,
+        .Pipe => p.flow(i),
+        .Drum => p.pour_out(i),
+        .Nothing | .Crate => false,
     }
     p.show(i)
     busy
@@ -159,7 +166,7 @@ priv fn Plant.show(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldW
 
 pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
     let m: view Machine = p.machines[i.to_u64()]
-    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12)
+    let key: (u16, u32) = (m.rig, m.facing.to_u32() | m.roll.to_u32() << 4 | m.side.to_u32() << 8 | m.shown.to_u32() << 12 | m.open.to_u32() << 16)
     let s: Place = m.spot
     let state: Option<u32> = p.states.lookup(key)
     if state is .None {
@@ -169,6 +176,8 @@ pub fn Plant.redraw(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.World
     if state is .Some(id) { marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, id) }
 }
 
+priv const SORTED_SIDES: [u64; 6] = [0, 5, 2, 3, 1, 4]
+
 priv fn Plant.state_name(p: Plant, i: u32) -> str {
     let m: view Machine = p.machines[i.to_u64()]
     let rig: view Rig = p.rig(i)
@@ -177,6 +186,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
     if rig.vents { facts.push("vent=${FACES[m.side.to_u64()]}") }
+    if rig.job is .Pipe { for side in SORTED_SIDES { facts.push("${FACES[side]}=${m.opens(side)}") } }
     if facts.is_empty() { "$NS:${rig.name}" } else { "$NS:${rig.name}[${std.text.join(facts, ",")}]" }
 }
 
@@ -186,7 +196,11 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     let wanted: str = match p.rig(i).job {
         .Steam => "c:steam",
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
-        .Nothing => "",
+        .Drum => {
+            let .Some(f) = p.rigs.fluids.lookup(fluid) else { return false }
+            return p.rig(i).bears.holds(f)
+        },
+        .Nothing | .Pipe | .Crate => return false,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }
@@ -195,8 +209,19 @@ priv fn Plant.burns(p: Plant, i: u32, fluid: u64) -> bool {
     p.book.find(p.rig(i).recipes[0], [], [RecipeSlot { what: fluid, amount: std.u32.MAX }], .None) is .Some(_)
 }
 
+pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
+    let .Some(i) = p.find(to) else { return 0 }
+    if p.rig(i).job is .Pipe { return p.pipe_room(i, from_side, fluid) }
+    for t in 0..p.machines[i.to_u64()].tanks.len() {
+        let holds: Tank = p.machines[i.to_u64()].tanks[t]
+        if !p.gives_away(i, t) && p.accepts_fluid(i, t, fluid) && holds.amount < holds.size { return holds.size - holds.amount }
+    }
+    0
+}
+
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(i) = p.find(to) else { return 0 }
+    if p.rig(i).job is .Pipe { return p.fill_pipe(i, from_side, fluid, amount) }
     let n: u64 = i.to_u64()
     for t in 0..p.machines[n].tanks.len() {
         if p.gives_away(i, t) || !p.accepts_fluid(i, t, fluid) { continue }
@@ -208,6 +233,17 @@ pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, am
         return moved
     }
     0
+}
+
+priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
+    let n: u64 = i.to_u64()
+    let t: Tank = p.machines[n].tanks[0]
+    if !p.machines[n].pours || t.amount == 0 { return false }
+    if (p.clock + p.machines[n].offset.to_u64()) % 5 != 0 { return true }
+    let s: Place = p.machines[n].spot
+    let moved: u32 = p.offer_fluid(Place { dim: s.dim, cell: s.cell.step(DOWN, 1) }, UP, t.fluid, t.amount)
+    let _ = p.machines[n].tanks[0].drain(moved)
+    true
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {

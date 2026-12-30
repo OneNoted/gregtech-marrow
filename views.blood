@@ -15,6 +15,8 @@ pub struct View {
 pub struct Layout {
     pub background: str
     pub slot: str
+    pub size: (f32, f32)
+    pub bag: (f32, f32)
     pub slots: Vec<(f32, f32, str)> = []
     pub tanks: Vec<(f32, f32)> = []
     pub heat: Option<(f32, f32)> = .None
@@ -27,6 +29,8 @@ pub struct Layout {
 }
 
 priv const VIEW_MARK: u8 = 1
+priv const STEAM_WINDOW: (f32, f32) = (176.0, 166.0)
+priv const STEAM_BAG: (f32, f32) = (7.0, 84.0)
 
 pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let m: view Machine = p.machines[i.to_u64()]
@@ -113,6 +117,8 @@ priv fn steam_layout(rig: Rig, kind: RecipeKind, metal: str) -> Layout {
     let l: Layout = Layout {
         background: "base/background_$metal"
         slot: "base/slot_$metal"
+        size: STEAM_WINDOW
+        bag: STEAM_BAG
         bar: "progress_bar/progress_bar_${kind.progress}_$metal"
         bar_at: (x + wide + 10.0, y + std.f32.floor(high / 2.0) - 10.0)
         bar_way: kind.direction.clone()
@@ -127,6 +133,8 @@ priv fn boiler_layout(job: Job, metal: str) -> Layout {
     let l: Layout = Layout {
         background: "base/background_$metal"
         slot: "base/slot_$metal"
+        size: STEAM_WINDOW
+        bag: STEAM_BAG
         tanks: [(83.0, 26.0), (70.0, 26.0)]
         heat: .Some((96.0, 26.0))
         bar_at: (0.0, 0.0)
@@ -149,6 +157,21 @@ priv fn boiler_layout(job: Job, metal: str) -> Layout {
     move l
 }
 
+priv fn crate_layout(slots: u64) -> Layout {
+    let columns: u64 = if slots >= 90 { 18 } else { 9 }
+    let more: u64 = if slots > 3 * columns { (slots - 3 * columns) / columns * 18 } else { 0 }
+    let wide: u64 = if columns == 18 { 162 } else { 0 }
+    let l: Layout = Layout {
+        background: "base/background"
+        slot: "base/slot"
+        bar_at: (0.0, 0.0)
+        size: ((176 + wide).to_f32(), (166 + more).to_f32())
+        bag: ((7 + wide / 2).to_f32(), (82 + more).to_f32())
+    }
+    for n in 0..slots { l.slots.push(((7 + n % columns * 18).to_f32(), (17 + n / columns * 18).to_f32(), "")) }
+    move l
+}
+
 pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     let r: view Rig = rigs.all[rig.to_u64()]
     let metal: str = if r.steel { "steel" } else { "bronze" }
@@ -158,6 +181,7 @@ pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
             .Some(steam_layout(r, kind, metal))
         },
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => .Some(boiler_layout(r.job, metal)),
-        .Nothing => .None,
+        .Crate => .Some(crate_layout(r.items_in)),
+        .Nothing | .Pipe | .Drum => .None,
     }
 }

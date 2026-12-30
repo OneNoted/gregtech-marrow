@@ -43,6 +43,7 @@ priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64) {
     b.push_u64_le(m.energy.to_u64())
     b.push_byte(if m.boiler.dry { 1 } else { 0 })
     b.push_u64_le(m.boiler.burns)
+    for v in [m.open, m.shut, if m.pours { 1 } else { 0 }] { b.push_byte(v) }
     put_stacks(mut b, m.items)
     put_tanks(mut b, m.tanks)
 }
@@ -125,6 +126,7 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         for n in 0..6u64 { words[n] = word(mut r)? }
         let (eu, energy): (i64, i64) = (long(mut r)?.to_i64(), long(mut r)?.to_i64())
         let (dry, burns): (bool, u64) = (small(mut r)? != 0, long(mut r)?)
+        let (open, shut, pours): (u8, u8, u8) = (small(mut r)?, small(mut r)?, small(mut r)?)
         let i: u64 = p.add(place, rig ?? 0, flags[0]).to_u64()
         p.machines[i].roll = flags[1]
         p.machines[i].side = flags[2]
@@ -135,6 +137,9 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         }
         p.machines[i].boiler = Boiler { heat: words[4], cooling: words[5], dry, burns }
         p.machines[i].energy = energy
+        p.machines[i].open = open
+        p.machines[i].shut = shut
+        p.machines[i].pours = pours != 0
         p.machines[i].read_rest(mut r, metas)?
         if rig is .None { p.remove(i.to_u32()) }
     }

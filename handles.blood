@@ -1,0 +1,92 @@
+namespace gregtech
+
+priv const TOLD_ON: str = "behaviour.soft_hammer.enabled"
+priv const TOLD_OFF: str = "behaviour.soft_hammer.disabled_cycle"
+
+pub const HANDLE_TEXTS: str = """
+behaviour.soft_hammer.enabled|Working Enabled
+behaviour.soft_hammer.disabled_cycle|Working Disabled after current cycle
+gtceu.machine.drum.enable_output|Will drain Fluid to downward adjacent Tank
+gtceu.machine.drum.disable_output|Will not drain Fluid
+gtceu.machine.input_from_output_side.allow|Allow Input from Output Side: %s
+gtceu.fluid_pipe.gas_proof|§6Can handle Gases
+"""
+
+priv fn say(player: u32, key: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_ACTIONBAR | marrow.MSG_FLAG_JSON, "{\"translate\":\"$key\"}")
+}
+
+pub fn Work.switch(mut w: Work) -> bool {
+    if w.status is .Paused || w.stop_after {
+        w.stop_after = false
+        if w.status is .Paused { w.status = .Idle }
+        return true
+    }
+    if w.status is .Idle { w.status = .Paused } else { w.stop_after = true }
+    false
+}
+
+priv fn Plant.can_face(p: Plant, i: u32, side: u64) -> bool {
+    match p.rig(i).turn { .Never => false, .Around => side > UP, .Anywhere => true }
+}
+
+pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let at: u64 = i.to_u64()
+    if p.rig(i).job is .Pipe {
+        if sneaks { p.machines[at].shut ^= 1u8 << side.to_u8() } else { p.join(i, side, !p.machines[at].opens(side)) }
+        p.wake(i)
+        return true
+    }
+    if side == p.machines[at].facing.to_u64() {
+        if !p.rig(i).rolls { return false }
+        p.machines[at].roll = (p.machines[at].roll + (if sneaks { 3 } else { 1 })) % 4
+    } else if sneaks {
+        if !p.can_face(i, side) { return false }
+        p.machines[at].facing = side.to_u8()
+        if p.machines[at].side.to_u64() == side { p.machines[at].side = opposite(side).to_u8() }
+    } else {
+        if !p.rig(i).vents { return false }
+        p.machines[at].side = side.to_u8()
+    }
+    p.redraw(i)
+    p.wake(i)
+    true
+}
+
+pub fn Plant.mallet(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+    let at: u64 = i.to_u64()
+    match p.rig(i).job {
+        .Drum => return p.pour_down(i, player),
+        .Steam => {},
+        _ => return false,
+    }
+    say(player, if p.machines[at].work.switch() { TOLD_ON } else { TOLD_OFF })
+    p.wake(i)
+    true
+}
+
+pub fn Plant.pour_down(mut p: Plant, i: u32, player: u32) -> bool needs { marrow.WorldWrite } {
+    let on: bool = !p.machines[i.to_u64()].pours
+    p.machines[i.to_u64()].pours = on
+    say(player, if on { "gtceu.machine.drum.enable_output" } else { "gtceu.machine.drum.disable_output" })
+    p.wake(i)
+    true
+}
+
+pub fn Mod.use_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(ev.item_hash) else { return false }
+    let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
+    let side: u64 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z)
+    let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
+    let done: bool = match m.kinds[held.kind].name {
+        "wrench" => m.plant.wrench(i, side, sneaks),
+        "mallet" => m.plant.mallet(i, ev.player_id),
+        "screwdriver" => m.plant.rig(i).job is .Drum && !sneaks && m.plant.pour_down(i, ev.player_id),
+        _ => false,
+    }
+    if !done { return false }
+    let u: User = user_of(ev)
+    u.sound(m.kinds[held.kind].sound, Cell { x: ev.x, y: ev.y, z: ev.z })
+    let _ = u.wear(1)
+    true
+}

@@ -2,7 +2,7 @@ namespace gregtech
 
 pub const TAB_FLUIDS: str = "fluids"
 
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FluidKind {
     Liquid
     Gas

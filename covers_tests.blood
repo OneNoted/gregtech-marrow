@@ -249,3 +249,17 @@ test "covers open separate inventories and accept settings only for the open sid
         assert m.plant.machines[a].pocket[0] == s && m.plant.machines[a].items[0].is_empty()
     }
 }
+
+test "covers send only nearby faces and remove the last picture cleanly" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("wood_crate", 0)
+    fit(mut p, n, 4, "lv_robot_arm")
+    let at: marrow.Vec3d = p.machines[n].spot.cell.middle()
+    let faces: Faces = Faces {}
+    faces.read(p.pictures(0, at))?
+    assert faces.visible.len() == 2 && faces.visible[0].side == 4 && faces.visible[1].layer == 1
+    assert p.pictures(1, at).is_empty()
+    assert p.unmount(0, 4).is_some()
+    faces.read(p.pictures(0, at))?
+    assert faces.visible.is_empty()
+}

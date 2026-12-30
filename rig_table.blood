@@ -58,11 +58,11 @@ computation_receiver_hatch||Computation Data Reception Hatch|OpticalComputationH
 computation_transmitter_hatch||Computation Data Transmission Hatch|OpticalComputationHatch|a||casings/voltage/zpm/||n+:overlay/machine/overlay_data_hatch_optical||
 configurable_maintenance_hatch||Configurable Maintenance Hatch|MaintenanceHatchPart|a||casings/voltage/hv/||n:overlay/machine/overlay_maintenance_configurable|n:overlay/machine/overlay_maintenance_configurable n:overlay/machine/overlay_maintenance_taped|
 cracker||Cracker|CoilWorkableElectricMultiblock|ax|cracker|casings/solid/machine_casing_clean_stainless_steel|multiblock/cracking_unit|n+|+|+
-creative_chest||Creative Chest|CreativeChest|ax||special||||
+creative_chest||Creative Chest|CreativeChest|ax||casings/voltage/max/||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_creativecontainer_emissive||
 creative_computation_provider||Creative Computation Provider|CreativeComputationProvider|n||casings/voltage/max/||densuw+:overlay/machine/overlay_data_hatch_optical||
 creative_data_access_hatch||Creative Data Access Hatch|DataAccessHatch|a||casings/voltage/max/||n+:overlay/machine/overlay_data_hatch_creative||
 creative_energy||Creative Energy|CreativeEnergyContainer|n||casings/voltage/max/||densuw*:overlay/machine/overlay_energy_emitter||
-creative_tank||Creative Tank|CreativeTank|ax||special||||
+creative_tank||Creative Tank|CreativeTank|ax||casings/voltage/max/||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_creativecontainer_emissive||
 cutter|lv mv hv ev iv luv zpm uv|< Cutter >|SimpleTiered|y|cutter|@|machines/cutter|n ew|+|
 data_access_hatch||Data Access Hatch|DataAccessHatch|a||casings/voltage/ev/||n+:overlay/machine/overlay_data_hatch||
 data_bank||Data Bank|DataBank|yx||casings/hpca/high_power_casing|multiblock/data_bank|n+|+|
@@ -177,12 +177,12 @@ primitive_pump||Primitive Pump|PrimitivePump|y||casings/pump_deck/|multiblock/pr
 pump|lv mv hv ev|< Pump >|Pump|a||@||d:overlay/machine/overlay_hatch esw:overlay/machine/overlay_adv_pump u+:overlay/machine/overlay_screen||
 pump_hatch||Pump Hatch|PumpHatchPart|a||casings/pump_deck/bottom casings/pump_deck/top casings/pump_deck/top||n:overlay/machine/overlay_pipe n:overlay/machine/overlay_fluid_hatch_output n*:overlay/machine/overlay_pipe_out_emissive||
 pyrolyse_oven||Pyrolyse Oven|CoilWorkableElectricMultiblock|ax|pyrolyse_oven|casings/voltage/ulv/side|multiblock/pyrolyse_oven|n+|+|+
-quantum_chest|iv luv zpm uv uhv|Quantum Chest $|QuantumChest|ax||special||||
-quantum_tank|iv luv zpm uv uhv|Quantum Tank $|QuantumTank|ax||special||||
+quantum_chest|iv luv zpm uv uhv|Quantum Chest $|QuantumChest|ax||@||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_qchest_emissive||
+quantum_tank|iv luv zpm uv uhv|Quantum Tank $|QuantumTank|ax||@||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_qtank_emissive||
 research_station||Research Station|ResearchStation|yx|research_station|casings/hpca/advanced_computer_casing/|multiblock/research_station|n+|+|
 reservoir_hatch||Reservoir Hatch|ReservoirHatchPart|a||casings/voltage/ev/||n:overlay/machine/overlay_water||
 rock_crusher|lv mv hv ev iv luv zpm uv|< Rock Crusher >|RockCrusher|y|rock_breaker|@|machines/rock_crusher|n|+|
-rotor_holder|hv ev iv luv zpm uv|@ Rotor Holder|RotorHolderPart|a||special||||
+rotor_holder|hv ev iv luv zpm uv|@ Rotor Holder|RotorHolderPart|a||@||n:overlay/machine/overlay_rotor_holder||
 scanner|lv mv hv ev iv luv zpm uv|< Scanner >|SimpleTiered|y|scanner|@|machines/scanner|n+|+|+
 sifter|lv mv hv ev iv luv zpm uv|< Sifter >|SimpleTiered|y|sifter|@|machines/sifter|n+ u+|+|
 stainless_steel_crate||Stainless Steel Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
@@ -213,8 +213,8 @@ steel_multiblock_tank||Steel Multiblock Tank|MultiblockTank|ax||casings/solid/ma
 steel_tank_valve||Steel Tank Valve|TankValvePart|a||casings/solid/machine_casing_solid_steel|multiblock/tank_valve|n|+|
 substation_input_hatch_64a|ev iv luv zpm uv uhv|@ 64A Substation Energy Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_64a_tinted n+:overlay/machine/overlay_energy_64a_in||
 substation_output_hatch_64a|ev iv luv zpm uv uhv|@ 64A Substation Dynamo Hatch|EnergyHatchPart|a||@||n^:overlay/machine/overlay_energy_64a_tinted n:overlay/machine/overlay_energy_64a_in n*:overlay/machine/overlay_energy_64a_out_emissive||
-super_chest|lv mv hv ev|Super Chest $|QuantumChest|ax||special||||
-super_tank|lv mv hv ev|Super Tank $|QuantumTank|ax||special||||
+super_chest|lv mv hv ev|Super Chest $|QuantumChest|ax||@||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_qchest_emissive||
+super_tank|lv mv hv ev|Super Tank $|QuantumTank|ax||@||n:overlay/machine/overlay_screen_glass n*:overlay/machine/overlay_qtank_emissive||
 thermal_centrifuge|lv mv hv ev iv luv zpm uv|< Thermal Centrifuge >|SimpleTiered|y|thermal_centrifuge|@|machines/thermal_centrifuge|n+ ew|n+ ew+|n+ ew:machines/thermal_centrifuge/overlay_side
 titanium_crate||Titanium Crate|Crate|n||storage/crates/metal_crate|||densuw:overlay/machine/overlay_crate_taped|
 titanium_drum||Titanium Drum|Drum|n||storage/drums/drum/||d:storage/drums/drum_top/bottom u:storage/drums/drum_top/top ensw:storage/drums/drum_top/side||

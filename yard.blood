@@ -64,6 +64,7 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.Wo
     m.plant.tick()
     m.serve_viewers()
     m.serve_ears()
+    m.serve_faces()
 }
 
 pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
@@ -151,6 +152,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
     with_mod { m =>
         m.window.hear()
         m.ears.hear()
+        m.faces.hear()
     }
 }
 
@@ -168,6 +170,7 @@ pub fn on_player_leave() needs { marrow.Core, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     with_mod { m =>
         m.close(ev.player_id)
+        let _ = m.faces.sent.remove(ev.player_id)
         if m.listeners.find_index({ l => l.player == ev.player_id }) is .Some(at) { let _ = m.listeners.swap_remove(at) catch { _ => return } }
     }
 }

@@ -145,6 +145,8 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             p.fire(i)
             busy || role == .Furnace
         },
+        .Substation | .ActiveTransformer => p.run_bank(i),
+        .LaserSource => p.emit_laser(i),
         .Rotor => p.coast(i),
         .Parallel | .Turbine | .Engine => p.run_batch(i),
         _ => false,

@@ -197,6 +197,7 @@ pub fn Plant.rotor_running(p: Plant, i: u32) -> bool {
 pub fn Plant.generator_numbers(p: Plant, i: u32) -> Vec<i32> {
     let m: view Machine = p.machines[i.to_u64()]
     if !m.multi.formed { return [] }
+    if p.rig(i).role is .Substation | .ActiveTransformer { return p.bank_numbers(i) }
     if p.rig(i).role == .Engine { return [if m.multi.boost { 1 } else { 0 }] }
     let g: view Grid = m.current.grid
     let .Some(h) = g.holder else { return [] }
@@ -212,7 +213,9 @@ pub fn Window.generator_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { mar
     write_text("gt.status", localized(state), x + 11.0, y + 22.0, 0.8, WHITE_INK)
     let values: [i32] = w.view.numbers.view_of()
     let power: i64 = if w.view.status == 1 { -w.view.eu } else { 0 }
-    if values.len() == 4 {
+    if r.role is .Substation | .ActiveTransformer {
+        w.bank_lines(r, x, y)
+    } else if values.len() == 4 {
         let lines: [str; 3] = [
             filled(localized("gtceu.multiblock.turbine.rotor_speed"), ["${values[0]}", "${values[1]}"]),
             filled(localized("gtceu.multiblock.turbine.efficiency"), ["${values[2]}"]),

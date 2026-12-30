@@ -214,7 +214,9 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .Nothing => p.run_multi(i),
     }
     if p.rig(i).power.kind != .None {
+        let before: i64 = p.machines[i.to_u64()].energy
         busy = p.emit(i) || busy
+        if p.rig(i).power.kind == .Outlet && p.machines[i.to_u64()].energy < before { p.wake(i) }
         p.indicate(i)
     }
     if p.machines[i.to_u64()].alive { p.show(i) }
@@ -247,6 +249,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     let m: view Machine = p.machines[i.to_u64()]
     let rig: view Rig = p.rig(i)
     let facts: Vec<str> = []
+    if rig.role == .LaserPipe { facts.push("active=${m.shown == WORKING}") }
     if rig.turn != .Never { facts.push("facing=${FACES[m.facing.to_u64()]}") }
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }

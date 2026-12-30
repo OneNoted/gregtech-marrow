@@ -1,0 +1,113 @@
+namespace gregtech
+
+test "power substation stores large charges, loses EU before export and survives a rebuild" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "power_substation", [
+            (0, "auto_maintenance_hatch"), (1, "iv_substation_input_hatch_64a"), (3, "ev_energy_output_hatch_4a"),
+            (56, "ev_lapotronic_battery"), (57, "iv_lapotronic_battery"), (58, "uhv_ultimate_battery"), (61, "uhv_ultimate_battery"),
+        ])
+        let input: u64 = named_part(p, "iv_substation_input_hatch_64a")
+        let out: u64 = named_part(p, "ev_energy_output_hatch_4a")
+        let cap: Charge = p.machines[0].current.grid.bank.capacity
+        assert charge_text(cap.high.to_i32(), cap.low) == "18446744075359551614"
+        assert p.passive_loss(0) == 200009
+        assert !p.run_bank(0)
+        assert p.receive(input.to_u32(), 2, 8192, 65) == 64
+        assert p.run_bank(0)
+        assert p.machines[out].energy == 64 * 8192 - 200009
+        p.machines[out].energy = p.rig(out.to_u32()).power.capacity
+        let large: Charge = Charge { high: 10000000, low: 0 }
+        p.machines[0].current.grid.bank.stored = large
+        p.control(0, 4)
+        assert !p.run_bank(0)
+        assert p.machines[0].current.grid.bank.stored == large
+        p.control(0, 4)
+        assert p.run_bank(0)
+        large.add(-200009)
+        assert p.machines[0].current.grid.bank.stored == large && large.high == 9999999
+        restore(mut p)?
+        assert p.machines[0].current.grid.bank.stored == large
+        let spot: Cell = p.machines[0].multi.required[58]
+        marrow.WorldWrite.set_block(0, spot.x, spot.y, spot.z, 0)
+        p.recheck(0)
+        p.inspect_changes()
+        assert !p.machines[0].multi.formed && !p.run_bank(0)
+        assert p.machines[0].current.grid.bank.stored == large
+        p.structures.names.insert(999, pattern_id("empty_tier_i_battery"))
+        marrow.WorldWrite.set_block(0, spot.x, spot.y, spot.z, 999)
+        p.recheck(0)
+        p.inspect_changes()
+        assert p.machines[0].multi.formed && p.machines[0].current.grid.bank.stored == p.machines[0].current.grid.bank.capacity
+        assert p.passive_loss(0) == 100009
+    }
+}
+
+test "active transformer fills standard outputs first without losing the overflow" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "active_transformer", [
+            (0, "iv_substation_output_hatch_64a"), (1, "iv_energy_input_hatch_16a"), (2, "ev_energy_output_hatch_4a"),
+        ])
+        let input: u64 = named_part(p, "iv_energy_input_hatch_16a")
+        let out: u64 = named_part(p, "ev_energy_output_hatch_4a")
+        let sub: u64 = named_part(p, "iv_substation_output_hatch_64a")
+        assert p.receive(input.to_u32(), 2, 8192, 17) == 16
+        p.machines[out].energy = p.rig(out.to_u32()).power.capacity - 10
+        assert p.run_bank(0)
+        assert p.machines[out].energy == p.rig(out.to_u32()).power.capacity
+        assert p.machines[sub].energy == 16 * 8192 - 10 && p.machines[input].energy == 0
+        p.machines[sub].energy = p.rig(sub.to_u32()).power.capacity - 1
+        p.machines[input].energy = 20
+        assert p.run_bank(0) && p.machines[input].energy == 19
+        assert !p.run_bank(0) && p.machines[input].energy == 19
+        p.machines[out].energy = 0
+        assert p.run_bank(0)
+        p.remove(out.to_u32())
+        assert !p.machines[0].multi.formed && p.structures.overloads.len() == 1
+        p.inspect_changes()
+        assert p.find(Place { dim: 0, cell: BASE }) is .None
+    }
+}
+
+test "power substation rejects empty banks and pays scaled loss without allocating per tick" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = plant_at(mut p, "power_substation", BASE)
+        let k: u64 = p.rig(i).pattern ?? 999
+        let plan: Plan = p.rigs.patterns[k].plan(BASE, 2, 0, false, 0)
+        let blocks: Vec<u64> = example(p.rigs.patterns[k], plan)
+        blocks[plan.checks[0].index.to_u64()] = pattern_id("configurable_maintenance_hatch")
+        erect(mut p, plan, blocks)
+        assert !p.machines[0].multi.formed
+        blocks[plan.checks[56].index.to_u64()] = pattern_id("uv_lapotronic_battery")
+        p.recheck(0)
+        erect(mut p, plan, blocks)
+        assert p.machines[0].multi.formed
+        for _ in 0..10 { p.tick() }
+        assert !p.awake.contains(0)
+        let service: u64 = part_of(p, 0, .Maintenance)
+        p.machines[service].multi.fixed = 60
+        p.machines[service].multi.duration = 90
+        assert p.passive_loss(0) == 1498
+        let j: u64 = p.machines[0].current.grid.bank.outlets[0].to_u64()
+        p.machines[j].energy = p.rig(j.to_u32()).power.capacity
+        p.machines[0].current.grid.bank.stored = Charge { low: 96000000000 }
+        let start: u64 = std.perf.now_ns()
+        let allocations: u64 = std.perf.heap_allocs()
+        for _ in 0..10000 { assert p.run_bank(0) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        assert p.machines[0].current.grid.bank.stored.low == 96000000000 - 14980000
+        assert std.perf.heap_allocs() == allocations
+        let _ = dbg("Power substation, ns per working tick ${elapsed / 10000}")
+    }
+}

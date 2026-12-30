@@ -4,6 +4,7 @@ priv const COILS: [str; 8] = ["cupronickel", "kanthal", "nichrome", "rtm_alloy",
 priv const COIL_HEAT: [u32; 8] = [1800, 2700, 3600, 4500, 5400, 7200, 9001, 10800]
 
 pub struct Grid {
+    pub bank: Bank = Bank {}
     pub holder: Option<u32> = .None
     pub efficiency: u32 = 100
     pub layers: Vec<Option<u32>> = []

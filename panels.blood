@@ -22,7 +22,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
             }
         },
         .Rotor => l.slots = [(79.0, 34.0, "overlay/turbine_overlay")],
-        .Large | .Parallel | .Turbine | .Engine => {
+        .Large | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer => {
             l.background = "base/background"
             l.size = (176.0, 216.0)
             l.bag = (7.0, 134.0)
@@ -121,7 +121,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
             p.machines[n].multi.voiding ^= 1
         },
         4 => {
-            if !(role is .Parallel | .Turbine | .Engine) { return }
+            if !(role is .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer) { return }
             p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
         },
         _ => return,
@@ -186,7 +186,7 @@ priv fn Window.display(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Ass
 }
 
 pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
-    if r.role is .Turbine | .Engine {
+    if r.role is .Turbine | .Engine | .Substation | .ActiveTransformer {
         w.generator_panel(r, x, y)
     } else if r.role == .Large || r.role == .Parallel {
         w.display(r, x, y)

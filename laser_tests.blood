@@ -1,0 +1,65 @@
+namespace gregtech
+
+test "laser pipes reject corners, isolate cables and pass whole packets along a straight run" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let a: u64 = p.place("iv_4096a_laser_source_hatch", 0)
+        p.machines[a].facing = 5
+        let b: u64 = p.place("iv_256a_laser_target_hatch", 4)
+        p.machines[b].facing = 4
+        for x in 1i32..4 {
+            let at: u64 = p.place(LASER_PIPE, x)
+            p.lay_cable(at.to_u32(), 4)
+        }
+        let source: Power = p.rig(a.to_u32()).power
+        assert source.voltage == 8192 && source.amps == 4096 && source.capacity == 2147483648
+        assert p.rig(b.to_u32()).power.capacity == 134217728
+        assert p.machines[2].open == 48 && p.machines[3].open == 48 && p.machines[4].open == 48
+        p.cut(3, UP, true)
+        assert !p.machines[3].opens(UP)
+        assert p.receive(b.to_u32(), 4, 8192, 1) == 0
+        assert p.conduct(2, 4, 8192, 1) == 0
+        p.machines[a].energy = 1024 * 8192 + 1
+        assert p.emit_laser(a.to_u32())
+        assert p.machines[3].work.delay == 100
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 256 * 8192
+        p.clock += 1
+        p.cut(3, 5, false)
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 256 * 8192
+        p.cut(3, 5, true)
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 512 * 8192
+        let saved: Vec<u8> = p.save([])
+        p.forget()
+        p.load(saved, { _ => 0 })?
+        assert p.machines[a].energy == 512 * 8192 + 1
+        p.clock += 1
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 768 * 8192
+        p.remove(3)
+        let wire: u64 = p.place("tin_single_wire", 2)
+        p.cut(wire.to_u32(), 4, true)
+        assert !p.machines[wire].opens(4)
+        p.clock += 1
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 768 * 8192
+    }
+}
+
+test "laser hatches couple face to face, limit amperage and destroy an undervolted target" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let a: u64 = p.place("luv_1024a_laser_source_hatch", 0)
+        let b: u64 = p.place("uv_4096a_laser_target_hatch", 1)
+        p.machines[a].facing = 5
+        p.machines[a].energy = 1025 * 32768
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 0
+        p.machines[b].facing = 4
+        assert p.emit_laser(a.to_u32()) && p.machines[b].energy == 1024 * 32768
+        p.remove(b.to_u32())
+        let lower: u64 = p.place("iv_256a_laser_target_hatch", 1)
+        p.machines[lower].facing = 4
+        assert !p.emit_laser(a.to_u32()) && !p.machines[lower].alive
+    }
+}

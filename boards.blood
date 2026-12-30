@@ -380,7 +380,7 @@ pub fn Window.board_panel(mut w: Window, x: f32, y: f32) needs { marrow.Assets, 
 priv fn Window.word_list(w: Window, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
     let names: Vec<str> = KNOWN_WORDS.split(" ")
     for k in 0..names.len() {
-        let area: marrow.Rect = marrow.rect(x + (k % 5 * 47).to_f32(), y + (k / 5 * 9).to_f32(), 46.0, 9.0)
+        let area: marrow.Rect = marrow.rect(x + (k % 4 * 59).to_f32(), y + (k / 4 * 9).to_f32(), 58.0, 9.0)
         write_text("gt.word.$k", names[k], area.x, area.y, 0.75, INK)
         if !marrow.Ui.hit_test(area) { continue }
         let told: Vec<str> = []

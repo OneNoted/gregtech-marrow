@@ -510,16 +510,16 @@ shaped/slicing_blades|shaped||PPP/UCU/UMU|P=#c:plates/tungsten_carbide U=gtceu:u
 shaped/small_duct_steel|shaped||w/X/h|X=#c:plates/steel|gtceu:small_duct_pipe*4
 shaped/small_duct_stainless_steel|shaped||w/X/h|X=#c:plates/stainless_steel|gtceu:small_duct_pipe*8
 shaped/small_duct_tungsten_steel|shaped||w/X/h|X=#c:plates/tungsten_steel|gtceu:small_duct_pipe*16
-shaped/medium_duct_steel|shaped|| X /wXh/ X |X=#c:plates/steel|gtceu:normal_duct_pipe*2
-shaped/medium_duct_stainless_steel|shaped|| X /wXh/ X |X=#c:plates/stainless_steel|gtceu:normal_duct_pipe*4
-shaped/medium_duct_tungsten_steel|shaped|| X /wXh/ X |X=#c:plates/tungsten_steel|gtceu:normal_duct_pipe*8
-shaped/large_duct_steel|shaped||XwX/X X/XhX|X=#c:plates/steel|gtceu:large_duct_pipe*2
-shaped/large_duct_stainless_steel|shaped||XwX/X X/XhX|X=#c:plates/stainless_steel|gtceu:large_duct_pipe*4
-shaped/large_duct_tungsten_steel|shaped||XwX/X X/XhX|X=#c:plates/tungsten_steel|gtceu:large_duct_pipe*8
-shaped/huge_duct_steel|shaped||XwX/X X/XhX|X=#c:double_plates/steel|gtceu:huge_duct_pipe*2
-shaped/huge_duct_stainless_steel|shaped||XwX/X X/XhX|X=#c:double_plates/stainless_steel|gtceu:huge_duct_pipe*4
-shaped/huge_duct_tungsten_steel|shaped||XwX/X X/XhX|X=#c:double_plates/tungsten_steel|gtceu:huge_duct_pipe*8
-shaped/rubber_gloves|shaped||P P|P=#c:plates/rubber|gtceu:rubber_gloves
+shaped/medium_duct_steel|shaped||.X./wXh/.X.|X=#c:plates/steel|gtceu:normal_duct_pipe*2
+shaped/medium_duct_stainless_steel|shaped||.X./wXh/.X.|X=#c:plates/stainless_steel|gtceu:normal_duct_pipe*4
+shaped/medium_duct_tungsten_steel|shaped||.X./wXh/.X.|X=#c:plates/tungsten_steel|gtceu:normal_duct_pipe*8
+shaped/large_duct_steel|shaped||XwX/X.X/XhX|X=#c:plates/steel|gtceu:large_duct_pipe*2
+shaped/large_duct_stainless_steel|shaped||XwX/X.X/XhX|X=#c:plates/stainless_steel|gtceu:large_duct_pipe*4
+shaped/large_duct_tungsten_steel|shaped||XwX/X.X/XhX|X=#c:plates/tungsten_steel|gtceu:large_duct_pipe*8
+shaped/huge_duct_steel|shaped||XwX/X.X/XhX|X=#c:double_plates/steel|gtceu:huge_duct_pipe*2
+shaped/huge_duct_stainless_steel|shaped||XwX/X.X/XhX|X=#c:double_plates/stainless_steel|gtceu:huge_duct_pipe*4
+shaped/huge_duct_tungsten_steel|shaped||XwX/X.X/XhX|X=#c:double_plates/tungsten_steel|gtceu:huge_duct_pipe*8
+shaped/rubber_gloves|shaped||P.P|P=#c:plates/rubber|gtceu:rubber_gloves
 shaped/electrolytic_cell|shaped||WWW/WCW/ZKZ|W=gtceu:platinum_double_wire Z=#gtceu:circuits/iv C=gtceu:nonconducting_casing K=gtceu:tungsten_single_cable|gtceu:electrolytic_cell*2
 shaped/heat_vent|shaped||PDP/RLR/PDP|P=#c:plates/tantalum_carbide D=gtceu:double_molybdenum_disilicide_plate R=gtceu:titanium_rotor L=gtceu:long_molybdenum_disilicide_rod|gtceu:heat_vent*2
 shaped/parallel_hatch_mk1|shaped||SZE/ZHZ/CZC|S=gtceu:iv_sensor E=gtceu:iv_emitter Z=#gtceu:circuits/luv H=gtceu:iv_machine_hull C=gtceu:platinum_double_cable|gtceu:iv_parallel_hatch

@@ -6,14 +6,14 @@ The numbers come from the running original, not from its source.
 
 | What | Original | Here |
 |---|---:|---:|
-| Items | 8,808 | 8,801 |
-| Blocks | 3,920 | 3,914 |
+| Items | 8,808 | 8,808 |
+| Blocks | 3,920 | 3,920 |
 | Fluids of its own | 435 | 435 |
-| Recipes by hand and in furnaces | 10,783 | 10,771 |
+| Recipes by hand and in furnaces | 10,783 | 10,783 |
 | [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
-| Covers | 67 | 65 |
+| Covers | 67 | 67 |
 | Sounds | 39 | 39 |
 | Names and tooltips, in six languages | 8,808 | 8,808 |
 
@@ -27,9 +27,9 @@ An age is done when it can be played from its first item to its last one in surv
 | 2. Steam | Fluids and buckets, coke oven, primitive blast furnace, charcoal pile, primitive pump, boilers, steam machines, steam oven and grinder, large boilers, drums, crates, tanks, fluid pipes | works, a play-through in survival is still missing |
 | 3. Low voltage | Cables with loss and fire, item pipes, covers, every single electric machine in all its tiers, generators, batteries, transformers, electric tools, buses and hatches, electric blast furnace, super chests and tanks | works, a play-through in survival is still missing |
 | 4. Medium to extreme voltage | Oil and its refining, distillation tower, cracker, pyrolyse oven, vacuum freezer, large chemical reactor, turbines, engines, cleanroom, miners and drilling rigs, power substation, hazards, powered armour | everything works, a play-through in survival is still missing |
-| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | the large machines, lasers and the active transformer work |
-| 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | open |
-| 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | open |
+| 5. Insane voltage | Assembly line, research and data, the large machines, lasers, active transformer | everything works, a play-through in survival is still missing |
+| 6. Ludicrous to ultimate voltage | Fusion, computation array, central monitor, the last batteries and armour | everything works, a play-through in survival is still missing |
+| 7. The comparison | Every item, block, recipe, number and rule against the original, speed, all languages | items, blocks, recipes and numbers are compared, the rules are under review |
 
 ## On purpose not here
 
@@ -44,8 +44,9 @@ An age is done when it can be played from its first item to its last one in surv
 - The brewery does not brew potions, because a potion is not a fluid here yet.
 - The nano and quark suits do not change their look when an advanced chestplate is worn with them.
 - Hammers and wrenches do no extra damage to iron golems, screwdrivers none to spiders.
-
-- The computer monitor cover and the wireless transmitter cover cannot be mounted yet, and a monitor knows four of the 48 words of the original's little language.
+- A monitor knows 43 of the 48 words of the original's little language. `cmd` runs commands in the name of a player, `nbt` and `blockNbt` read data that looks different here, `module` and `setImage` need the item slots of a monitor group. A group has one slot, for the data stick that names its target.
+- A `quad` on a monitor has one colour, the mean of its four corners.
+- A dropper throws its item in front of a machine and does not put it in. Hoppers work both ways.
 - Coils, glass, casings and lamps do not join their textures with their neighbours (Marrow issue 4092).
 - Capes, as Marrow has no way to give a player one.
 - A hatch in a burning firebox shows no fire of its own.

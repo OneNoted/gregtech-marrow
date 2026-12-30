@@ -117,6 +117,7 @@ ev_vanadium_battery|Small Vanadium Battery||||ev_vanadium_battery/*8|gtceu:batte
 ev_voltage_coil|Extreme Voltage Coil|||||
 facade_cover|%s Cover Facade||||facade|
 face_mask||1|110|||gtceu:ppe_armor c:armors/helmets
+rubber_gloves||1|110|||gtceu:ppe_armor c:armors/chestplates
 fertilizer||||||
 fiber_reinforced_circuit_board|Fiber-Reinforced Circuit Board|||||
 fiber_reinforced_printed_circuit_board|Fiber-Reinforced Printed Circuit Board|||||

@@ -50,13 +50,18 @@ priv fn machine_side(book: Book, m: u64, s: str) -> str {
     move out
 }
 
-priv fn cut_variants(mut t: MachineTable, book: Book, m: u64, path: str, time: u32, eu: i64, input: str, output: str) fails { BadMaterial } {
+priv fn water_cuts(mut t: MachineTable, book: Book, m: u64, path: str, time: u32, eu: i64, input: str, output: str, options: str) fails { BadMaterial } {
     let energy: u64 = time.to_u64() * eu.to_u64()
     let water: u64 = std.num.clamp(energy / 320, 4, 1000)
     let distilled: u64 = std.num.clamp(energy / 426, 3, 750)
+    emit_machine(mut t, book, m, "${path}_water", time * 2, eu, "$input ~#c:water*$water", output, options)?
+    emit_machine(mut t, book, m, "${path}_distilled_water", time * 3 / 2, eu, "$input ~#c:distilled_water*$distilled", output, options)?
+}
+
+priv fn cut_variants(mut t: MachineTable, book: Book, m: u64, path: str, time: u32, eu: i64, input: str, output: str) fails { BadMaterial } {
+    water_cuts(mut t, book, m, path, time, eu, input, output, "")?
+    let energy: u64 = time.to_u64() * eu.to_u64()
     let oil: u64 = std.num.clamp(energy / 1280, 1, 250)
-    emit_machine(mut t, book, m, "${path}_water", time * 2, eu, "$input ~#c:water*$water", output, "")?
-    emit_machine(mut t, book, m, "${path}_distilled_water", time * 3 / 2, eu, "$input ~#c:distilled_water*$distilled", output, "")?
     emit_machine(mut t, book, m, path, time, eu, "$input ~#c:lubricant*$oil", output, "")?
 }
 

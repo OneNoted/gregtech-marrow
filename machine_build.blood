@@ -90,6 +90,9 @@ priv fn emit_machine(mut t: MachineTable, book: Book, m: u64, path: str, ticks: 
 pub fn Book.machine_file(book: Book) -> Vec<u8> fails { BadMaterial } {
     let t: MachineTable = MachineTable {}
     machine_rules(book, mut t)?
+    for chunk in 0..MACHINE_CHUNKS {
+        for c in rows(machine_chunk(chunk)) { related_recipes(mut t, book, c)? }
+    }
     let rules: u64 = t.recipes.len()
     for chunk in 0..MACHINE_CHUNKS {
         for c in rows(machine_chunk(chunk)) {

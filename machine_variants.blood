@@ -70,8 +70,21 @@ priv fn variant_rows(mut t: MachineTable, book: Book, rules: str, name: str) fai
 }
 
 priv fn variants(mut t: MachineTable, book: Book) fails { BadMaterial } {
+    masonry(mut t, book)?
+    let steel: Vec<str> = ["empty_mold"]
+    for p in read_parts()? {
+        if p.id.ends_with("_extruder_mold") || p.id.ends_with("_casting_mold") { steel.push(p.id.clone()) }
+    }
+    for p in read_casings() {
+        if p.id.ends_with("_sign_block") || p.id.starts_with("yellow_stripes_block_") { steel.push(p.id.clone()) }
+    }
+    for id in steel {
+        emit_machine(mut t, book, 0, "macerator/macerate_$id", 224, 8, "gtceu:$id", "gtceu:steel_dust*4", "category=gtceu:macerator_recycling")?
+        arc(mut t, book, 0, id, "gtceu:$id", 224 * 144, "gtceu:steel_ingot*4", true)?
+    }
     for wood in words("oak spruce birch jungle acacia dark_oak mangrove cherry bamboo crimson warped") {
         variant_rows(mut t, book, WOOD_MACHINES, wood)?
+        timber(mut t, book, wood)?
     }
     for colour in COLOURS {
         variant_rows(mut t, book, COLOUR_MACHINES, colour)?
@@ -84,5 +97,80 @@ priv fn variants(mut t: MachineTable, book: Book) fails { BadMaterial } {
             let output: str = "gtceu:${colour}_${frame}lamp[lamp_${states[i % 8]}]"
             emit_machine(mut t, book, 0, "assembler/${frame}lamp_${colour}_${i % 8}", 40, 7, input, output, "")?
         }
+    }
+}
+
+priv const MASONRY: str = """
+stone|||slab stair|stone_bricks
+smooth_stone|||slab|
+stone_brick|stone_bricks||slab stair wall|
+andesite|||slab stair wall|polished_andesite
+polished_andesite|||slab stair|
+granite|||slab stair wall|polished_granite
+polished_granite|||slab stair|
+diorite|||slab stair wall|polished_diorite
+polished_diorite|||slab stair|
+sandstone|||slab stair wall|cut_sandstone
+smooth_sandstone|||slab stair|
+cut_sandstone|||slab|
+red_sandstone|||slab stair wall|cut_red_sandstone
+smooth_red_sandstone|||slab stair|
+cut_red_sandstone|||slab|
+cobblestone|||slab stair wall|
+mossy_cobblestone|||slab stair wall|
+mossy_stone_brick|mossy_stone_bricks||slab stair wall|
+blackstone|||slab stair wall|polished_blackstone
+polished_blackstone|||slab stair wall|polished_blackstone_bricks
+polished_blackstone_brick|polished_blackstone_bricks||slab stair wall|
+brick|bricks||slab stair wall|
+mud_brick|mud_bricks||slab stair wall|
+nether_bricks||nether_brick|slab stair wall|
+red_nether_brick|red_nether_bricks||slab stair wall|
+quartz|quartz_block||stair|quartz_bricks
+smooth_quartz|||slab stair|
+cut_copper|||slab stair|
+exposed_cut_copper|||slab stair|
+oxidized_cut_copper|||slab stair|
+weathered_cut_copper|||slab stair|
+waxed_cut_copper|||slab stair|
+waxed_exposed_cut_copper|||slab stair|
+waxed_oxidized_cut_copper|||slab stair|
+waxed_weathered_cut_copper|||slab stair|
+purpur|purpur_block||slab stair|
+end_stone||end_stone_brick|slab stair wall|end_stone_bricks
+prismarine|||slab stair wall|
+dark_prismarine|||slab stair|
+prismarine_brick|prismarine_bricks||slab stair|
+bamboo_mosaic|||slab stair|
+cobbled_deepslate|||slab stair wall|polished_deepslate
+polished_deepslate|||slab stair wall|deepslate_bricks
+deepslate_bricks||deepslate_brick|slab stair wall|deepslate_tiles
+deepslate_tile|deepslate_tiles||slab stair wall|
+basalt||||polished_basalt
+"""
+
+priv fn masonry(mut t: MachineTable, book: Book) fails { BadMaterial } {
+    for c in rows(MASONRY) {
+        let input: str = "minecraft:${if c[1].is_empty() { c[0] } else { c[1] }}"
+        let output: str = "minecraft:${if c[2].is_empty() { c[0] } else { c[2] }}"
+        let path: str = "assembler/assemble_${c[0]}_into_"
+        if !c[4].is_empty() { emit_machine(mut t, book, 0, "${path}polished", 80, 1, "$input @4", "minecraft:${c[4]}", "")? }
+        if c[3].contains("slab") { cut_variants(mut t, book, 0, "cutter/cut_${c[0]}_into_slab", 40, 8, input, "${output}_slab*2")? }
+        if c[3].contains("stair") { emit_machine(mut t, book, 0, "${path}stair", 80, 8, "$input*3 @7", "${output}_stairs*4", "")? }
+        if c[3].contains("wall") { emit_machine(mut t, book, 0, "${path}wall", 100, 8, "$input @13", "${output}_wall", "")? }
+    }
+}
+
+priv fn timber(mut t: MachineTable, book: Book, wood: str) fails { BadMaterial } {
+    let log: str = match wood { "bamboo" => "block", "crimson" | "warped" => "stem", _ => "log" }
+    let planks: str = "minecraft:${wood}_planks"
+    cut_variants(mut t, book, 0, "cutter/${wood}_planks", 200, 7, "#minecraft:${wood}_${log}s", "$planks*6 gtceu:wood_dust*2")?
+    emit_machine(mut t, book, 0, "assembler/${wood}_hanging_sign", 100, 4, "minecraft:stripped_${wood}_$log*6 minecraft:iron_chain*2 @5", "minecraft:${wood}_hanging_sign*6", "")?
+    if log == "stem" { return }
+    let boat: str = if wood == "bamboo" { "raft" } else { "boat" }
+    emit_machine(mut t, book, 0, "assembler/${wood}_boat", 100, 4, "$planks*5 @15", "minecraft:${wood}_$boat", "")?
+    emit_machine(mut t, book, 0, "assembler/${wood}_chest_boat", 100, 4, "minecraft:${wood}_$boat #c:chests/wooden @16", "minecraft:${wood}_chest_$boat", "")?
+    for id in ["${wood}_$boat", "${wood}_chest_$boat"] {
+        emit_machine(mut t, book, 0, "macerator/macerate_$id", 490, 2, "minecraft:$id", "gtceu:wood_dust*5", "category=gtceu:macerator_recycling")?
     }
 }

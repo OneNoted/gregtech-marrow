@@ -398,3 +398,41 @@ test "journey: a lathe and a bender share a conveyor and run on turbine power" {
     p.pass(400)
     assert p.machines[bender].items[p.rig(bender.to_u32()).items_in] == Stack { item: pattern_id("small_iron_spring"), count: 2 }
 }
+
+test "journey: four charged LV turbines turn a sapphire into aluminium through two tin cables" {
+    let samples: Map<(u8, u64), u64> = Map.new()
+    let p: Plant = journey_book(mut samples)?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = build(mut p, "electric_blast_furnace", [(0, "lv_energy_input_hatch"), (2, "lv_energy_input_hatch"), (9, "lv_input_bus"), (10, "lv_output_bus")])
+        let repair: u64 = part_of(p, i, .Maintenance)
+        p.machines[repair].multi.fixed = 63
+        let muffler: u64 = part_of(p, i, .Muffler)
+        p.machines[muffler].facing = 1
+        let turbines: Vec<u32> = []
+        for j in 0..2 {
+            let hatch: u64 = p.machines[0].current.grid.hatches[j].to_u64()
+            p.machines[hatch].facing = 3
+            let pos: Cell = p.machines[hatch].spot.cell.step(3, 1)
+            let cable: u32 = plant_at(mut p, "tin_double_cable", pos)
+            p.machines[cable.to_u64()].open = 14
+            for side in [1u64, 3] {
+                let t: u32 = plant_at(mut p, "lv_steam_turbine", pos.step(side, 1))
+                p.machines[t.to_u64()].facing = opposite(side).to_u8()
+                assert p.offer_fluid(p.machines[t.to_u64()].spot, 4, id_of(STEAM_FLUID), 16000) == 16000
+                turbines.push(t)
+            }
+        }
+        for _ in 0..100 { p.tick() }
+        for t in turbines {
+            let _ = p.offer_fluid(p.machines[t.to_u64()].spot, 4, id_of(STEAM_FLUID), 16000)
+        }
+        let input: u64 = part_of(p, i, .Input)
+        p.machines[input].items[0] = Stack { item: pattern_id("sapphire_gem"), count: 1 }
+        p.wake(input.to_u32())
+        for _ in 0..330 { p.tick() }
+        assert p.machines[part_of(p, i, .Output)].items[0] == Stack { item: pattern_id("aluminium_nugget"), count: 3 }
+    }
+}

@@ -1,0 +1,102 @@
+namespace gregtech
+
+pub struct Pipelines {
+    pub pipes: Map<Place, Role> = Map.new()
+    pub ends: Vec<u32> = []
+    pub links: Map<u32, u32> = Map.new()
+    pub dirty: bool = false
+    pub sending: Set<u32> = Set.new()
+}
+
+pub fn Pipelines.changed(mut lines: Pipelines, s: Place, block: u64) {
+    let kind: Role = if block == pattern_id("long_distance_fluid_pipeline") { .FluidEnd } else if block == pattern_id("long_distance_item_pipeline") { .ItemEnd } else {
+        if lines.pipes.remove(s) is .Some(_) { lines.dirty = true }
+        return
+    }
+    lines.pipes.insert(s, kind)
+    lines.dirty = true
+}
+
+priv fn separated(a: Cell, b: Cell) -> bool {
+    let x: i64 = a.x.to_i64() - b.x.to_i64()
+    let y: i64 = a.y.to_i64() - b.y.to_i64()
+    let z: i64 = a.z.to_i64() - b.z.to_i64()
+    x * x + y * y + z * z >= 2500
+}
+
+pub fn Plant.connect_pipelines(mut p: Plant) {
+    if !p.structures.lines.dirty { return }
+    p.structures.lines.dirty = false
+    p.structures.lines.links.clear()
+    let seen: Set<Place> = Set.new()
+    for j in 0..p.structures.lines.ends.len() {
+        let start: u32 = p.structures.lines.ends[j]
+        let m: view Machine = p.machines[start.to_u64()]
+        let front: u64 = m.facing.to_u64()
+        let pipe: Place = neighbour(m.spot, opposite(front))
+        let kind: Role = p.rig(start).role
+        if m.away || p.structures.lines.pipes.lookup(pipe) != .Some(kind) || p.structures.lines.pipes.lookup(neighbour(m.spot, front)) == .Some(kind) || !seen.insert(pipe) { continue }
+        let (inputs, outputs): (Vec<u32>, Vec<u32>) = ([], [])
+        let todo: Vec<Place> = [pipe]
+        let at: u64 = 0
+        while at < todo.len() {
+            let here: Place = todo[at]
+            at += 1
+            for side in 0..6u64 {
+                let s: Place = neighbour(here, side)
+                if p.structures.lines.pipes.lookup(s) == .Some(kind) {
+                    if seen.insert(s) { todo.push(s) }
+                    continue
+                }
+                let .Some(end) = p.find(s) else { continue }
+                if p.rig(end).role != kind || p.machines[end.to_u64()].away { continue }
+                if p.structures.lines.pipes.lookup(neighbour(s, side)) == .Some(kind) { continue }
+                let face: u64 = p.machines[end.to_u64()].facing.to_u64()
+                if face == side { inputs.push(end) }
+                if face == opposite(side) { outputs.push(end) }
+            }
+        }
+        for a in inputs {
+            let origin: Cell = p.machines[a.to_u64()].spot.cell
+            let .Some(k) = outputs.find_index({ b => separated(origin, p.machines[b.to_u64()].spot.cell) }) else { continue }
+            p.structures.lines.links.insert(a, outputs[k])
+            break
+        }
+    }
+}
+
+pub fn Plant.pipeline(p: Plant, i: u32, side: u64) -> Option<(Place, u64)> {
+    if p.structures.lines.dirty || p.machines[i.to_u64()].facing.to_u64() != side { return .None }
+    let .Some(out) = p.structures.lines.links.lookup(i) else { return .None }
+    let end: view Machine = p.machines[out.to_u64()]
+    if end.away || p.machines[i.to_u64()].away { return .None }
+    let face: u64 = end.facing.to_u64()
+    let target: Place = neighbour(end.spot, opposite(face))
+    if p.find(target) is .Some(other) && p.rig(other).role == p.rig(i).role { return .None }
+    .Some((target, face))
+}
+
+pub fn Plant.pipe_items(mut p: Plant, i: u32, source: u32, face: u64, s: Stack, preview: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some((to, side)) = p.pipeline(i, face) else { return 0 }
+    if !p.structures.lines.sending.insert(i) { return 0 }
+    let moved: u32 = p.push_items(source, to, side, s, preview)
+    let _ = p.structures.lines.sending.remove(i)
+    moved
+}
+
+pub fn Pipelines.write(lines: Pipelines, mut b: std.bytes.Bytes) {
+    b.push_u32_le(lines.pipes.len().to_u32())
+    for s in lines.pipes.keys() {
+        for v in [s.dim, s.cell.x, s.cell.y, s.cell.z] { b.push_u32_le(v.to_u32()) }
+        b.push_byte(if lines.pipes.lookup(s) == .Some(.ItemEnd) { 1 } else { 0 })
+    }
+}
+
+pub fn Pipelines.read(mut lines: Pipelines, mut r: std.bytes.Reader) fails { BadSave } {
+    for _ in 0..word(mut r)? {
+        let dim: i32 = word(mut r)?.to_i32()
+        let cell: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
+        lines.pipes.insert(Place { dim, cell }, if small(mut r)? == 1 { .ItemEnd } else { .FluidEnd })
+    }
+    lines.dirty = true
+}

@@ -21,8 +21,15 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
                 l.bar_at = (77.0, 39.0)
             }
         },
+        .Monitor => {
+            l.size = (250.0, 204.0)
+            l.bag = (44.0, 122.0)
+            for j in 0..4u64 { l.slots.push((101.0, 20.0 + j.to_f32() * 23.0, "")) }
+        },
+        .Holder => l.slots = [(79.0, 36.0, "overlay/research_station_overlay"), (15.0, 36.0, "overlay/data_orb_overlay")],
+        .Line | .Fusion => return .Some(cell_layout(0)),
         .Rotor => l.slots = [(79.0, 34.0, "overlay/turbine_overlay")],
-        .Well | .Quarry | .Cleanroom | .Large | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer => {
+        .Array | .Switch | .DataBank | .Station | .Provider | .Well | .Quarry | .Cleanroom | .Large | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer => {
             l.background = "base/background"
             l.size = (176.0, 216.0)
             l.bag = (7.0, 134.0)
@@ -30,7 +37,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
         .ParallelHatch => {},
         .Reservoir => l.tanks = [(111.0, 39.0)],
         .Maintenance => if manual(r) { l.slots = [(144.0, 20.0, "overlay/duct_tape_overlay")] },
-        .Input | .Output | .Muffler | .SteamHatch => {
+        .Through | .Data | .Input | .Output | .Muffler | .SteamHatch => {
             let count: u64 = r.items_in + r.items_out
             let side: u64 = std.num.max(1, std.f64.sqrt(count.to_f64()).to_u64())
             if count > 0 {
@@ -58,6 +65,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
 pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
+    if role == .Monitor && action >= 50 { return p.choose_group(i, action.to_u64() - 50) }
     if role == .Quarry && (action == 1 || action == 2) { p.quarry_mode(i, action); return }
     if role == .ParallelHatch {
         let old: u32 = parallel_limit(p.rig(i), p.machines[n])
@@ -122,7 +130,8 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
             p.machines[n].multi.voiding ^= 1
         },
         4 => {
-            if !(role is .Well | .Quarry | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer) { return }
+            if role == .Provider { p.machines[n].multi.boost = !p.machines[n].multi.boost; return }
+            if !(role is .Monitor | .Station | .Array | .Switch | .DataBank | .Well | .Quarry | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer) { return }
             p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
         },
         _ => return,
@@ -186,8 +195,10 @@ priv fn Window.display(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Ass
     for j in 0..lines.len() { write_text("gt.line.$j", lines[j].0, x + 11.0, y + 21.0 + j.to_f32() * 12.0, 0.94, lines[j].1) }
 }
 
-pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
-    if r.role == .Well { w.well_panel(r, x, y) } else if r.role == .Quarry { w.quarry_panel(r, x, y) } else if r.role == .Cleanroom { w.cleanroom_panel(x, y) } else if r.role is .Turbine | .Engine | .Substation | .ActiveTransformer {
+pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { marrow.Assets, marrow.Ui, marrow.WorldRead } {
+    if r.role == .Monitor { return w.monitor_panel(x, y) }
+    if r.role == .Holder { picture_at("progress_bar/progress_bar_research_station_base", (84.0, 60.0), (x + 46.0, y + 15.0)) }
+    if r.role is .Array | .Switch | .Station | .Provider | .DataBank { w.computer_panel(r, x, y) } else if r.role == .Well { w.well_panel(r, x, y) } else if r.role == .Quarry { w.quarry_panel(r, x, y) } else if r.role == .Cleanroom { w.cleanroom_panel(x, y) } else if r.role is .Turbine | .Engine | .Substation | .ActiveTransformer {
         w.generator_panel(r, x, y)
     } else if r.role == .Large || r.role == .Parallel {
         w.display(r, x, y)
@@ -230,7 +241,7 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
             w.control(x + 116.0, y + 38.0, 2, "[+]")
         }
     }
-    if r.role == .Input || r.role == .Output || r.role == .SteamHatch || r.role == .Reservoir {
+    if r.role == .Through || r.role == .Input || r.role == .Output || r.role == .SteamHatch || r.role == .Reservoir {
         let tank: bool = r.role == .Reservoir
         if !w.view.tanks.is_empty() && w.view.items.is_empty() {
             if tank { frame("base/background_inverse", (x + 43.0, y + 16.0), (90.0, 63.0)) }

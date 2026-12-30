@@ -5,7 +5,6 @@ priv const FACADE_RECIPE: str = "gtceu:crafting/facade_cover"
 priv const FACADE_THICK: f64 = 0.0625
 pub const FACADE_FACE: str = "minecraft:block/stone"
 priv const FACADES_MADE: u32 = 6
-pub const FACADE_LAYER: u8 = 3
 
 pub fn facade_recipe() -> Recipe {
     Recipe { id: "crafting/facade_cover", json: "{\"type\":\"marrow:custom_crafting\",\"id\":\"$FACADE_RECIPE\"}" }

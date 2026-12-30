@@ -94,6 +94,10 @@ pub fn Mod.build_up(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRe
 priv fn User.face_outward(u: User, at: Cell, front: u64, b: Bounds, blocks: [u64]) needs { marrow.WorldRead, marrow.WorldWrite } {
     let state: u32 = u.at(at)
     if prop_of(state, "facing").is_empty() { return }
+    if blocks[b.index(at).to_u64()] == pattern_id("object_holder") {
+        if marrow.WorldRead.block_state_with(state, "facing", FACES[opposite(front)]) is .Some(turned) { u.put(at, turned) }
+        return
+    }
     for n in 0..7u64 {
         let side: u64 = if n == 0 { front } else { WAYS[n - 1] }
         let next: Cell = at.step(side, 1)

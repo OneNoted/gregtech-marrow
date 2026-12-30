@@ -136,7 +136,7 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
     if role == .Large { return p.large_boiler(i) }
     if p.rig(i).pattern is .Some(_) && !p.machines[n].multi.formed { return false }
     match role {
-        .Input | .Output | .Valve | .CokeHatch | .SteamHatch => p.transfer(i),
+        .Through | .Input | .Output | .Valve | .CokeHatch | .SteamHatch => p.transfer(i),
         .Maintenance => p.auto_repair(i),
         .Pump => p.pump(i),
         .Pile => p.charcoal(i),
@@ -146,6 +146,9 @@ pub fn Plant.run_multi(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
             busy || role == .Furnace
         },
         .Substation | .ActiveTransformer => p.run_bank(i),
+        .Monitor => p.monitor_tick(i),
+        .Station => p.research(i),
+        .Array | .Switch | .DataBank => p.run_computer(i),
         .Well => p.pump_bedrock(i),
         .Quarry => p.mine(i),
         .Cleanroom => p.clean_air(i),

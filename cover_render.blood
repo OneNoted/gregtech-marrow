@@ -8,6 +8,14 @@ pub const ORIENT: [[f32; 4]; 6] = [
     [0.0, -QUARTER_TURN, 0.0, QUARTER_TURN], [0.0, QUARTER_TURN, 0.0, QUARTER_TURN],
 ]
 
+pub const STOCK_LAYER: u8 = 2
+pub const FACADE_LAYER: u8 = 3
+pub const VESSEL_LAYER: u8 = 4
+pub const POOL_LAYER: u8 = 5
+pub const FUSION_LAYER: u8 = 6
+pub const SCREEN_TEXT: u8 = 7
+pub const SCREEN_IMAGE: u8 = 8
+
 @derive(Copy)
 pub struct FacePicture {
     pub cell: Cell
@@ -19,6 +27,8 @@ pub struct FacePicture {
 }
 
 pub struct Faces {
+    pub screens: Vec<ScreenContent> = []
+    pub ring: u32 = 0
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()
     epoch: u64 = 0
@@ -88,6 +98,8 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
                 let m: view Machine = p.machines[i.to_u64()]
                 if m.away { continue }
                 if b.len() > 30000 { return b.into_vec() }
+                if p.rig(i).role == .Monitor && m.multi.formed && m.work.status == .Working { b.push_bytes(m.current.grid.wall.pictures) }
+                if p.rig(i).role == .Fusion { p.ring(i, mut b) }
                 if p.rig(i).store.screen() && p.shown_stock(m) is .Some(pic) { put_picture(mut b, pic) }
                 if !m.multi.parts.is_empty() || p.rig(i).role == .Furnace {
                     let pools: Vec<FacePicture> = []
@@ -112,7 +124,10 @@ pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
 pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
     let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
     f.visible.clear()
-    for _ in 0..bytes.len() / 27 {
+    f.screens.clear()
+    let left: u64 = bytes.len()
+    while left >= 27 {
+        left -= 27
         let cell: Cell = Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() }
         let side: u64 = small(mut r)?.to_u64()
         if side >= 6 { fail BadSave {} }
@@ -120,7 +135,15 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
         let item: u64 = long(mut r)?
         let count: u32 = word(mut r)?
         let fill: u8 = small(mut r)?
-        if layer >= STOCK_LAYER {
+        if layer is SCREEN_TEXT | SCREEN_IMAGE {
+            if count == 0 || count > 512 || count.to_u64() > left { fail BadSave {} }
+            let data: [u8] = r.take(count.to_u64()) ?? fail BadSave {}
+            left -= count.to_u64()
+            let path: str = std.text.from_utf8_lossy(data)
+            if layer == SCREEN_IMAGE && !local_sprite(path) { fail BadSave {} }
+            f.visible.push(FacePicture { cell, side, layer, sprite: item, count: f.screens.len().to_u32() })
+            f.screens.push(screen_content(data, if layer == SCREEN_IMAGE { id_of(path) } else { 0 }))
+        } else if layer >= STOCK_LAYER {
             f.visible.push(FacePicture { cell, side, layer, sprite: item, count, fill })
         } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
             f.visible.push(FacePicture { cell, side, sprite: pair.0 })
@@ -135,6 +158,9 @@ pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
         f.read(bytes) catch { _ => f.visible.clear() }
+        for content in f.screens {
+            if content.sprite != 0 { let _ = marrow.Ui.sprite_require(std.text.from_utf8_lossy(content.text)) }
+        }
         f.register()
     }
 }
@@ -177,6 +203,7 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
             let _ = marrow.Gpu.mesh_unregister(pair.0)
             let _ = marrow.Gpu.tex_destroy(pair.1)
         }
+        if f.ring != 0 { let _ = marrow.Gpu.mesh_unregister(f.ring); f.ring = 0 }
         f.meshes.clear()
         f.epoch = epoch
     }
@@ -187,6 +214,8 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
             STOCK_LAYER => { draw_stock(pic); continue },
             VESSEL_LAYER => { f.vessel(pic); continue },
             POOL_LAYER => { f.pool(pic); continue },
+            SCREEN_TEXT | SCREEN_IMAGE => { f.draw_screen(pic, camera); continue },
+            FUSION_LAYER => { f.draw_ring(pic, camera); continue },
             _ => {},
         }
         let c: marrow.Vec3d = pic.cell.middle()

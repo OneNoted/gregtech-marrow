@@ -1,0 +1,264 @@
+namespace gregtech
+
+pub struct Computer {
+    pub idle: i64 = 0
+    pub full: i64 = 0
+    pub capacity: u32 = 0
+    pub load: u32 = 0
+    pub demand: u32 = 0
+    pub passive: u32 = 0
+    pub active: u32 = 0
+    pub bridges: u32 = 0
+    pub damaged: u32 = 0
+    pub coolant: Option<u32> = .None
+    pub receivers: Vec<u32> = []
+    pub chips: Vec<u32> = []
+    pub tick: u64 = std.u64.MAX
+}
+
+priv fn Computer.install(mut c: Computer, name: str, h: u32, damaged: bool) {
+    match name {
+        "hpca_computation_component" | "hpca_advanced_computation_component" => {
+            let advanced: bool = name == "hpca_advanced_computation_component"
+            c.idle += if advanced { 7680 } else { 1920 }
+            c.full += if advanced { 122880 } else { 30720 }
+            c.demand += if advanced { 4 } else { 2 }
+            c.chips.push(h)
+            if damaged { c.damaged += 1 } else { c.capacity += if advanced { 16 } else { 4 } }
+        },
+        "hpca_active_cooler_component" => { c.active += 2; c.idle += 7680; c.full += 7680 },
+        "hpca_heat_sink_component" => c.passive += 1,
+        "hpca_bridge_component" => { c.bridges += 1; c.idle += 7680; c.full += 7680 },
+        _ => {},
+    }
+}
+
+pub fn Plant.wire_computer(p: Plant, i: u32, parts: [u32], mut g: Grid) -> bool {
+    let count: i64 = 0
+    let role: Role = p.rig(i).role
+    for h in parts {
+        let r: view Rig = p.rig(h)
+        let m: view Machine = p.machines[h.to_u64()]
+        match r.role {
+            .Holder => {
+                if m.facing.to_u64() != opposite(p.machines[i.to_u64()].facing.to_u64()) { return false }
+                g.holder = .Some(h)
+            },
+            .DataIn | .ComputeIn => { g.computer.receivers.push(h); count += 1 },
+            .Data | .ComputeOut | .DataOut => count += 1,
+            .Input => g.computer.coolant = .Some(h),
+            .Component => g.computer.install(r.name, h, m.multi.damaged),
+            _ => {},
+        }
+    }
+    if role == .Switch { g.computer.idle = count * 7680 }
+    if role == .DataBank { g.computer.idle = count * (if g.computer.receivers.is_empty() { 1920 } else { 30720 }) }
+    role != .Station || g.holder is .Some(_) && g.computer.receivers.len() == 1
+}
+
+pub fn Plant.cool_chips(mut p: Plant, i: u32, load: u32) {
+    let n: u64 = i.to_u64()
+    let temp: u32 = p.machines[n].multi.temperature
+    let c: view Computer = p.machines[n].current.grid.computer
+    let maximum: u32 = std.num.max(1, c.capacity)
+    let heat: i32 = ((c.demand * load + maximum / 2) / maximum).to_i32() - c.passive.to_i32()
+    let wanted: u32 = if temp >= 6400 { c.active } else { std.num.min(c.active, std.num.max(0, heat).to_u32()) }
+    let cooled: u32 = 0
+    if wanted > 0 && c.coolant is .Some(h) {
+        for t in mut p.machines[h.to_u64()].tanks {
+            if t.fluid == pattern_id("pcb_coolant") { cooled += t.drain(4 * wanted - cooled) }
+        }
+        if cooled > 0 { p.wake(h) }
+    }
+    let next: u32 = std.num.clamp(temp.to_i32() + 8 * heat - 2 * cooled.to_i32(), 3200, 32000).to_u32()
+    p.machines[n].multi.temperature = next
+    if next < 16000 || p.dice.next_u64() % 200 != 0 { return }
+    let count: u64 = p.machines[n].current.grid.computer.chips.len()
+    if count == 0 { return }
+    let h: u64 = p.machines[n].current.grid.computer.chips[p.dice.next_u64() % count].to_u64()
+    if p.machines[h].multi.damaged { return }
+    p.machines[h].multi.damaged = true
+    p.machines[n].current.grid.computer.damaged += 1
+    p.machines[n].current.grid.computer.capacity -= if p.rig(h.to_u32()).name == "hpca_computation_component" { 4 } else { 16 }
+}
+
+priv fn Plant.upkeep(p: Plant, i: u32, cost: i64) -> i64 {
+    let .Some(h) = p.machines[i.to_u64()].current.grid.bank.maintenance else { return cost }
+    let fixed: u8 = p.machines[h.to_u64()].multi.fixed
+    if fixed == 63 { return cost }
+    let faults: i64 = 0
+    for bit in 0..6u8 { if fixed & (1u8 << bit) == 0 { faults += 1 } }
+    cost + cost * faults / 10
+}
+
+pub fn Plant.run_computer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].current.grid.computer.tick == p.clock {
+        return p.machines[n].work.status == .Working || p.machines[n].multi.temperature > 3200
+    }
+    let array: bool = p.rig(i).role == .Array
+    let load: u32 = p.machines[n].current.grid.computer.load
+    let paused: bool = p.machines[n].work.status == .Paused
+    let idle: i64 = p.upkeep(i, p.machines[n].current.grid.computer.idle)
+    let powered: bool = !paused && p.draw_grid(i, idle)
+    if array {
+        if powered { p.cool_chips(i, load) } else { p.machines[n].multi.temperature = std.num.max(3204, p.machines[n].multi.temperature) - 4 }
+    }
+    if powered { p.service_boiler(i) }
+    if array && powered != (p.machines[n].work.status == .Working) {
+        for j in 0..p.machines[n].multi.parts.len() {
+            let h: u32 = p.machines[n].multi.parts[j]
+            if p.rig(h).role == .Component {
+                p.machines[h.to_u64()].work.status = if powered { .Working } else { .Idle }
+                p.queue(h)
+            }
+        }
+    }
+    p.machines[n].multi.rate = load
+    p.machines[n].current.grid.computer.load = 0
+    p.machines[n].current.grid.computer.tick = p.clock
+    p.machines[n].work.eu = idle
+    p.machines[n].work.status = if paused { .Paused } else if powered { .Working } else { .Waiting }
+    powered || p.machines[n].multi.temperature > 3200
+}
+
+priv fn Plant.grid_has(p: Plant, i: u32, cost: i64) -> bool {
+    let left: i64 = cost
+    for h in p.machines[i.to_u64()].current.grid.hatches {
+        left -= p.machines[h.to_u64()].energy
+        if left <= 0 { return true }
+    }
+    left <= 0
+}
+
+priv fn Plant.supply_from(p: Plant, i: u32, bridged: bool) -> (u32, i64) {
+    let m: view Machine = p.machines[i.to_u64()]
+    if p.rig(i).role == .Provider { return (if m.multi.boost { m.multi.limit } else { 0 }, 0) }
+    let c: view Computer = m.current.grid.computer
+    if !m.multi.formed || m.work.status != .Working || bridged && c.bridges == 0 || c.load >= c.capacity { return (0, 0) }
+    let extra: i64 = p.upkeep(i, c.full) - p.upkeep(i, c.idle + (c.full - c.idle) * c.load.to_i64() / c.capacity.to_i64())
+    if !p.grid_has(i, extra) { return (0, 0) }
+    (c.capacity - c.load, extra)
+}
+
+pub fn Plant.compute(mut p: Plant, i: u32, need: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.machines[i.to_u64()].current.grid.computer.receivers.len() == 1 {
+        let h: u32 = p.machines[i.to_u64()].current.grid.computer.receivers[0]
+        let .Some(source) = p.source_of(h) else { return 0 }
+        if p.rig(source).role != .Switch {
+            if p.rig(source).role == .Array && p.machines[source.to_u64()].multi.formed { let _ = p.run_computer(source) }
+            let (amount, cost): (u32, i64) = p.supply_from(source, p.rig(i).role == .Switch)
+            if amount < need { return 0 }
+            p.allocate(source, amount, cost)
+            return amount
+        }
+    }
+    let pending: Vec<u32> = [i]
+    let available: Vec<(u32, u32, i64)> = []
+    let total: u32 = 0
+    let at: u64 = 0
+    while at < pending.len() {
+        let n: u64 = pending[at].to_u64()
+        at += 1
+        for j in 0..p.machines[n].current.grid.computer.receivers.len() {
+            let h: u32 = p.machines[n].current.grid.computer.receivers[j]
+            let .Some(source) = p.source_of(h) else { continue }
+            if p.rig(source).role != .Provider && p.machines[source.to_u64()].multi.formed {
+                let _ = p.run_computer(source)
+            }
+            let m: view Machine = p.machines[source.to_u64()]
+            if p.rig(source).role == .Switch {
+                if m.multi.formed && m.work.status == .Working && !pending.contains(source) { pending.push(source) }
+                continue
+            }
+            if available.find_index({ v => v.0 == source }) is .Some(_) { continue }
+            let (amount, cost): (u32, i64) = p.supply_from(source, p.rig(n.to_u32()).role == .Switch)
+            if amount == 0 { continue }
+            total += std.num.min(2147483647 - total, amount)
+            available.push((source, amount, cost))
+        }
+    }
+    if total < need { return 0 }
+    for (source, amount, cost) in available { p.allocate(source, amount, cost) }
+    total
+}
+
+priv fn Plant.allocate(mut p: Plant, source: u32, amount: u32, cost: i64) {
+    if p.rig(source).role == .Provider { return }
+    let _ = p.draw_grid(source, cost)
+    p.machines[source.to_u64()].current.grid.computer.load += amount
+    p.machines[source.to_u64()].work.eu += cost
+}
+
+pub fn Plant.research(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    if p.machines[n].work.status == .Paused { return false }
+    let .Some(holder) = p.machines[n].current.grid.holder else { return false }
+    let h: u64 = holder.to_u64()
+    let starting: bool = p.machines[n].work.ticks == 0
+    let k: u64 = if starting {
+        let sample: Stack = p.machines[h].items[0]
+        let medium: Stack = p.machines[h].items[1]
+        if sample.count != 1 || medium.count != 1 || !storage_medium(medium.item) || !p.ready_boiler(i) { return false }
+        let slots: [RecipeSlot; 2] = [slot_of(medium), slot_of(sample)]
+        let .Some(k) = p.book.find(pattern_id("research_station"), slots, [], .None) else { return false }
+        let r: MachineRecipe = p.book.table.recipes[k]
+        if r.cwu == 0 || r.eu > volts(p.machines[n].current.grid.tier) { return false }
+        k
+    } else { p.machines[n].work.recipe ?? return false }
+    let r: MachineRecipe = p.book.table.recipes[k]
+    if !p.grid_has(i, r.eu) { p.machines[n].work.status = .Waiting; return false }
+    let used: u32 = p.compute(i, r.cwu)
+    p.machines[n].multi.rate = used
+    if used == 0 { p.machines[n].work.status = .Waiting; return true }
+    if starting { p.machines[n].work.begin(k, Order { ticks: r.ticks, eu: r.eu, outputs: (r.outputs, r.conditions) }) }
+    let _ = p.draw_grid(i, r.eu)
+    p.machines[n].work.status = .Working
+    p.machines[n].work.progress += if r.duration_is_total_cwu { used } else { 1 }
+    p.service_boiler(i)
+    if p.machines[n].work.progress < r.ticks { return true }
+    p.machines[h].items[0] = Stack {}
+    p.machines[h].items[1] = product(p.book.table.stuff[r.outputs], 1)
+    p.machines[n].work.rest()
+    p.wake(holder)
+    false
+}
+
+priv fn computer_numbers(m: Machine) -> Vec<i32> {
+    let c: view Computer = m.current.grid.computer
+    [m.multi.limit.to_i32(), if m.multi.boost { 1 } else { 0 }, c.capacity.to_i32(), c.bridges.to_i32(), c.damaged.to_i32(), m.multi.temperature.to_i32() / 16]
+}
+
+pub fn Window.computer_panel(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Assets, marrow.Ui } {
+    picture_at("base/display_steel", (162.0, 121.0), (x + 7.0, y + 4.0))
+    write_text("gt.title", localized("block.gtceu.${r.name}"), x + 11.0, y + 9.0, 0.8, WHITE_INK)
+    let v: view Vec<i32> = w.view.numbers
+    if v.len() != 6 { return }
+    if r.role == .Provider {
+        let label: str = filled(localized("gtceu.multiblock.computation.max"), ["${v[0]}"])
+        write_text("gt.rate", label, x + 11.0, y + 25.0, 0.85, WHITE_INK)
+        w.setting(x + 12.0, y + 40.0, 148.0, 10, "${v[0]}", label)
+        w.control(x + 137.0, y + 99.0, 4, if v[1] == 0 { "[>]" } else { "[II]" })
+        return
+    }
+    if !w.view.formed {
+        write_text("gt.status", localized("gtceu.multiblock.invalid_structure"), x + 11.0, y + 24.0, 0.8, WHITE_INK)
+        return
+    }
+    let paused: bool = w.view.status == Status.Paused.number()
+    let working: bool = w.view.status == Status.Working.number()
+    let key: str = if paused { "work_paused" } else if !working { "waiting" } else if r.role == .Station { "research_station.researching" } else if r.role == .DataBank { "data_bank.providing" } else { "running" }
+    let lines: Vec<str> = [localized("gtceu.multiblock.$key"), "${w.view.eu} EU/t"]
+    if r.role == .Array {
+        lines.push(filled(localized("gtceu.multiblock.hpca.computation"), ["${w.view.rate} / ${v[2]} CWU/t"]))
+        lines.push(filled(localized("gtceu.multiblock.hpca.temperature"), ["${v[5] / 10}.${v[5] % 10} °C"]))
+        lines.push(localized(if v[3] == 0 { "gtceu.multiblock.hpca.info_bridging_disabled" } else { "gtceu.multiblock.hpca.info_bridging_enabled" }))
+        if v[4] != 0 { lines.push(localized("gtceu.multiblock.hpca.error_damaged")) }
+    }
+    if r.role == .Station {
+        lines.push(filled(localized("gtceu.multiblock.computation.usage"), ["${w.view.rate} CWU/t"]))
+        if w.view.ticks > 0 { lines.push(filled(localized("gtceu.multiblock.progress_percent"), ["${w.view.progress.to_u64() * 100 / w.view.ticks.to_u64()}"])) }
+    }
+    for j in 0..lines.len() { write_text("gt.line.$j", lines[j], x + 11.0, y + 24.0 + j.to_f32() * 12.0, 0.82, WHITE_INK) }
+    w.control(x + 137.0, y + 99.0, 4, if paused { "[>]" } else { "[II]" })
+}

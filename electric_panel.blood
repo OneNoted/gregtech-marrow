@@ -95,7 +95,7 @@ pub fn Window.electric_panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32, c
     w.toggle(left, row, 4, enabled, if w.view.stop_after { "behaviour.soft_hammer.disabled_cycle" } else if enabled { "behaviour.soft_hammer.enabled" } else { "behaviour.soft_hammer.disabled" })
     if r.task == .Fish { w.toggle(left, row - 26.0, 44, w.view.mode == 0, "gtceu.gui.fisher_mode.tooltip.0") }
     if r.job != .Grid { return }
-    w.toggle(left, row - 26.0, 8, w.view.batch, if w.view.batch { "gtceu.machine.batch_enabled" } else { "gtceu.machine.batch_disabled" })
+    if r.role != .Fusion { w.toggle(left, row - 26.0, 8, w.view.batch, if w.view.batch { "gtceu.machine.batch_enabled" } else { "gtceu.machine.batch_disabled" }) }
     let modes: [str; 4] = ["gtceu.gui.no_voiding", "gtceu.gui.item_voiding", "gtceu.gui.fluid_voiding", "gtceu.gui.all_voiding"]
     w.toggle(left, row - 52.0, 3, false, modes[(w.view.voiding & 3).to_u64()])
     if r.recipes.len() > 1 { w.control(left, row - 78.0, 9, "[${w.view.recipe_type + 1}]") }
@@ -104,6 +104,12 @@ pub fn Window.electric_panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32, c
         1 => "gtceu.multiblock.running", 2 => "gtceu.multiblock.not_enough_energy", 3 => "gtceu.multiblock.work_paused", _ => "gtceu.multiblock.idling",
     } }
     write_text("gt.status", localized(state), x + 9.0, y + 11.0, 0.8, WHITE_INK)
+    if r.role == .Fusion {
+        write_text("gt.eu", filled(localized("gtceu.multiblock.fusion_reactor.energy"), ["$energy", "$capacity"]), x + 9.0, y + 25.0, 0.8, WHITE_INK)
+        write_text("gt.heat", filled(localized("gtceu.multiblock.fusion_reactor.heat"), ["${w.view.heat}"]), x + 9.0, y + 39.0, 0.8, WHITE_INK)
+        if w.view.ticks > 0 { write_text("gt.draw", filled(localized("gtceu.multiblock.energy_consumption"), ["${w.view.eu}", tier]), x + 9.0, y + 53.0, 0.8, WHITE_INK) }
+        return
+    }
     if w.view.ticks == 0 { return }
     let lines: [str; 3] = [
         filled(localized("gtceu.multiblock.energy_consumption"), ["${w.view.eu}", tier]),

@@ -1,8 +1,5 @@
 namespace gregtech
 
-pub const STOCK_LAYER: u8 = 2
-pub const VESSEL_LAYER: u8 = 4
-pub const POOL_LAYER: u8 = 5
 priv const GAS: u8 = 128
 priv const BRIMFUL: u8 = 100
 priv const ROOM: f64 = 0.68

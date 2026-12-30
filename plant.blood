@@ -123,6 +123,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
     if r.store == .Energy { m.store.rate = 0; m.energy = r.power.capacity }
     if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
+    if r.name == "reservoir_hatch" { m.tanks[0].refill_water() }
     let i: u32 = p.machines.len().to_u32()
     if (try p.free.pop()) is .Ok(old) {
         i = old
@@ -264,7 +265,7 @@ priv fn Plant.state_name(p: Plant, i: u32) -> str {
     let m: view Machine = p.machines[i.to_u64()]
     let rig: view Rig = p.rig(i)
     let facts: Vec<str> = []
-    if rig.role == .LaserPipe { facts.push("active=${m.shown == WORKING}") }
+    if rig.role is .LaserPipe | .Optical { facts.push("active=${m.shown == WORKING}") }
     if rig.turn != .Never { facts.push("facing=${FACES[m.facing.to_u64()]}") }
     if rig.rolls { facts.push("roll=${["north", "east", "south", "west"][m.roll.to_u64()]}") }
     if rig.pictures > 1 { facts.push("status=${["idle", "working", "paused"][std.num.min(m.shown.to_u64(), rig.pictures - 1)]}") }
@@ -302,6 +303,10 @@ pub fn Plant.holds(p: Plant, i: u32, fluid: u64) -> bool {
 pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
+    if p.rig(part).role == .FluidEnd {
+        let .Some((place, face)) = p.pipeline(part, from_side) else { return 0 }
+        return p.room_for(place, face, fluid)
+    }
     if p.rig(part).job is .Pipe { return p.pipe_room(part, from_side, fluid) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
@@ -317,6 +322,10 @@ pub fn Plant.room_for(p: Plant, to: Place, from_side: u64, fluid: u64) -> u32 {
 pub fn Plant.offer_fluid(mut p: Plant, to: Place, from_side: u64, fluid: u64, amount: u32) -> u32 {
     let .Some(part) = p.find(to) else { return 0 }
     if !p.allows(part, from_side, Stack { item: fluid, count: 1 }, true, true) { return 0 }
+    if p.rig(part).role == .FluidEnd {
+        let .Some((place, face)) = p.pipeline(part, from_side) else { return 0 }
+        return p.offer_fluid(place, face, fluid, amount)
+    }
     if p.rig(part).job is .Pipe { return p.fill_pipe(part, from_side, fluid, amount) }
     if blocked_side(p.machines[part.to_u64()], p.rig(part), from_side, 2) { return 0 }
     if p.rig(part).job is .Drum && from_side == DOWN { return 0 }
@@ -348,5 +357,5 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
-    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
+    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke || p.rig(i).name == "reservoir_hatch" }
 }

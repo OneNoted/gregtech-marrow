@@ -258,3 +258,10 @@ priv fn Pattern.missing(p: Pattern, cells: [Check], blocks: [u64], n: u64) -> Fi
     }
     .Wrong(0, 0)
 }
+
+pub fn Plant.read_roll(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+    if !p.rig(i).rolls { return }
+    let s: Place = p.machines[i.to_u64()].spot
+    let roll: str = prop_of(marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z), "roll")
+    p.machines[i.to_u64()].roll = match roll { "east" => 1, "south" => 2, "west" => 3, _ => 0 }
+}

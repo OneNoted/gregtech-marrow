@@ -4,6 +4,8 @@ priv const COILS: [str; 8] = ["cupronickel", "kanthal", "nichrome", "rtm_alloy",
 priv const COIL_HEAT: [u32; 8] = [1800, 2700, 3600, 4500, 5400, 7200, 9001, 10800]
 
 pub struct Grid {
+    pub wall: Wall = Wall {}
+    pub computer: Computer = Computer {}
     pub bank: Bank = Bank {}
     pub holder: Option<u32> = .None
     pub efficiency: u32 = 100
@@ -56,7 +58,19 @@ pub fn Plant.connect_grid(mut p: Plant, i: u32, parts: [u32], blocks: [u64], pla
         grid.voltage = 8
         while grid.voltage <= total / 4 { grid.voltage *= 4 }
     }
-    if p.rig(i).role is .Cleanroom | .Quarry | .Well {
+    if p.rig(i).role == .Fusion {
+        grid.tier = p.rig(i).tier
+        grid.voltage = std.num.min(volts(grid.tier), grid.voltage)
+        p.machines[i.to_u64()].energy = std.num.min(p.machines[i.to_u64()].energy, fusion_capacity(grid))
+        p.machines[i.to_u64()].current.grid = move grid
+        return true
+    }
+    if p.rig(i).role is .Station | .Array | .Switch | .DataBank {
+        if !p.wire_computer(i, parts, mut grid) { return false }
+        p.machines[i.to_u64()].current.grid = move grid
+        return true
+    }
+    if p.rig(i).role is .Monitor | .Cleanroom | .Quarry | .Well {
         grid.tier = voltage_tier(grid.voltage)
         if volts(grid.tier) > grid.voltage { grid.tier -= 1 }
         p.machines[i.to_u64()].current.grid = move grid
@@ -137,6 +151,11 @@ pub fn Plant.grid_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot],
     if r.eu < 0 || r.eu > volts(g.tier) || g.voltage == 0 { return .None }
     let name: view str = p.rig(i).name
     let o: Order = Order { eu: r.eu, ticks: r.ticks, outputs: (r.outputs, r.conditions) }
+    if p.rig(i).role == .Fusion {
+        if r.eu_to_start == 0 || r.eu_to_start.to_i64() > fusion_capacity(g) || !p.room(i, o, 1) { return .None }
+        let _ = Speed { voltage: g.voltage, factor: 2 }.apply(mut o)
+        return .Some((o, 1))
+    }
     for part in m.multi.parts {
         if p.rig(part).role == .Maintenance {
             o.ticks = std.num.max(1, o.ticks * p.machines[part.to_u64()].multi.duration / 100)
@@ -174,5 +193,6 @@ pub fn Plant.grid_order(p: Plant, i: u32, r: MachineRecipe, items: [RecipeSlot],
     let left: i64 = o.eu
     for part in g.hatches { left -= p.machines[part.to_u64()].energy }
     if left > 0 { return .None }
+    if p.rig(i).role == .Line && !p.ordered(i, r, runs) { return .None }
     .Some((o, runs))
 }

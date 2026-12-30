@@ -3,6 +3,7 @@ namespace gregtech
 @derive(Copy, Eq)
 pub enum Role {
     None
+    Fusion
     Coke
     Furnace
     Pile
@@ -14,6 +15,11 @@ pub enum Role {
     CokeHatch
     SteamHatch
     Input
+    Through
+    FluidEnd
+    ItemEnd
+    Monitor
+    Display
     Output
     Maintenance
     Muffler
@@ -26,6 +32,20 @@ pub enum Role {
     Cleanroom
     Quarry
     Well
+    Line
+    Data
+    DataBank
+    DataIn
+    DataOut
+    ComputeIn
+    ComputeOut
+    Optical
+    Provider
+    Switch
+    Array
+    Component
+    Station
+    Holder
     LaserPipe
     Duct
     LaserSource
@@ -51,6 +71,9 @@ pub struct Assembly {
     pub biome: i32 = 0
     pub automatic: bool = true
     pub provider: Option<u32> = .None
+    pub glow: u64 = 0
+    pub temperature: u32 = 3200
+    pub damaged: bool = false
     pub purity: u8 = 0
     pub sterile: bool = false
     pub rpm: u32 = 0
@@ -66,6 +89,7 @@ pub struct Assembly {
 }
 
 pub struct Structures {
+    pub lines: Pipelines = Pipelines {}
     pub controllers: Vec<u32> = []
     pub dirty: Vec<u32> = []
     pub overloads: Vec<Place> = []
@@ -81,6 +105,16 @@ pub struct Structures {
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
+        "FusionReactor" => .Fusion,
+        "LDFluidEndpoint" => .FluidEnd, "LDItemEndpoint" => .ItemEnd,
+        "CentralMonitor" => .Monitor, "MonitorPart" | "AdvancedMonitorPart" => .Display,
+        "DataBank" => .DataBank, "NetworkSwitch" => .Switch, "HPCA" => .Array,
+        "CreativeComputationProvider" => .Provider,
+        "HPCAComputationPart" | "HPCACoolerPart" | "HPCABridgePart" | "HPCAEmptyPart" => .Component,
+        "OpticalDataHatch" => if m.id.contains("receiver") { .DataIn } else { .DataOut },
+        "OpticalComputationHatch" => if m.id.contains("receiver") { .ComputeIn } else { .ComputeOut },
+        "ResearchStation" => .Station, "ObjectHolder" => .Holder,
+        "AssemblyLine" => .Line, "DataAccessHatch" => .Data,
         "FluidDrill" => .Well,
         "LargeMiner" => .Quarry,
         "Cleanroom" => .Cleanroom,
@@ -90,10 +124,11 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         "CokeOven" => .Coke, "PrimitiveBlastFurnace" => .Furnace, "CharcoalPileIgniter" => .Pile,
         "PrimitivePump" => .Pump, "LargeBoiler" => .Large, "SteamParallelMultiblock" => .Parallel,
         "MultiblockTank" => .Reservoir, "TankValvePart" => .Valve, "CokeOvenHatch" => .CokeHatch,
+        "ReservoirHatchPart" => .Input,
         "SteamHatchPart" => .SteamHatch, "MufflerPart" => .Muffler, "PumpHatchPart" => .Output,
         "MaintenanceHatchPart" | "CleaningMaintenanceHatchPart" | "AutoMaintenanceHatchPart" => .Maintenance,
         "SteamItemBusPart" | "ItemBusPart" | "FluidHatchPart" | "DualHatchPart" => {
-            if m.id.contains("input") { .Input } else if m.id.contains("output") { .Output } else { .None }
+            if m.id.ends_with("_passthrough_hatch") { .Through } else if m.id.contains("input") { .Input } else if m.id.contains("output") { .Output } else { .None }
         },
         _ => .None,
     }
@@ -116,14 +151,20 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             let voltage: i64 = volts(m.tier)
             r.power = Power { voltage, amps, capacity: voltage * amps * 64 }
         },
+        .Monitor => r.items_in = 4,
+        .Holder => { r.items_in = 2; r.exclusive = true },
+        .Line | .Fusion => r.job = .Grid,
+        .Data => r.items_in = match m.id { "basic_data_access_hatch" => 4, "data_access_hatch" => 9, "advanced_data_access_hatch" => 16, _ => 0 },
         .Rotor => r.items_in = 1,
         .SteamHatch => r.tanks = [64000],
         .Reservoir => {},
         .Muffler => r.items_out = size * size,
         .Maintenance => if manual(r) { r.items_in = 1 },
-        .Input | .Output => {
+        .Through | .Input | .Output => {
             let slots: u64 = 0
-            if m.kind == "PumpHatchPart" {
+            if m.kind == "ReservoirHatchPart" {
+                r.tanks = [2000000000]
+            } else if m.kind == "PumpHatchPart" {
                 r.tanks = [1000]
             } else if m.kind == "DualHatchPart" {
                 let side: u64 = size - 5
@@ -136,7 +177,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             } else {
                 slots = if m.kind == "SteamItemBusPart" { 4 } else { size * size }
             }
-            if r.role == .Input { r.items_in = slots } else { r.items_out = slots }
+            if r.role is .Through | .Input { r.items_in = slots } else { r.items_out = slots }
         },
         _ => {},
     }
@@ -145,6 +186,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
 pub fn Plant.proxy(p: Plant, i: u32) -> Option<u32> {
     let a: view Assembly = p.machines[i.to_u64()].multi
     match p.rig(i).role {
+        .Holder if p.locked(i) => .None,
         .Valve | .CokeHatch => if a.owners.is_empty() { .None } else { .Some(a.owners[0]) },
         .Reservoir => if a.formed { .Some(i) } else { .None },
         _ => .Some(i),
@@ -156,13 +198,18 @@ pub fn Plant.part_accepts(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
     if t.amount > 0 && t.fluid != fluid { return false }
     match p.rig(i).role {
         .SteamHatch => fluid == id_of(STEAM_FLUID) || p.book.tags.fluids.holds(id_of("c:steam"), fluid),
-        .Input => true,
+        .Through => true,
+        .Input => p.rig(i).name != "reservoir_hatch",
         .Reservoir => p.machines[i.to_u64()].multi.formed && p.holds(i, fluid),
         _ => false,
     }
 }
 
 pub fn Plant.watch(mut p: Plant, i: u32) {
+    if p.rig(i).role is .ItemEnd | .FluidEnd {
+        p.structures.lines.ends.push(i)
+        p.structures.lines.dirty = true
+    }
     if p.rig(i).pattern is .None { return }
     p.structures.controllers.push(i)
     p.recheck(i)
@@ -178,6 +225,10 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     let n: u64 = i.to_u64()
     for j in 0..p.machines[n].multi.parts.len() {
         let part: u64 = p.machines[n].multi.parts[j].to_u64()
+        if p.rig(part.to_u32()).role == .Component {
+            p.machines[part].work.status = .Idle
+            p.queue(part.to_u32())
+        }
         p.machines[part].multi.owners.retain({ owner => owner != i })
         if p.machines[part].multi.owners.is_empty() && !p.machines[part].multi.waiting.is_empty() {
             for j in 0..p.machines[part].multi.waiting.len() {
@@ -200,6 +251,11 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     p.machines[n].multi.exhaust = .None
     p.machines[n].multi.formed = false
     if reset {
+        if p.rig(i).role == .Fusion {
+            p.machines[n].energy = 0
+            p.machines[n].boiler.heat = 0
+            p.machines[n].multi.glow = 0
+        }
         p.machines[n].work = Work {}
         p.machines[n].multi.purity = 0
         p.machines[n].multi.rate = 0
@@ -208,6 +264,10 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
 }
 
 pub fn Plant.detach(mut p: Plant, i: u32) {
+    if p.rig(i).role is .ItemEnd | .FluidEnd {
+        p.structures.lines.ends.retain({ j => i != j })
+        p.structures.lines.dirty = true
+    }
     let n: u64 = i.to_u64()
     if p.rig(i).pattern is .Some(_) {
         p.unlink(i, false)
@@ -227,6 +287,7 @@ pub fn Bounds.contains(b: Bounds, c: Cell) -> bool {
 
 pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
     if p.find(s) is .Some(part) {
+        if p.rig(part).role is .ItemEnd | .FluidEnd { p.structures.lines.dirty = true }
         if p.rig(part).role != .None { p.wake(part) }
     }
     for j in 0..p.structures.controllers.len() {
@@ -245,6 +306,9 @@ pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
 }
 
 pub fn Plant.check_chunk(mut p: Plant, dim: i32, x: i32, z: i32) {
+    for i in p.structures.lines.ends {
+        if p.machines[i.to_u64()].spot.chunk() == (dim, x, z) { p.structures.lines.dirty = true; break }
+    }
     for j in 0..p.structures.controllers.len() {
         let i: u32 = p.structures.controllers[j]
         let m: view Machine = p.machines[i.to_u64()]
@@ -257,13 +321,6 @@ pub fn Plant.check_chunk(mut p: Plant, dim: i32, x: i32, z: i32) {
         }
         p.recheck(i)
     }
-}
-
-pub fn Plant.read_roll(mut p: Plant, i: u32) needs { marrow.WorldRead } {
-    if !p.rig(i).rolls { return }
-    let s: Place = p.machines[i.to_u64()].spot
-    let roll: str = prop_of(marrow.WorldRead.get_block(s.dim, s.cell.x, s.cell.y, s.cell.z), "roll")
-    p.machines[i.to_u64()].roll = match roll { "east" => 1, "south" => 2, "west" => 3, _ => 0 }
 }
 
 pub fn Plant.identify(mut p: Plant, state: u32) -> u64 needs { marrow.WorldRead } {
@@ -292,6 +349,7 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
     p.machines[n].multi.pending = false
     if p.machines[n].away { return p.unlink(i, false) }
     p.machines[n].multi.fault = .None
+    if p.rig(i).role == .Monitor { return p.check_monitor(i, k) }
     if p.rig(i).role == .Cleanroom { return p.check_room(i) }
     if p.rig(i).role == .Pile { return p.scan_pile(i) }
     let (front, roll): (u64, u64) = (p.machines[n].facing.to_u64(), p.machines[n].roll.to_u64())
@@ -351,6 +409,10 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             }
             p.structures.seen = e.seq
             let s: Place = Place { dim: e.dim, cell: Cell { x: e.x, y: e.y, z: e.z } }
+            if e.state != marrow.BLOCK_UNLOADED {
+                let id: u64 = p.identify(e.state)
+                p.structures.lines.changed(s, id)
+            }
             if p.structures.own.remove(s) != .Some(e.state) { p.changed(s, false) }
             if p.find(s) is .Some(i) {
                 if p.identify(e.state) == p.rig(i).id {
@@ -371,6 +433,7 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
         }
         if count < 128 { break }
     }
+    p.connect_pipelines()
     while (try p.structures.dark.pop()).ok() is .Some(s) { p.set_glow(s, false) }
     while (try p.structures.dirty.pop()).ok() is .Some(i) { p.examine(i) }
     while (try p.structures.overloads.pop()).ok() is .Some(s) {
@@ -388,6 +451,8 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
         b.push_u32_le(stored.high.to_u32())
         b.push_u64_le(stored.low.to_u64())
     }
+    b.push_u32_le(m.multi.temperature)
+    b.push_byte(if m.multi.damaged { 1 } else { 0 })
     b.push_byte(m.multi.purity)
     b.push_u32_le(m.multi.rpm)
     b.push_u32_le(m.multi.running)
@@ -417,6 +482,8 @@ priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails
         if low < 0 || low >= TRILLION { fail BadSave {} }
         m.current.grid.bank.stored = Charge { high, low }
     }
+    m.multi.temperature = std.num.clamp(word(mut r)?, 3200, 32000)
+    m.multi.damaged = small(mut r)? != 0
     m.multi.purity = std.num.min(100, small(mut r)?)
     m.multi.rpm = std.num.min(10000, word(mut r)?)
     m.multi.running = word(mut r)? % 72000

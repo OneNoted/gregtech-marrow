@@ -1,5 +1,6 @@
 namespace gregtech
 
+priv const OPTICAL_PIPE: str = "normal_optical_pipe"
 priv const LASER_PIPE: str = "normal_laser_pipe"
 
 priv const DUCTS: [str; 4] = ["small_duct_pipe", "normal_duct_pipe", "large_duct_pipe", "huge_duct_pipe"]
@@ -7,6 +8,7 @@ priv const WIDTHS: [i16; 4] = [3, 4, 6, 7]
 
 priv fn register_laser_pipe(mut b: content.ContentPackBuilder) {
     b.add_game_rule_bool(NS, "environmental_hazards", content.GAME_RULE_CAT_MISC, false)
+    register_conduit(mut b, OPTICAL_PIPE, 3)
     register_conduit(mut b, LASER_PIPE, 3)
     for k in 0..DUCTS.len() { register_conduit(mut b, DUCTS[k], WIDTHS[k]) }
 }
@@ -19,13 +21,14 @@ priv fn register_conduit(mut b: content.ContentPackBuilder, name: str, width: i1
     })
     let props: Vec<u64> = []
     for side in FACES { props.push(content.id_hash(NS, side)) }
-    if name == LASER_PIPE { props.push(content.id_hash(NS, "active")) }
+    if name == LASER_PIPE || name == OPTICAL_PIPE { props.push(content.id_hash(NS, "active")) }
     let _ = b.set_block_state_props(NS, name, props)
-    for code in 0..(if name == LASER_PIPE { 128u64 } else { 64u64 }) { let _ = b.set_block_shape_msh2(NS, name, code.to_u16(), pipe_boxes(4 * width, code & 63)) }
+    for code in 0..(if name == LASER_PIPE || name == OPTICAL_PIPE { 128u64 } else { 64u64 }) { let _ = b.set_block_shape_msh2(NS, name, code.to_u16(), pipe_boxes(4 * width, code & 63)) }
     b.add_item_in_tab(NS, name, item_def(64, 0, true), NS, TAB_PIPES)
 }
 
 pub fn Writer.write_laser_pipe(mut w: Writer, mut clot: pack.ClotBuilder) {
+    w.write_conduit(mut clot, OPTICAL_PIPE, 3)
     w.write_conduit(mut clot, LASER_PIPE, 3)
     for k in 0..DUCTS.len() { w.write_conduit(mut clot, DUCTS[k], WIDTHS[k]) }
 }
@@ -33,14 +36,14 @@ pub fn Writer.write_laser_pipe(mut w: Writer, mut clot: pack.ClotBuilder) {
 priv fn Writer.write_conduit(mut w: Writer, mut clot: pack.ClotBuilder, name: str, width: i16) {
     let base: str = "block/pipe/$name"
     let (a, b): (i16, i16) = (8 - width, 8 + width)
-    let laser: bool = name == LASER_PIPE
-    let item: str = w.model(mut clot, base, conduit_piece(laser, "$a,$a,0", "$b,$b,16", [DOWN, UP, 4, 5], [2, 3], false))
+    let laser: bool = name == LASER_PIPE || name == OPTICAL_PIPE
+    let item: str = w.model(mut clot, base, conduit_piece(name, "$a,$a,0", "$b,$b,16", [DOWN, UP, 4, 5], [2, 3], false))
     let parts: Vec<str> = []
     for active in [false, true] {
         if active && !laser { break }
         let state: str = if laser { "\"active\":\"$active\"," } else { "" }
-        let wall: str = w.model(mut clot, "${base}_wall_$active", conduit_piece(laser, "$a,$a,$a", "$b,$b,$b", [DOWN], [], active))
-        let arm: str = w.model(mut clot, "${base}_arm_$active", conduit_piece(laser, "$a,0,$a", "$b,$a,$b", [2, 3, 4, 5], [DOWN], active))
+        let wall: str = w.model(mut clot, "${base}_wall_$active", conduit_piece(name, "$a,$a,$a", "$b,$b,$b", [DOWN], [], active))
+        let arm: str = w.model(mut clot, "${base}_arm_$active", conduit_piece(name, "$a,0,$a", "$b,$a,$b", [2, 3, 4, 5], [DOWN], active))
         for side in 0..6u64 {
             let (face, turn): (str, str) = (FACES[side], PIPE_TURNS[side])
             for connected in [false, true] {
@@ -52,13 +55,14 @@ priv fn Writer.write_conduit(mut w: Writer, mut clot: pack.ClotBuilder, name: st
     clot.add_asset("assets/$NS/blockstates/$name.json", "{\"multipart\":[${std.text.join(parts, ",")}]}")
     clot.add_asset("assets/$NS/items/$name.json", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"$item\"}}")
     clot.add_asset("data/$NS/loot_table/blocks/$name.json", drops_itself("$NS:$name"))
-    w.lang.push("\"block.$NS.$name\":\"${if laser { "Laser Pipe" } else { title_of(name) }}\"")
+    w.lang.push("\"block.$NS.$name\":\"${if name == OPTICAL_PIPE { "Optical Pipe" } else if laser { "Laser Pipe" } else { title_of(name) }}\"")
     put_tag(mut w.block_tags, "$NS:mineable/pickaxe_or_wrench", "$NS:$name")
 }
 
-priv fn conduit_piece(laser: bool, low: str, high: str, sides: [u64], ends: [u64], active: bool) -> str {
-    let path: str = if laser { "$NS:block/pipe/pipe_laser" } else { "$NS:block/pipe/pipe_duct" }
-    let overlay: str = if active { "side_overlay_emissive" } else { "side_overlay" }
+priv fn conduit_piece(name: str, low: str, high: str, sides: [u64], ends: [u64], active: bool) -> str {
+    let laser: bool = name == LASER_PIPE || name == OPTICAL_PIPE
+    let path: str = if name == OPTICAL_PIPE { "$NS:block/pipe/pipe_optical" } else if laser { "$NS:block/pipe/pipe_laser" } else { "$NS:block/pipe/pipe_duct" }
+    let overlay: str = if active && name == OPTICAL_PIPE { "side_overlay_active" } else if active { "side_overlay_emissive" } else { "side_overlay" }
     let parts: Vec<str> = []
     for layer in ["side", "overlay"] {
         if layer == "overlay" && !laser { break }

@@ -1,0 +1,161 @@
+namespace gregtech
+
+priv fn optical_link(mut p: Plant, port: u32, side: u64, name: str) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let c: Cell = p.machines[port.to_u64()].spot.cell
+    p.machines[port.to_u64()].facing = side.to_u8()
+    let pipe: u32 = plant_at(mut p, OPTICAL_PIPE, c.step(side, 1))
+    let source: u32 = plant_at(mut p, name, c.step(side, 2))
+    p.machines[source.to_u64()].facing = opposite(side).to_u8()
+    p.lay_cable(pipe, side)
+    source
+}
+
+test "computation station locks its sample and writes an orb through an optical pipe after a reload" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let holder: u32 = plant_at(mut p, "object_holder", BASE.step(2, 3))
+        p.machines[0].facing = 3
+        let i: u32 = build(mut p, "research_station", [(6, "luv_energy_input_hatch")])
+        let port: u32 = part_of(p, i, .ComputeIn).to_u32()
+        let source: u32 = optical_link(mut p, port, 3, "creative_computation_provider")
+        let h: u64 = p.machines[1].current.grid.hatches[0].to_u64()
+        p.machines[h].energy = 30720000
+        p.machines[0].items[0] = Stack { item: pattern_id("data_bank"), count: 1 }
+        p.machines[0].items[1] = Stack { item: pattern_id("data_orb"), count: 1 }
+        p.machines[source.to_u64()].multi.limit = 3
+        p.machines[source.to_u64()].multi.boost = true
+        assert p.run_multi(i) && p.machines[1].work.progress == 0 && p.machines[h].energy == 30720000
+        p.machines[source.to_u64()].multi.limit = 16
+        assert !p.locked(holder)
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..500 { p.clock += 1; assert p.run_multi(i) }
+        let elapsed: u64 = std.perf.now_ns() - start
+        let _ = dbg("Research station, ns per working tick ${elapsed / 500}")
+        assert p.machines[1].work.progress == 8000 && p.locked(holder)
+        let bytes: Vec<u8> = p.save([])
+        let names: Map<u32, u64> = std.mem.replace(mut p.structures.names, Map.new())
+        p.forget()
+        p.structures.names = move names
+        p.load(bytes, { _ => 0 })?
+        p.inspect_changes()
+        assert p.locked(holder)
+        for _ in 0..500 { let _ = p.run_multi(i) }
+        assert p.machines[0].items[0].is_empty() && !p.locked(holder) && p.machines[h].energy == 0
+        assert noted(p.machines[0].items[1].meta, STUDIED) == .Some(id_of("1x_gtceu_data_bank").to_i64())
+    }
+}
+
+test "computation data banks share modules through a bent optical link and reject a third branch" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "data_bank", [(2, "data_access_hatch"), (3, "computer_casing"), (6, "computer_casing"), (7, "computer_casing"), (8, "computer_casing"), (11, "computer_casing"), (12, "computer_casing"), (13, "computer_casing"), (16, "computer_casing"), (17, "computer_casing"), (18, "computer_casing"), (26, "computer_casing"), (27, "computer_casing"), (28, "computer_casing")])
+        let tx: u64 = part_of(p, 0, .DataOut)
+        let shelf: u64 = part_of(p, 0, .Data)
+        let key: u64 = id_of("1x_gtceu_zpm_energy_output_hatch")
+        let medium: Stack = Stack { item: pattern_id("data_module"), count: 1 }
+        assert medium.note(STUDIED, key.to_i64()) && p.data_item(shelf.to_u32(), medium.item)
+        p.machines[shelf].items[0] = medium
+        let c: Cell = p.machines[tx].spot.cell.step(3, 1)
+        p.machines[tx].facing = 3
+        let pipe: u32 = plant_at(mut p, OPTICAL_PIPE, c)
+        let rx: u32 = plant_at(mut p, "data_receiver_hatch", c.step(5, 1))
+        p.machines[rx.to_u64()].facing = 4
+        let line: u32 = plant_at(mut p, "assembly_line", c.step(5, 2))
+        p.machines[line.to_u64()].multi.parts = [rx]
+        p.lay_cable(pipe, 2)
+        p.cut(pipe, 1, true)
+        assert !p.machines[pipe.to_u64()].opens(1)
+        assert !p.knows(line, key)
+        let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        p.machines[h].energy = 3840
+        assert p.run_multi(0) && p.machines[h].energy == 0
+        assert p.knows(line, key) && !p.knows(line, key + 1)
+        p.cut(pipe, 5, false)
+        assert !p.knows(line, key)
+        p.cut(pipe, 5, true)
+        assert p.knows(line, key)
+        p.clock += 1
+        assert !p.run_multi(0) && !p.knows(line, key)
+        let other: u32 = plant_at(mut p, "data_receiver_hatch", BASE.step(4, 6))
+        let g: Grid = Grid {}
+        assert p.wire_computer(0, [other, tx.to_u32(), shelf.to_u32()], mut g)
+        assert g.computer.idle == 92160
+    }
+}
+
+test "computation array scales power and cooling with load and requires a bridge at a switch" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let _ = build(mut p, "high_performance_computation_array", [(5, "ev_input_hatch"), (12, "hpca_computation_component"), (14, "hpca_advanced_computation_component"), (16, "hpca_heat_sink_component"), (22, "hpca_bridge_component")])
+        let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        let tank: u64 = part_of(p, 0, .Input)
+        p.machines[h].energy = 10000000
+        p.machines[tank].tanks[0] = fuel_tank("pcb_coolant", 1600)
+        assert p.run_multi(0)
+        assert p.machines[0].current.grid.computer.capacity == 20
+        assert p.machines[0].work.eu == 55680
+        p.cool_chips(0, 20)
+        assert p.machines[tank].tanks[0].amount == 1580 && p.machines[0].multi.temperature == 3200
+        p.machines[0].multi.temperature = 6400
+        p.cool_chips(0, 0)
+        assert p.machines[tank].tanks[0].amount == 1540 && p.machines[0].multi.temperature == 6312
+        p.machines[tank].tanks[0].amount = 0
+        p.cool_chips(0, 20)
+        assert p.machines[0].multi.temperature == 6352
+        restore(mut p)?
+        assert p.machines[0].multi.temperature == 6352
+        let tx: u64 = part_of(p, 0, .ComputeOut)
+        let rx: u32 = optical_link(mut p, tx.to_u32(), 3, "computation_receiver_hatch")
+        let switch: u32 = plant_at(mut p, "network_switch", BASE.step(4, 6))
+        p.machines[switch.to_u64()].current.grid.computer.receivers = [rx]
+        assert p.run_multi(0)
+        assert p.compute(switch, 21) == 0 && p.compute(switch, 4) == 20 && p.compute(switch, 1) == 0
+        assert p.machines[0].work.eu == 199680
+        p.clock += 1
+        p.machines[0].current.grid.computer.bridges = 0
+        assert p.compute(switch, 1) == 0
+        p.machines[0].multi.temperature = 16000
+        for _ in 0..3000 { p.cool_chips(0, 0); p.machines[0].multi.temperature = 16200 }
+        assert p.machines[0].current.grid.computer.damaged == 2
+        p.changed(p.machines[tx].spot, true)
+        assert !p.run_multi(0)
+    }
+}
+
+test "computation switch sums providers only while powered" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    small_world(sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u32 = build(mut p, "network_switch", [(11, "computation_receiver_hatch")])
+        let tx: u64 = part_of(p, i, .ComputeOut)
+        let h: u64 = p.machines[0].current.grid.hatches[0].to_u64()
+        let load: i64 = p.machines[0].current.grid.computer.idle
+        assert p.machines[0].current.grid.computer.receivers.len() == 2 && load == 16 * 7680
+        for j in 0..2u64 {
+            let port: u32 = p.machines[0].current.grid.computer.receivers[j]
+            let src: u64 = optical_link(mut p, port, 4, "creative_computation_provider").to_u64()
+            p.machines[src].multi.limit = 8
+            p.control(src.to_u32(), 4)
+        }
+        let rx: u32 = optical_link(mut p, tx.to_u32(), 3, "computation_receiver_hatch")
+        let lab: u32 = plant_at(mut p, "research_station", BASE.step(4, 6))
+        p.machines[lab.to_u64()].current.grid.computer.receivers = [rx]
+        assert p.compute(lab, 16) == 0
+        p.machines[h].energy = load
+        p.clock += 1
+        assert p.compute(lab, 16) == 16 && p.machines[h].energy == 0
+        p.clock += 1
+        assert p.compute(lab, 16) == 0
+    }
+}

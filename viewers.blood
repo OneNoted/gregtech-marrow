@@ -201,6 +201,11 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
         if bytes[0] != ASK_CLICK && bytes[0] != ASK_DRAG { return }
     }
     if m.plant.rig(i).store != .None && bytes[0] is ASK_COVER | ASK_PANEL | ASK_TANK { return m.store_ask(at, i, bytes) }
+    if m.plant.rig(i).role == .Provider && bytes[0] == ASK_COVER && bytes.len() > 2 && bytes[1] == 10 {
+        let value: u32 = std.num.parse_u32(std.text.from_utf8_lossy(bytes[2..])) catch { _ => return }
+        m.plant.machines[i.to_u64()].multi.limit = std.num.min(value, 2147483647)
+        return
+    }
     if bytes[0] == ASK_PANEL && bytes.len() == 2 {
         if bytes[1] == 5 { return m.repair(i, player, creative) }
         return m.plant.control(i, bytes[1])

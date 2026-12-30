@@ -28,6 +28,18 @@ pub enum Role {
     Well
     Line
     Data
+    DataBank
+    DataIn
+    DataOut
+    ComputeIn
+    ComputeOut
+    Optical
+    Provider
+    Switch
+    Array
+    Component
+    Station
+    Holder
     LaserPipe
     Duct
     LaserSource
@@ -52,6 +64,8 @@ pub struct Assembly {
     pub biome: i32 = 0
     pub automatic: bool = true
     pub provider: Option<u32> = .None
+    pub temperature: u32 = 3200
+    pub damaged: bool = false
     pub purity: u8 = 0
     pub sterile: bool = false
     pub rpm: u32 = 0
@@ -79,6 +93,12 @@ pub struct Structures {
 priv fn configure_part(mut r: Rig, m: MachineKind) {
     r.role = match m.kind {
         "LaserHatchPart" => if m.id.ends_with("_source_hatch") { .LaserSource } else { .LaserTarget },
+        "DataBank" => .DataBank, "NetworkSwitch" => .Switch, "HPCA" => .Array,
+        "CreativeComputationProvider" => .Provider,
+        "HPCAComputationPart" | "HPCACoolerPart" | "HPCABridgePart" | "HPCAEmptyPart" => .Component,
+        "OpticalDataHatch" => if m.id.contains("receiver") { .DataIn } else { .DataOut },
+        "OpticalComputationHatch" => if m.id.contains("receiver") { .ComputeIn } else { .ComputeOut },
+        "ResearchStation" => .Station, "ObjectHolder" => .Holder,
         "AssemblyLine" => .Line, "DataAccessHatch" => .Data,
         "FluidDrill" => .Well,
         "LargeMiner" => .Quarry,
@@ -115,6 +135,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
             let voltage: i64 = volts(m.tier)
             r.power = Power { voltage, amps, capacity: voltage * amps * 64 }
         },
+        .Holder => { r.items_in = 2; r.exclusive = true },
         .Line => r.job = .Grid,
         .Data => r.items_in = match m.id { "basic_data_access_hatch" => 4, "data_access_hatch" => 9, "advanced_data_access_hatch" => 16, _ => 0 },
         .Rotor => r.items_in = 1,
@@ -146,6 +167,7 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
 pub fn Plant.proxy(p: Plant, i: u32) -> Option<u32> {
     let a: view Assembly = p.machines[i.to_u64()].multi
     match p.rig(i).role {
+        .Holder if p.locked(i) => .None,
         .Valve | .CokeHatch => if a.owners.is_empty() { .None } else { .Some(a.owners[0]) },
         .Reservoir => if a.formed { .Some(i) } else { .None },
         _ => .Some(i),
@@ -179,6 +201,10 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     let n: u64 = i.to_u64()
     for j in 0..p.machines[n].multi.parts.len() {
         let part: u64 = p.machines[n].multi.parts[j].to_u64()
+        if p.rig(part.to_u32()).role == .Component {
+            p.machines[part].work.status = .Idle
+            p.queue(part.to_u32())
+        }
         p.machines[part].multi.owners.retain({ owner => owner != i })
         if p.machines[part].multi.owners.is_empty() && !p.machines[part].multi.waiting.is_empty() {
             for j in 0..p.machines[part].multi.waiting.len() {
@@ -384,6 +410,8 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine, clock: u64) {
         b.push_u32_le(stored.high.to_u32())
         b.push_u64_le(stored.low.to_u64())
     }
+    b.push_u32_le(m.multi.temperature)
+    b.push_byte(if m.multi.damaged { 1 } else { 0 })
     b.push_byte(m.multi.purity)
     b.push_u32_le(m.multi.rpm)
     b.push_u32_le(m.multi.running)
@@ -413,6 +441,8 @@ priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader, clock: u64) fails
         if low < 0 || low >= TRILLION { fail BadSave {} }
         m.current.grid.bank.stored = Charge { high, low }
     }
+    m.multi.temperature = std.num.clamp(word(mut r)?, 3200, 32000)
+    m.multi.damaged = small(mut r)? != 0
     m.multi.purity = std.num.min(100, small(mut r)?)
     m.multi.rpm = std.num.min(10000, word(mut r)?)
     m.multi.running = word(mut r)? % 72000

@@ -39,6 +39,10 @@ pub struct Wiring {
 }
 
 pub fn Rigs.add_cables(mut rigs: Rigs, materials: Materials) {
+    rigs.push(Rig {
+        id: pattern_id(OPTICAL_PIPE), title: "Optical Pipe", name: OPTICAL_PIPE, job: .Cable, tier: 0, role: .Optical
+        steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING
+    })
     for name in DUCTS {
         rigs.push(Rig {
             id: pattern_id(name), title: title_of(name), name: name.clone(), job: .Cable, tier: 0, role: .Duct
@@ -82,7 +86,7 @@ priv fn Plant.disconnect(mut p: Plant, i: u32) {
 }
 
 pub fn Plant.rewire(mut p: Plant, i: u32) {
-    if p.rig(i).job != .Cable && p.rig(i).power.kind == .None && !(p.rig(i).role is .LaserSource | .LaserTarget) { return }
+    if p.rig(i).job != .Cable && p.rig(i).power.kind == .None && !optical_port(p.rig(i).role) && !(p.rig(i).role is .LaserSource | .LaserTarget) { return }
     p.disconnect(i)
     for side in 0..6u64 {
         if p.find(neighbour(p.machines[i.to_u64()].spot, side)) is .Some(j) { p.disconnect(j) }
@@ -103,6 +107,10 @@ pub fn Plant.cut(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.Wor
 pub fn Plant.lay_cable(mut p: Plant, i: u32, clicked: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
     for side in 0..6u64 {
         let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        if p.rig(i).role == .Optical && optical_port(p.rig(j).role) && (p.rig(j).role == .Provider || p.machines[j.to_u64()].facing.to_u64() == opposite(side)) {
+            p.cut(i, side, true)
+            continue
+        }
         if p.rig(i).role == .Duct && (p.rig(j).role == .Muffler || p.rig(j).name.ends_with("_air_scrubber")) {
             p.cut(i, side, true)
             continue
@@ -116,7 +124,7 @@ pub fn Plant.lay_cable(mut p: Plant, i: u32, clicked: u64) needs { marrow.WorldR
     }
 }
 
-priv fn Plant.trace(mut p: Plant, start: u32) {
+pub fn Plant.trace(mut p: Plant, start: u32) {
     let n: u64 = start.to_u64()
     let root: u32 = p.machines[n].wiring.root ?? start
     let links: Vec<Link> = std.mem.replace(mut p.machines[n].wiring.links, [])
@@ -148,6 +156,8 @@ priv fn Plant.trace(mut p: Plant, start: u32) {
                 next.back = head
                 next.entry = opposite(side)
                 links.push(next)
+            } else if p.rig(here).role == .Optical {
+                if p.rig(j).role is .DataOut | .ComputeOut | .Provider { routes.push(Route { end: head, target: j, side: opposite(side) }) }
             } else if p.rig(here).role == .LaserPipe {
                 if p.rig(j).role == .LaserTarget { routes.push(Route { end: head, target: j, side: opposite(side) }) }
             } else if p.rig(j).power.kind != .None {
@@ -171,7 +181,7 @@ priv fn Plant.hot(mut p: Plant, i: u32, heat: u32) {
 
 pub fn Plant.cool(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
-    if p.rig(i).role == .LaserPipe {
+    if p.rig(i).role is .LaserPipe | .Optical {
         if p.machines[n].work.delay == 0 { return false }
         p.machines[n].work.delay -= 1
         if p.machines[n].work.delay == 0 { p.machines[n].work.status = .Idle; return false }
@@ -225,7 +235,7 @@ pub fn Plant.amps_lately(p: Plant, i: u32) -> i64 {
 
 pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = start.to_u64()
-    if (p.rig(start).role is .LaserPipe | .Duct) || p.machines[n].away || !p.machines[n].opens(side) { return 0 }
+    if (p.rig(start).role is .LaserPipe | .Duct | .Optical) || p.machines[n].away || !p.machines[n].opens(side) { return 0 }
     if p.machines[n].wiring.links.is_empty() { p.trace(start) }
     let used: i64 = 0
     for k in 0..p.machines[n].wiring.routes.len() {
@@ -266,10 +276,12 @@ pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i6
 
 priv fn Plant.can_join(p: Plant, i: u32, side: u64) -> bool {
     let mask: u8 = 63 ^ (3u8 << (side.to_u8() & 6))
+    if p.rig(i).role == .Optical && !optical_room(p.machines[i.to_u64()], side) { return false }
     let laser: bool = p.rig(i).role == .LaserPipe
     if laser && p.machines[i.to_u64()].open & mask != 0 { return false }
     let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { return true }
     if p.rig(j).job != .Cable { return true }
+    if p.rig(j).role == .Optical && !optical_room(p.machines[j.to_u64()], opposite(side)) { return false }
     p.rig(i).role == p.rig(j).role && (!laser || p.machines[j.to_u64()].open & mask == 0)
 }
 

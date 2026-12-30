@@ -96,7 +96,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
         carried
         items: m.items.clone()
         tanks: m.tanks.clone()
-        numbers: if p.rig(i).mines() { m.miner_numbers(p.rig(i)) } else if p.rig(i).role == .Well { p.well_numbers(i) } else if p.rig(i).role == .Cleanroom { room_numbers(m) } else { p.generator_numbers(i) }
+        numbers: if p.rig(i).mines() { m.miner_numbers(p.rig(i)) } else if p.rig(i).role is .Array | .Switch | .Station | .Provider | .DataBank { computer_numbers(m) } else if p.rig(i).role == .Well { p.well_numbers(i) } else if p.rig(i).role == .Cleanroom { room_numbers(m) } else { p.generator_numbers(i) }
     }
 }
 

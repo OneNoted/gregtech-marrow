@@ -7,7 +7,7 @@ pub fn Plant.data_item(p: Plant, i: u32, item: u64) -> bool {
     false
 }
 
-pub fn Plant.knows(p: Plant, i: u32, key: u64) -> bool needs { marrow.WorldRead } {
+priv fn Plant.local_data(p: Plant, i: u32, key: u64) -> bool needs { marrow.WorldRead } {
     for h in p.machines[i.to_u64()].multi.parts {
         if p.rig(h).role != .Data { continue }
         if p.rig(h).items_in == 0 { return true }
@@ -65,4 +65,72 @@ pub fn Plant.feed_line(mut p: Plant, i: u32, r: MachineRecipe, runs: u32) {
         }
         p.wake(part)
     }
+}
+
+priv fn storage_medium(item: u64) -> bool {
+    item == pattern_id("data_orb") || item == pattern_id("data_stick") || item == pattern_id("data_module")
+}
+
+pub fn Plant.locked(p: Plant, i: u32) -> bool {
+    for h in p.machines[i.to_u64()].multi.owners {
+        if p.machines[h.to_u64()].work.ticks != 0 { return true }
+    }
+    false
+}
+
+priv fn optical_port(role: Role) -> bool {
+    role is .DataIn | .DataOut | .ComputeIn | .ComputeOut | .Provider
+}
+
+priv fn optical_room(m: Machine, side: u64) -> bool {
+    let count: u32 = 0
+    for face in 0..6u64 { if m.opens(face) && face != side { count += 1 } }
+    count < 2
+}
+
+pub fn Plant.source_of(mut p: Plant, receiver: u32) -> Option<u32> {
+    let m: view Machine = p.machines[receiver.to_u64()]
+    let front: u64 = m.facing.to_u64()
+    let .Some(pipe) = p.find(neighbour(m.spot, front)) else { return .None }
+    let kind: Role = if p.rig(receiver).role == .DataIn { .DataOut } else { .ComputeOut }
+    let n: u64 = pipe.to_u64()
+    if p.machines[n].away || p.rig(pipe).role != .Optical || !p.machines[n].opens(opposite(front)) { return .None }
+    if p.machines[n].wiring.links.is_empty() { p.trace(pipe) }
+    if p.machines[n].wiring.routes.len() != 1 { return .None }
+    let r: Route = p.machines[n].wiring.routes[0]
+    let end: view Machine = p.machines[r.target.to_u64()]
+    if !end.alive || end.away { return .None }
+    let provider: u32 = if kind == .ComputeOut && p.rig(r.target).role == .Provider { r.target } else {
+        if p.rig(r.target).role != kind || end.facing.to_u64() != r.side || end.multi.owners.is_empty() { return .None }
+        end.multi.owners[0]
+    }
+    if p.machines[n].work.delay == 0 {
+        for j in 0..p.machines[n].wiring.links.len() {
+            let at: u32 = p.machines[n].wiring.links[j].at
+            p.machines[at.to_u64()].work.delay = 100
+            p.machines[at.to_u64()].work.status = .Working
+            p.queue(at)
+        }
+    }
+    .Some(provider)
+}
+
+pub fn Plant.knows(mut p: Plant, i: u32, key: u64) -> bool needs { marrow.WorldRead } {
+    if p.local_data(i, key) { return true }
+    let seen: Vec<u32> = [i]
+    let at: u64 = 0
+    while at < seen.len() {
+        let n: u64 = seen[at].to_u64()
+        at += 1
+        for j in 0..p.machines[n].multi.parts.len() {
+            let port: u32 = p.machines[n].multi.parts[j]
+            if p.rig(port).role != .DataIn { continue }
+            let .Some(bank) = p.source_of(port) else { continue }
+            let b: view Machine = p.machines[bank.to_u64()]
+            if !b.multi.formed || b.work.status != .Working || seen.contains(bank) { continue }
+            if p.local_data(bank, key) { return true }
+            seen.push(bank)
+        }
+    }
+    false
 }

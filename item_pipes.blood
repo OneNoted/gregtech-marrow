@@ -158,6 +158,12 @@ pub fn Plant.push_items(mut p: Plant, source: u32, dest: Place, face: u64, s: St
     if p.rig(start).freight.rate == 0 { return p.deliver(source, dest, face, s, preview) }
     if !p.allows(start, face, s, false, true) || !pipe_open(p.machines[start.to_u64()], face) { return 0 }
     let paths: Paths = p.paths.remove(start) ?? p.paths_from(start)
+    let distribution: u8 = p.distribution(start, face, source)
+    if distribution > 0 && !preview {
+        let sent: u32 = p.round_robin(mut paths, face, source, s, distribution == 2)
+        p.paths.insert(start, move paths)
+        return sent
+    }
     let moved: u32 = 0
     for stop in paths.stops {
         if stop.last == 0 && stop.face == opposite(face) { continue }
@@ -169,5 +175,44 @@ pub fn Plant.push_items(mut p: Plant, source: u32, dest: Place, face: u64, s: St
         if moved == s.count || preview && sent > 0 { break }
     }
     p.paths.insert(start, move paths)
+    moved
+}
+
+priv fn Plant.distribution(p: Plant, start: u32, face: u64, source: u32) -> u8 {
+    for (i, side) in [(start, face), (source, opposite(face))] {
+        if i.to_u64() >= p.machines.len() { continue }
+        let m: view Machine = p.machines[i.to_u64()]
+        let .Some(k) = m.cover_at(side) else { continue }
+        if m.covers[k].spec.kind is .Conveyor | .Arm { return m.covers[k].distribution }
+    }
+    0
+}
+
+priv fn Plant.round_robin(mut p: Plant, mut paths: Paths, face: u64, source: u32, s: Stack, prefer: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let moved: u32 = 0
+    let blocked: Vec<bool> = Vec.filled(paths.stops.len(), false)
+    while moved < s.count {
+        let best: Option<u64> = .None
+        let rank: (bool, u64) = (true, std.u64.MAX)
+        for k in 0..paths.stops.len() {
+            let stop: Stop = paths.stops[k]
+            if blocked[k] || stop.last == 0 && stop.face == opposite(face) { continue }
+            let low: bool = prefer && paths.links[stop.last].restricted
+            if !low && rank.0 || low == rank.0 && stop.delivered < rank.1 {
+                best = .Some(k)
+                rank = (low, stop.delivered)
+            }
+        }
+        let .Some(k) = best else { break }
+        let stop: Stop = paths.stops[k]
+        let one: Stack = s.of(1)
+        if p.path_limit(paths, stop, one) == 0 || p.deliver(source, stop.place, stop.face, one, false) == 0 {
+            blocked[k] = true
+            continue
+        }
+        paths.stops[k].delivered += 1
+        p.record_delivery(paths, stop.last, 1)
+        moved += 1
+    }
     moved
 }

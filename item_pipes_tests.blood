@@ -73,3 +73,25 @@ test "item pipes cache a thousand segments" {
         let _ = dbg("1000 item pipes, ns per rebuild and delivery ${(warm - start) / 50}, cached ${ns / 1000}")
     }
 }
+
+test "item pipes distribute globally or fill the unrestricted branch first" {
+    let p: Plant = hammer_plant(10000)
+    let entry: Place = freight_line(mut p, 2)
+    let fork: u32 = p.add(neighbour(entry, UP), p.rigs.by_block.lookup(pattern_id("tin_normal_restrictive_item_pipe")) ?? 0, 2)
+    let b: u32 = p.add(neighbour(neighbour(entry, UP), UP), p.machines[2].rig, 2)
+    p.machines[0].open |= 2
+    p.machines[fork.to_u64()].open = 3
+    fit(mut p, 0, 4, "lv_conveyor_module")
+    p.machines[0].covers[0].inward = true
+    let s: Stack = Stack { item: id_of("minecraft:diamond"), count: 8 }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.machines[0].covers[0].distribution = 1
+        assert p.push_items(99, entry, 4, s, false) == 8
+        assert p.machines[2].items[0].count == 4 && p.machines[b.to_u64()].items[0].count == 4
+        p.machines[0].covers[0].distribution = 2
+        assert p.push_items(99, entry, 4, s, false) == 8
+        assert p.machines[2].items[0].count == 12 && p.machines[b.to_u64()].items[0].count == 4
+    }
+}

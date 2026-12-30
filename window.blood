@@ -1,6 +1,7 @@
 namespace gregtech
 
 pub struct Window {
+    pub fields: Map<u8, str> = Map.new()
     pub choosing: bool = false
     pub view: View = View {}
     pub open: bool = false
@@ -166,12 +167,13 @@ priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs 
 
 pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {
     let rig: view Rig = rigs.all[w.view.rig.to_u64()]
-    let .Some(l) = rigs.layout(w.view.rig) else { return }
+    let layout: Option<Layout> = if w.view.cover is .Some(c) { .Some(cover_layout(c)) } else { rigs.layout(w.view.rig) }
+    let .Some(l) = layout else { return }
     let metal: str = if rig.steel { "steel" } else { "bronze" }
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { tall_picture(l.background, l.size, (x, y)) }
-    if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
+    if w.view.cover is .Some(c) { w.cover_panel(c, x, y) } else if rig.job is .Miner { w.miner_lines(rig, x, y) } else if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
         w.electric_panel(rig, l, x, y, rigs.cells)
     } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() {
@@ -227,6 +229,7 @@ pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data
         w.draw(rigs, w.me)
     } else if w.seen {
         w.choosing = false
+        w.fields.clear()
         w.open = false
         w.seen = false
         w.asks.push([ASK_CLOSE])

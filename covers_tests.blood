@@ -224,3 +224,28 @@ test "covers solar panels require the top and supply one packet per sunny tick" 
         for a in 0..10u64 { assert p.machines[a].energy == p.machines[a].covers[0].rate.to_i64() }
     }
 }
+
+test "covers open separate inventories and accept settings only for the open side" {
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = marrow.sim_add_player(sim, 7, 0, marrow.Vec3d { x: 0.0, y: 64.0, z: 1.0 })
+    marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_SURVIVAL, health: 20.0, ..marrow.player_vitals_empty() }))
+    let m: Mod = Mod.load()?
+    let a: u64 = m.plant.place("wood_crate", 0)
+    fit(mut m.plant, a, 5, "lv_robot_arm")
+    fit(mut m.plant, a, 4, "storage_cover")
+    m.viewers.push(Viewer { player: 7, place: m.plant.machines[a].spot, face: 5 })
+    provide { marrow.SimHost(sim) } {
+        m.on_ask(7, [ASK_COVER, 2])
+        m.on_ask(7, [ASK_COVER, 11, 55])
+        let v: View = m.plant.view(0, Stack {})
+        m.plant.cover_view(0, 5, mut v)
+        let copy: View = View.decode(v.encode())?
+        assert copy.cover is .Some(c) && c.amount == 7 && c.mode == 1
+        m.viewers[0].face = 4
+        let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 12 }
+        assert marrow.WorldWrite.set_player_slot(7, 0, to_handle(s))
+        m.on_ask(7, click(45, 2, 0))
+        assert m.plant.machines[a].pocket[0] == s && m.plant.machines[a].items[0].is_empty()
+    }
+}

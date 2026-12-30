@@ -1,0 +1,131 @@
+namespace gregtech
+
+priv const ASK_COVER: u8 = 5
+
+priv fn drop_at(place: Place, s: Stack) needs { marrow.WorldWrite } {
+    if !s.is_empty() {
+        let _ = marrow.WorldWrite.drop_item_ex(place.dim, place.cell.middle(), marrow.Vec3d { x: 0.0, y: 0.2, z: 0.0 }, to_handle(s), 10)
+    }
+}
+
+priv fn drop_cover(place: Place, c: Cover) needs { marrow.WorldWrite } {
+    drop_at(place, c.item)
+    if !(c.spec.kind is .ItemFilter | .FluidFilter) { drop_at(place, c.filter) }
+}
+
+priv fn drop_covers(m: Machine) needs { marrow.WorldWrite } {
+    for s in m.pocket { drop_at(m.spot, s) }
+    for c in m.covers { drop_cover(m.spot, c) }
+    if !m.covers.is_empty() { marrow.WorldWrite.redstone_set_sided(m.spot.dim, m.spot.cell.x, m.spot.cell.y, m.spot.cell.z, [0; 6], [0; 6]) }
+}
+
+pub fn Mod.cover_click(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    if ev.face >= 6 { return false }
+    let n: u64 = i.to_u64()
+    let u: User = user_of(ev)
+    let spot: Place = m.plant.machines[n].spot
+    let side: u64 = ev.face.to_u64()
+    let tool: str = if m.tools.lookup(ev.item_hash) is .Some(t) { m.kinds[t.kind].name.clone() } else { "" }
+    if !tool.is_empty() && marrow.Core.event_hit() is .Some(hit) { side = grid_side(side, hit.hit_x, hit.hit_y, hit.hit_z) }
+    if m.plant.covers.types.lookup(ev.item_hash) is .Some(spec) {
+        let held: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+        if !u.may(spot.cell) || held.item != ev.item_hash || !m.plant.can_fit(i, side, spec.kind) { return false }
+        if !u.creative && !marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(held.of(held.count - 1))) { return false }
+        let _ = m.plant.mount(i, side, held)
+        if m.plant.rig(i).job == .Pipe && spec.kind != .Facade { m.plant.join(i, side, true) } else { m.plant.redraw(i) }
+        m.plant.wake(i)
+        return true
+    }
+    let .Some(k) = m.plant.machines[n].cover_at(side) else { return false }
+    let c: Cover = m.plant.machines[n].covers[k]
+    if tool == "crowbar" && u.may(spot.cell) {
+        if c.spec.kind == .Storage { for s in m.plant.machines[n].pocket { drop_at(spot, s) } }
+        if m.plant.unmount(i, side).is_some() {
+            drop_cover(spot, c)
+            if c.spec.kind == .Controller { m.plant.controller(i, c.mode) }
+            m.plant.machines[n].send_signals()
+            m.plant.redraw(i)
+        }
+    } else if tool == "mallet" && c.spec.kind is .Shutter | .VoidItems | .VoidFluid {
+        m.plant.machines[n].covers[k].enabled = !c.enabled
+        m.plant.wake(i)
+    } else if tool == "screwdriver" || tool.is_empty() && c.spec.kind == .Storage {
+        m.close(u.player)
+        m.viewers.push(Viewer { player: u.player, place: spot, face: side })
+        m.show_to(m.viewers.len() - 1)
+        return marrow.WorldWrite.open_screen(u.player, WINDOW, spot.dim, spot.cell.x, spot.cell.y, spot.cell.z)
+    } else { return false }
+    let _ = u.wear(1)
+    true
+}
+
+pub fn Cover.fluid(c: Cover) -> bool {
+    c.spec.kind is .FluidFilter | .Fluid | .VoidFluid | .Pump | .Regulator | .EnderFluid
+}
+
+pub fn Cover.modes(c: Cover) -> u8 {
+    match c.spec.kind {
+        .Arm | .Regulator | .ItemFilter | .FluidFilter => 3,
+        .Controller => 7,
+        .VoidFluid | .VoidItems | .Energy => if c.spec.advanced { 2 } else { 1 },
+        _ => 1,
+    }
+}
+
+pub fn Mod.filter_slot(mut m: Mod, at: u64, mut c: Cover) {
+    if c.spec.kind is .ItemFilter | .FluidFilter { return }
+    let held: Stack = m.viewers[at].carried
+    if held.is_empty() {
+        m.viewers[at].carried = c.filter
+        c.filter = Stack {}
+    } else {
+        let .Some(spec) = m.plant.covers.types.lookup(held.item) else { return }
+        if !c.filter.is_empty() || spec.kind != (if c.fluid() { CoverKind.FluidFilter } else { CoverKind.ItemFilter }) { return }
+        c.filter = held.of(1)
+        m.viewers[at].carried = held.of(held.count - 1)
+    }
+    c.samples = [Stack {}; 9]
+    c.tag = 0
+    c.blacklist = false
+}
+
+pub fn Mod.configure_cover(mut m: Mod, at: u64, i: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if bytes.len() < 2 || bytes.len() > 130 { return }
+    let n: u64 = i.to_u64()
+    let .Some(k) = m.plant.machines[n].cover_at(m.viewers[at].face) else { return }
+    let c: Cover = m.plant.machines[n].covers[k]
+    let old: u8 = c.mode
+    let value: str = std.text.from_utf8_lossy(bytes[2..])
+    let number: u32 = std.num.parse_u32(value) ?? 0
+    match bytes[1] {
+        0 => c.enabled = !c.enabled,
+        1 => c.inward = !c.inward,
+        2 => c.mode = (c.mode + 1) % c.modes(),
+        3 => c.manual = (c.manual + 1) % 3,
+        4 => c.distribution = (c.distribution + 1) % 3,
+        5 => c.inverted = !c.inverted,
+        6 => c.latch = !c.latch,
+        7 => c.blacklist = !c.blacklist,
+        8 => c.smart = (c.smart + 1) % 3,
+        9 => m.filter_slot(at, mut c),
+        10 => if number > 0 && number <= c.spec.rate { c.rate = number; c.left = std.num.min(c.left, number) },
+        11 => c.amount = std.num.clamp(number, 1, if c.spec.kind == .Controller { 15 } else if c.fluid() { 1000000000 } else { 1024 }),
+        12 => if number < c.high { c.low = number },
+        13 => if number > c.low { c.high = number },
+        14 => c.channel = number,
+        15 => c.tag = id_of(value),
+        j if j >= 20 && j < 29 => {
+            let s: Stack = m.viewers[at].carried
+            if c.fluid() && !s.is_empty() { s = Stack { item: m.buckets.full.lookup(s.item) ?? 0, count: BUCKET } }
+            c.samples[(j - 20).to_u64()] = s
+        },
+        _ => return,
+    }
+    m.plant.machines[n].covers[k] = c
+    if c.spec.kind == .Controller { m.plant.controller(i, old) }
+    if !c.enabled && c.signal > 0 {
+        m.plant.machines[n].covers[k].signal = 0
+        m.plant.machines[n].send_signals()
+    }
+    m.plant.wake(i)
+}

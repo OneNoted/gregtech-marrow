@@ -70,7 +70,7 @@ priv fn Plant.detect(p: Plant, i: u32, c: Cover) -> u8 needs { marrow.WorldRead 
     indicator(c, value, capacity)
 }
 
-priv fn Plant.controller(mut p: Plant, i: u32, mode: u8) needs { marrow.WorldRead } {
+pub fn Plant.controller(mut p: Plant, i: u32, mode: u8) needs { marrow.WorldRead } {
     let n: u64 = i.to_u64()
     let enabled: bool = true
     for c in p.machines[n].covers {

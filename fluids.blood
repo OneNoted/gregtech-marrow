@@ -129,7 +129,12 @@ pub fn Writer.write_fluids(mut w: Writer, mut clot: pack.ClotBuilder, materials:
             if f.acid { put_tag(mut w.fluid_tags, "$NS:acids", f.id) }
             if !f.own() { continue }
             w.lang.push("\"fluid.gtceu.${f.id.replace("$NS:", "")}\":\"$name\"")
-            if f.block { w.lang.push("\"block.gtceu.${f.id.replace("$NS:", "")}\":\"$name\"") }
+            if f.block {
+                let path: str = f.id.replace("$NS:", "")
+                w.lang.push("\"block.gtceu.$path\":\"$name\"")
+                let model: str = w.model(mut clot, "block/$path", "{\"textures\":{\"particle\":\"${f.texture(m)}\"}}")
+                clot.add_asset("assets/gtceu/blockstates/$path.json", "{\"variants\":{\"\":{\"model\":\"$model\"}}}")
+            }
             if !f.bucket.starts_with("$NS:") { continue }
             let bucket: str = f.bucket.replace("$NS:", "")
             w.lang.push("\"item.gtceu.$bucket\":\"$name Bucket\"")

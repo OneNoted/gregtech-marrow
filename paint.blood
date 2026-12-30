@@ -118,17 +118,7 @@ pub fn Plant.coats_near(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_eyes(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % EYE_BEAT != 0 { return }
-    let players: [u32; 256] = [0; 256]
-    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
-        let bytes: Vec<u8> = m.plant.coats_near(marrow.WorldRead.player_dim(players[n]), marrow.WorldRead.player_pos(players[n]))
-        let sum: u64 = std.hash.xxh64(bytes, 1)
-        let at: u64 = m.painted.find_index({ l => l.player == players[n] }) ?? m.painted.len()
-        if at == m.painted.len() {
-            if bytes.is_empty() { continue }
-            m.painted.push(Listener { player: players[n], sent: 0 })
-        }
-        if m.painted[at].sent != sum && marrow.Net.send_player(players[n], id_of(TO_EYES), bytes) { m.painted[at].sent = sum }
-    }
+    for who in players() { m.post.tell(who, TO_EYES, m.plant.coats_near(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
 }
 
 priv fn Coat.put(c: Coat, dim: i32, rgba: u32) needs { marrow.Gpu } {

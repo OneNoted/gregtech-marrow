@@ -124,15 +124,14 @@ pub fn Mod.pace_of(mut m: Mod, state: u32) -> f64 needs { marrow.Data, marrow.Wo
 }
 
 pub fn Mod.mind_ground(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let players: [u32; 256] = [0; 256]
-    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
-        let who: ai.EntityId = marrow.player_entity(players[n])
+    for player in players() {
+        let who: ai.EntityId = marrow.player_entity(player)
         let .Some(body) = marrow.WorldRead.entity_get(who) else { continue }
         let pace: f64 = 0.0
         if body.flags & marrow.ENTITY_FLAG_ON_GROUND != 0 && body.flags & (marrow.ENTITY_FLAG_IN_WATER | marrow.ENTITY_FLAG_SNEAKING) == 0 {
             pace = m.pace_of(marrow.WorldRead.get_block(body.dim, std.f64.floor(body.pos.x).to_i32(), std.f64.floor(body.pos.y - 0.00001).to_i32(), std.f64.floor(body.pos.z).to_i32()))
         }
-        let k: u64 = m.flyer(players[n])
+        let k: u64 = m.flyer(player)
         if m.flyers[k].pace == pace { continue }
         m.flyers[k].pace = pace
         let speed: u64 = id_of("minecraft:movement_speed")

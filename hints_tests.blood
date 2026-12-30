@@ -1,0 +1,44 @@
+namespace gregtech
+
+priv fn signs_of(h: ToolHint) -> str {
+    let out: Vec<str> = []
+    for s in h.signs { out.push(if s == 0 { "-" } else { SIGNS[(s - 1).to_u64()].clone() }) }
+    "${if h.grid { "grid" } else { "face" }} ${std.text.join(out, " ")}"
+}
+
+test "hints tell what each side of a machine, pipe, cable and cover will do with the tool in hand" {
+    let p: Plant = hammer_plant(10000)
+    let a: u32 = p.place("lv_macerator", 0).to_u32()
+    p.machines[a.to_u64()].facing = 2
+    p.machines[a.to_u64()].side = 3
+    let io: str = "io_facing_rotation"
+    let front: str = "front_facing_rotation"
+    for (tool, sneaks, want) in [
+        ("wrench", false, "grid $io $io - $io $io $io"), ("wrench", true, "grid - - - $front $front $front"), ("screwdriver", false, "grid - - - allow_input - -"),
+        ("mallet", false, "face start start start start start start"), ("hammer", false, "face mute mute mute mute mute mute"), ("crowbar", false, "face - - - - - -"),
+    ] { assert signs_of(p.hint(a, tool, sneaks)) == want }
+    fit(mut p, a.to_u64(), 4, "lv_conveyor_module")
+    assert signs_of(p.hint(a, "crowbar", false)) == "grid - - - - remove_cover -"
+    assert signs_of(p.hint(a, "", true)) == "grid - - - - cover_settings -"
+    let b: u32 = p.place("bronze_normal_fluid_pipe", 4).to_u32()
+    p.machines[b.to_u64()].open = 48
+    assert signs_of(p.hint(b, "wrench", false)) == "grid pipe_block pipe_block pipe_block pipe_block pipe_connect pipe_connect"
+    let c: u32 = p.place("tin_single_cable", 8).to_u32()
+    p.machines[c.to_u64()].open = 1
+    assert signs_of(p.hint(c, "wire_cutter", false)) == "grid wire_connect wire_block wire_block wire_block wire_block wire_block"
+    assert signs_of(p.hint(c, "wrench", false)) == "face - - - - - -"
+}
+
+test "hints survive the way to the player, and joined boxes lose the lines between them" {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for v in [-3i32, 70, 12] { b.push_u32_le(v.to_u32()) }
+    for v in [1u8, 0, 1, 2, 3, 200, 5] { b.push_byte(v) }
+    assert read_hint(b.view_of()) == .Some(ToolHint { cell: Cell { x: -3, y: 70, z: 12 }, grid: true, signs: [0, 1, 2, 3, 16, 5] })
+    assert read_hint([0]) is .None
+    let lines: Vec<marrow.BeamSegment> = []
+    edges([0.0, 0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0], 0xff, mut lines)
+    assert lines.len() == 12
+    lines.clear()
+    edges([0.25, 0.25, 0.25, 0.75, 0.75, 0.75, 0.75, 0.25, 0.25, 1.0, 0.75, 0.75], [0.0, 0.0, 0.0], 0xff, mut lines)
+    assert lines.len() == 16
+}

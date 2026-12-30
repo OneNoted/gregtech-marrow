@@ -1,0 +1,132 @@
+namespace gregtech
+
+pub const TO_HINTS: str = "gtceu:hints"
+priv const HINT_BEAT: u64 = 4
+pub const SIGNS: [str; 16] = [
+    "front_facing_rotation", "io_facing_rotation", "pause", "start", "cover_settings", "mute", "sound", "allow_input",
+    "attach_cover", "remove_cover", "pipe_block", "pipe_connect", "wire_block", "wire_connect", "auto_output", "disable_auto_output",
+]
+priv const TURN_FRONT: u8 = 1
+priv const TURN_OUTPUT: u8 = 2
+priv const PAUSED_SIGN: u8 = 3
+priv const RUNNING_SIGN: u8 = 4
+priv const SETTINGS_SIGN: u8 = 5
+priv const MUTE: u8 = 6
+priv const UNMUTE: u8 = 7
+priv const ALLOW_INPUT: u8 = 8
+pub const ATTACH: u8 = 9
+priv const REMOVE: u8 = 10
+priv const PIPE_SHUT: u8 = 11
+priv const WIRE_SHUT: u8 = 13
+priv const START_OUTPUT: u8 = 15
+priv const STOP_OUTPUT: u8 = 16
+
+@derive(Copy, Eq)
+pub struct ToolHint {
+    pub cell: Cell = Cell { x: 0, y: 0, z: 0 }
+    pub grid: bool = false
+    pub signs: [u8; 6] = [0; 6]
+}
+
+priv fn Cover.has_window(c: Cover) -> bool {
+    match c.spec.kind {
+        .Shutter | .Facade | .Solar | .Water | .Activity | .Maintenance => false,
+        .Items | .Fluid | .Energy => c.spec.advanced,
+        _ => true,
+    }
+}
+
+priv fn Plant.sign_at(p: Plant, i: u32, side: u64, tool: str, sneaks: bool) -> u8 {
+    let (m, r): (view Machine, view Rig) = (p.machines[i.to_u64()], p.rig(i))
+    if p.tunes(i, tool) {
+        let shut: bool = if sneaks && r.job == .Pipe { m.shut & (1u8 << side.to_u8()) == 0 } else { !m.opens(side) }
+        return (if r.job == .Cable { WIRE_SHUT } else { PIPE_SHUT }) + (if shut { 0 } else { 1 })
+    }
+    if m.cover_at(side) is .Some(k) {
+        let c: Cover = m.covers[k]
+        if tool == "crowbar" { return REMOVE }
+        if tool.is_empty() || tool == "screwdriver" { return if c.has_window() { SETTINGS_SIGN } else { 0 } }
+        if tool == "mallet" && c.spec.kind is .Shutter | .VoidItems | .VoidFluid { return if c.enabled { RUNNING_SIGN } else { PAUSED_SIGN } }
+    }
+    let front: bool = r.turn != .Never && side == m.facing.to_u64()
+    let sends: bool = r.store != .None || r.vents || r.job is .Electric | .Field
+    match tool {
+        "wrench" if sneaks => if !front && p.can_face(i, side) { TURN_FRONT } else { 0 },
+        "wrench" => if front && r.rolls { TURN_FRONT } else if !front && sends { TURN_OUTPUT } else { 0 },
+        "screwdriver" | "mallet" if r.job == .Drum => if side != DOWN { 0 } else if m.pours { STOP_OUTPUT } else { START_OUTPUT },
+        "screwdriver" => if side == m.side.to_u64() && (r.store != .None || r.job is .Electric | .Field) { ALLOW_INPUT } else { 0 },
+        "mallet" => if r.recipes.is_empty() { 0 } else if m.work.status == .Paused || m.work.stop_after { PAUSED_SIGN } else { RUNNING_SIGN },
+        "hammer" => if !p.makes_noise(i) { 0 } else if m.quiet { UNMUTE } else { MUTE },
+        _ => 0,
+    }
+}
+
+priv fn Plant.tunes(p: Plant, i: u32, tool: str) -> bool {
+    match p.rig(i).job { .Pipe => tool == "wrench", .Cable => tool == "wire_cutter", _ => false }
+}
+
+pub fn Plant.hint(p: Plant, i: u32, tool: str, sneaks: bool) -> ToolHint {
+    let r: view Rig = p.rig(i)
+    let h: ToolHint = ToolHint { cell: p.machines[i.to_u64()].spot.cell }
+    for side in 0..6u64 { h.signs[side] = p.sign_at(i, side, tool, sneaks) }
+    h.grid = p.tunes(i, tool) || match tool {
+        "wrench" => r.job != .Cable,
+        "screwdriver" => r.store != .None || (r.job is .Electric | .Field | .Drum) || !p.machines[i.to_u64()].covers.is_empty(),
+        "crowbar" | "" => !p.machines[i.to_u64()].covers.is_empty(),
+        "mallet" => r.job == .Drum,
+        _ => false,
+    }
+    h
+}
+
+priv fn Plant.hint_to_add(p: Plant, i: u32, held: u64) -> ToolHint needs { marrow.WorldRead } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let h: ToolHint = ToolHint { cell: m.spot.cell, grid: true }
+    let cover: Option<CoverType> = p.covers.types.lookup(held)
+    let piece: Option<u16> = p.rigs.by_block.lookup(held)
+    for side in 0..6u64 {
+        let next: Place = neighbour(m.spot, side)
+        h.signs[side] = if cover is .Some(spec) { if p.can_fit(i, side, spec.kind) { ATTACH } else { 0 } }
+            else if marrow.WorldRead.get_block(next.dim, next.cell.x, next.cell.y, next.cell.z) != 0 { 0 }
+            else if p.rig(i).job == .Cable { WIRE_SHUT + 1 } else { PIPE_SHUT + 1 }
+    }
+    if cover is .None {
+        let same: bool = if piece is .Some(r) { p.rig(i).job is .Pipe | .Cable && p.rigs.all[r.to_u64()].job == p.rig(i).job && (p.rigs.all[r.to_u64()].freight.rate > 0) == (p.rig(i).freight.rate > 0) } else { false }
+        if !same { return ToolHint {} }
+    }
+    h
+}
+
+priv fn Mod.hint_for(m: Mod, player: u32) -> Option<ToolHint> needs { marrow.WorldRead } {
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(player, main_hand(player)))
+    let tool: str = if m.tools.lookup(held.item) is .Some(t) { m.kinds[t.kind].like.clone() } else { "" }
+    let adds: bool = m.plant.covers.types.contains(held.item) || m.plant.rigs.by_block.contains(held.item)
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return .None }
+    let sneaks: bool = v.flags & marrow.PLAYER_FLAG_SNEAKING != 0
+    if tool.is_empty() && !adds && !(held.is_empty() && sneaks) { return .None }
+    let .Some(hit) = User { player, dim: marrow.WorldRead.player_dim(player), slot: 0, creative: false }.sees() else { return .None }
+    let .Some(i) = m.plant.find(Place { dim: hit.dim, cell: Cell { x: hit.x, y: hit.y, z: hit.z } }) else { return .None }
+    let h: ToolHint = if adds { m.plant.hint_to_add(i, held.item) } else { m.plant.hint(i, tool, sneaks) }
+    if h.grid || h.signs != [0; 6] { .Some(h) } else { .None }
+}
+
+pub fn Mod.serve_hints(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
+    if m.plant.clock % HINT_BEAT != 0 { return }
+    for player in players() {
+        let b: std.bytes.Bytes = std.bytes.Bytes.new()
+        if m.hint_for(player) is .Some(h) {
+            for v in [h.cell.x, h.cell.y, h.cell.z] { b.push_u32_le(v.to_u32()) }
+            b.push_byte(if h.grid { 1 } else { 0 })
+            for sign in h.signs { b.push_byte(sign) }
+        }
+        m.post.tell(player, TO_HINTS, b.into_vec())
+    }
+}
+
+pub fn read_hint(bytes: [u8]) -> Option<ToolHint> {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    let (.Some(x), .Some(y), .Some(z), .Some(grid)) = (r.i32_le(), r.i32_le(), r.i32_le(), r.u8()) else { return .None }
+    let h: ToolHint = ToolHint { cell: Cell { x, y, z }, grid: grid != 0 }
+    for side in 0..6u64 { h.signs[side] = std.num.min(r.u8() ?? 0, SIGNS.len().to_u8()) }
+    .Some(h)
+}

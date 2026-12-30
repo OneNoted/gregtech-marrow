@@ -1,0 +1,224 @@
+namespace gregtech
+
+priv const OUTLINE_WIDTH: f32 = 2.5
+priv const GRID_WIDTH: f32 = 3.0
+priv const SEE_THROUGH: u32 = 0x66
+priv const NEARER: f32 = 0.998
+priv const LIFT: f64 = 0.51
+priv const FAR_CELL: f64 = 0.375
+priv const SIGN_SIZE: f64 = 0.225
+priv const FAINT: u32 = 0xffffff44
+priv const AREA_NS: u64 = 250000000
+priv const PULSE_NS: u64 = 2513274123
+priv const STEAM_COLOURS: [u32; 2] = [0xbb8e53, 0x79756f]
+
+@derive(Copy, Eq)
+priv struct Gaze {
+    cell: Cell = Cell { x: 0, y: 0, z: 0 }
+    face: u8 = 255
+    item: u64 = 0
+    meta: u32 = 0
+}
+
+pub struct Target {
+    pub hint: Option<ToolHint> = .None
+    hides: bool = false
+    gaze: Gaze = Gaze {}
+    since: u64 = 0
+    cells: Vec<(Cell, Option<u32>)> = []
+    names: Vec<(str, str)> = block_names()
+}
+
+priv fn block_names() -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for c in rows(FORMS) {
+        if !(c[3] is "ore" | "block" | "pipe" | "cable") { continue }
+        let sides: Vec<str> = c[1].split("%")
+        out.push((sides[0].clone(), sides[1].clone()))
+    }
+    move out
+}
+
+pub fn sign_path(name: str) -> str {
+    "$NS:textures/gui/overlay/tool_$name.png"
+}
+
+priv fn Target.material_colour(t: Target, all: Materials, name: str) -> Option<u32> {
+    let path: str = name.split(":")[1].clone()
+    let best: u64 = 0
+    let colour: Option<u32> = .None
+    for (before, after) in t.names {
+        let around: u64 = before.len() + after.len()
+        if path.len() <= around || around < best || !path.starts_with(before) || !path.ends_with(after) { continue }
+        if all.find(path[before.len()..path.len() - after.len()].clone()) is .Some(m) { best = around; colour = .Some(m.rgb) }
+    }
+    colour
+}
+
+priv fn Mod.outline_colour(m: Mod, state: u32) -> Option<u32> needs { marrow.WorldRead } {
+    let name: str = block_name(state)
+    let .Some(r) = m.plant.rigs.by_block.lookup(id_of(name)) else { return m.target.material_colour(m.materials, name) }
+    let rig: view Rig = m.plant.rigs.all[r.to_u64()]
+    if rig.job == .Cable { return .Some(VOLTAGE_COLOURS[voltage_tier(rig.cable.voltage).to_u64()]) }
+    if rig.job == .Pipe { return m.target.material_colour(m.materials, name) }
+    if rig.vents || rig.job is .SolidBoiler | .LiquidBoiler | .SolarBoiler { return .Some(STEAM_COLOURS[if rig.steel { 1 } else { 0 }]) }
+    if rig.hull.is_empty() || !rig.hull[0].contains("casings/voltage/") { return .None }
+    .Some(VOLTAGE_COLOURS[tier_of(rig.hull[0].split("/")[3]).to_u64()])
+}
+
+priv fn Mod.look_around(mut m: Mod, v: marrow.PlayerVitals, dim: i32) needs { marrow.Core, marrow.WorldRead } {
+    let me: u32 = m.window.me
+    let held: Stack = from_handle(marrow.WorldRead.player_slot_get(me, main_hand(me)))
+    let c: Cell = Cell { x: v.target_bx, y: v.target_by, z: v.target_bz }
+    let sneaks: bool = v.flags & marrow.PLAYER_FLAG_SNEAKING != 0
+    let gaze: Gaze = Gaze { cell: c, face: v.target_face, item: if sneaks { 0 } else { held.item }, meta: held.meta }
+    let now: u64 = marrow.Core.wall_time_ns()
+    if gaze == m.target.gaze && now - m.target.since < AREA_NS { return }
+    m.target.gaze = gaze
+    m.target.since = now
+    let u: User = User { player: me, dim, slot: main_hand(me), creative: false }
+    let all: Vec<Cell> = [c]
+    if !sneaks && m.tools.lookup(held.item) is .Some(t) {
+        let reach: Reach = m.kinds[t.kind].area(held.meta)
+        if !reach.is_one() && u.fits_tool(u.at(c)) {
+            for near in reach.cells(c, v.target_face.to_u64(), u.facing()) { if facts_of(u.at(near)).flags & marrow.BLOCK_AIR == 0 && u.fits_tool(u.at(near)) { all.push(near) } }
+        }
+    }
+    m.target.cells.clear()
+    for one in all { m.target.cells.push((one, m.outline_colour(u.at(one)))) }
+}
+
+priv fn within(boxes: [f32], x: f32, y: f32, z: f32) -> bool {
+    for k in 0..boxes.len() / 6 {
+        let b: u64 = k * 6
+        if x > boxes[b] && x < boxes[b + 3] && y > boxes[b + 1] && y < boxes[b + 4] && z > boxes[b + 2] && z < boxes[b + 5] { return true }
+    }
+    false
+}
+
+priv fn is_edge(boxes: [f32], at: [f32; 3], along: u64) -> bool {
+    let (a, b): (u64, u64) = ((along + 1) % 3, (along + 2) % 3)
+    let filled: [bool; 4] = [false; 4]
+    for k in 0..4u64 {
+        let p: [f32; 3] = at
+        p[a] += if k & 1 == 0 { -0.001 } else { 0.001 }
+        p[b] += if k & 2 == 0 { -0.001 } else { 0.001 }
+        filled[k] = within(boxes, p[0], p[1], p[2])
+    }
+    !(filled[0] == filled[1] && filled[2] == filled[3] || filled[0] == filled[2] && filled[1] == filled[3])
+}
+
+priv fn beam(from: [f32; 3], to: [f32; 3], width: f32, rgba: u32) -> marrow.BeamSegment {
+    let colour: u32 = marrow.pack_rgba_le(rgba)
+    marrow.BeamSegment {
+        rel_start: [from[0] * NEARER, from[1] * NEARER, from[2] * NEARER], rel_end: [to[0] * NEARER, to[1] * NEARER, to[2] * NEARER]
+        width, glow_or_dash: 0.0, rgba_start: colour, rgba_end: colour, uv_flags: [marrow.BEAM_PIXEL_WIDTH, 0, 0, 0]
+    }
+}
+
+pub fn edges(boxes: [f32], corner: [f32; 3], rgba: u32, mut out: Vec<marrow.BeamSegment>) {
+    for k in 0..boxes.len() / 6 {
+        for along in 0..3u64 {
+            let (a, b): (u64, u64) = ((along + 1) % 3, (along + 2) % 3)
+            for side in 0..4u64 {
+                let from: [f32; 3] = [0.0; 3]
+                from[along] = boxes[k * 6 + along]
+                from[a] = boxes[k * 6 + a + (side & 1) * 3]
+                from[b] = boxes[k * 6 + b + (side >> 1) * 3]
+                let to: [f32; 3] = from
+                to[along] = boxes[k * 6 + along + 3]
+                let middle: [f32; 3] = from
+                middle[along] = (from[along] + to[along]) / 2.0
+                if boxes.len() > 6 && !is_edge(boxes, middle, along) { continue }
+                for n in 0..3u64 { from[n] += corner[n]; to[n] += corner[n] }
+                out.push(beam(from, to, OUTLINE_WIDTH, rgba))
+            }
+        }
+    }
+}
+
+priv fn from_camera(cam: marrow.CameraPose, x: f64, y: f64, z: f64) -> [f32; 3] {
+    [(x - cam.x).to_f32(), (y - cam.y).to_f32(), (z - cam.z).to_f32()]
+}
+
+priv fn Mod.draw_outlines(m: Mod, cam: marrow.CameraPose) -> bool needs { marrow.Gpu, marrow.WorldRead } {
+    if m.target.cells.len() == 1 && m.target.cells[0].1 is .None { return false }
+    let lines: Vec<marrow.BeamSegment> = []
+    let boxes: [f32; 192] = [0.0; 192]
+    for (c, colour) in m.target.cells {
+        let count: u64 = std.num.min(marrow.WorldRead.block_outline_boxes(cam.dim, c.x, c.y, c.z, mut boxes).to_u64(), 32)
+        edges(boxes[..count * 6], from_camera(cam, c.x.to_f64(), c.y.to_f64(), c.z.to_f64()), (colour ?? 0) << 8 | SEE_THROUGH, mut lines)
+    }
+    if lines.is_empty() { return false }
+    marrow.Gpu.line_draw(lines, false)
+    true
+}
+
+priv fn grid_lines(cam: marrow.CameraPose, middle: marrow.Vec3d, face: u64, now: u64) -> Vec<marrow.BeamSegment> {
+    let wave: f64 = 0.2 + std.f64.sin((now % PULSE_NS).to_f64() / 800000000.0) / 2.0
+    let level: u32 = (std.num.clamp(wave, 0.0, 1.0) * 255.0).to_u32()
+    let rgba: u32 = level << 24 | level << 16 | 0xffff
+    let out: Vec<marrow.BeamSegment> = []
+    let (a, b): (u64, u64) = ((face / 2 + 1) % 3 * 2, (face / 2 + 2) % 3 * 2)
+    for (across, along) in [(a, b), (b, a)] {
+        for place in [-0.25f64, 0.25] {
+            let (from, to): (marrow.Vec3d, marrow.Vec3d) = (toward(toward(middle, across, place), along, 0.5), toward(toward(middle, across, place), along, -0.5))
+            out.push(beam(from_camera(cam, from.x, from.y, from.z), from_camera(cam, to.x, to.y, to.z), GRID_WIDTH, rgba))
+        }
+    }
+    move out
+}
+
+priv fn Faces.sign(mut f: Faces, cam: marrow.CameraPose, at: marrow.Vec3d, face: u64, sign: u8, size: f64, rgba: u32) needs { marrow.Gpu } {
+    let mesh: u32 = f.mesh(id_of(sign_path(SIGNS[(sign - 1).to_u64()])), marrow.MESH_FLAG_TRANSLUCENT)
+    if mesh == 0 { return }
+    let p: [f32; 3] = from_camera(cam, at.x, at.y, at.z)
+    marrow.Gpu.mesh_draw_instanced(mesh, [marrow.MeshInstance {
+        rel_pos_sx: [p[0], p[1], p[2], size.to_f32()], quat: ORIENT[face], scale_yz: [size.to_f32(), 1.0], uv_rect: [0, 0, 65535, 65535]
+        rgba_le: marrow.pack_rgba_le(rgba), light_mat: [240, 240, 0, 255], meta: [0; 4]
+    }])
+}
+
+priv fn Mod.draw_grid(mut m: Mod, cam: marrow.CameraPose, v: marrow.PlayerVitals) needs { marrow.Core, marrow.Gpu } {
+    let .Some(h) = m.target.hint else { return }
+    if v.target_face >= 6 || h.cell != (Cell { x: v.target_bx, y: v.target_by, z: v.target_bz }) { return }
+    let face: u64 = v.target_face.to_u64()
+    let middle: marrow.Vec3d = toward(h.cell.middle(), face, LIFT)
+    if !h.grid {
+        if h.signs[face] != 0 { m.faces.sign(cam, middle, face, h.signs[face], 0.5, WHITE_INK) }
+        return
+    }
+    marrow.Gpu.line_draw(grid_lines(cam, toward(h.cell.middle(), face, 0.5), face, marrow.Core.wall_time_ns()), false)
+    let chosen: u64 = grid_side(face, (v.target_x - h.cell.x.to_f64()).to_f32(), (v.target_y - h.cell.y.to_f64()).to_f32(), (v.target_z - h.cell.z.to_f64()).to_f32())
+    let (a, b): (u64, u64) = ((face / 2 + 1) % 3 * 2, (face / 2 + 2) % 3 * 2)
+    for side in 0..6u64 {
+        if h.signs[side] == 0 { continue }
+        let tint: u32 = if side == chosen { WHITE_INK } else { FAINT }
+        if side == face { m.faces.sign(cam, middle, face, h.signs[side], SIGN_SIZE, tint); continue }
+        if side != opposite(face) { m.faces.sign(cam, toward(middle, side, FAR_CELL), face, h.signs[side], SIGN_SIZE, tint); continue }
+        for (i, j) in [(a, b), (a, b + 1), (a + 1, b), (a + 1, b + 1)] { m.faces.sign(cam, toward(toward(middle, i, FAR_CELL), j, FAR_CELL), face, h.signs[side], SIGN_SIZE, tint) }
+    }
+}
+
+pub fn Mod.draw_target(mut m: Mod) needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
+    let drawn: bool = false
+    if marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) is .Some(v) {
+        if v.target_kind == marrow.TARGET_BLOCK && v.game_mode != marrow.GAME_MODE_SPECTATOR {
+            let cam: marrow.CameraPose = marrow.Gpu.camera_pose()
+            m.look_around(v, cam.dim)
+            drawn = m.draw_outlines(cam)
+            m.draw_grid(cam, v)
+        }
+    }
+    if drawn != m.target.hides && marrow.Gpu.set_block_outline_hidden(drawn) { m.target.hides = drawn }
+}
+
+pub fn Mod.hear_hints(mut m: Mod) needs { marrow.Net, marrow.Ui } {
+    let none: [u8; 0] = []
+    while marrow.Net.peek(id_of(TO_HINTS), mut none) is .Some(next) {
+        let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
+        let _ = marrow.Net.recv(id_of(TO_HINTS), mut bytes.view_of_mut())
+        m.target.hint = read_hint(bytes)
+        m.faces.register()
+    }
+}

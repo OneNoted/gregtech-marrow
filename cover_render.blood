@@ -19,7 +19,6 @@ pub struct FacePicture {
 }
 
 pub struct Faces {
-    pub sent: Map<u32, u64> = Map.new()
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()
     epoch: u64 = 0
@@ -40,6 +39,7 @@ priv fn FaceArt.add(mut a: FaceArt, path: str) -> u64 {
 
 priv fn cover_art() -> FaceArt {
     let art: FaceArt = FaceArt {}
+    for name in SIGNS { let _ = art.add(sign_path(name)) }
     let types: Map<u64, CoverType> = cover_types()
     for item in types.keys_view() {
         let .Some(spec) = types.lookup(item) else { continue }
@@ -106,17 +106,7 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_faces(mut m: Mod) needs { marrow.WorldRead, marrow.Net } {
     if m.plant.clock % 10 != 0 { return }
-    let players: [u32; 256] = [0; 256]
-    for j in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
-        let who: u32 = players[j]
-        let bytes: Vec<u8> = m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))
-        if bytes.is_empty() && !m.faces.sent.contains(who) { continue }
-        let sum: u64 = std.hash.xxh64(bytes, 1)
-        if m.faces.sent.lookup(who) == .Some(sum) { continue }
-        if bytes.is_empty() {
-            if marrow.Net.send_player(who, id_of(TO_FACES), [0]) { let _ = m.faces.sent.remove(who) }
-        } else if marrow.Net.send_player(who, id_of(TO_FACES), bytes) { m.faces.sent.insert(who, sum) }
-    }
+    for who in players() { m.post.tell(who, TO_FACES, m.plant.pictures(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
 }
 
 pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
@@ -145,11 +135,14 @@ pub fn Faces.hear(mut f: Faces) needs { marrow.Net, marrow.Ui } {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_FACES), mut bytes.view_of_mut())
         f.read(bytes) catch { _ => f.visible.clear() }
-        if !f.registered {
-            for path in f.art.paths.values_view() { let _ = marrow.Ui.sprite_require(path) }
-            f.registered = true
-        }
+        f.register()
     }
+}
+
+pub fn Faces.register(mut f: Faces) needs { marrow.Ui } {
+    if f.registered { return }
+    for path in f.art.paths.values_view() { let _ = marrow.Ui.sprite_require(path) }
+    f.registered = true
 }
 
 pub fn Faces.mesh(mut f: Faces, sprite: u64, kind: u16) -> u32 needs { marrow.Gpu } {
@@ -217,6 +210,6 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Core, marrow.Data, marrow.Gpu, ma
 
 pub fn on_world_render_instanced() -> u32 needs { marrow.Core, marrow.Data, marrow.Gpu, marrow.WorldRead } {
     let count: u32 = 0
-    with_mod { m => m.faces.draw(); count = m.faces.visible.len().to_u32() }
+    with_mod { m => m.faces.draw(); m.draw_target(); count = m.faces.visible.len().to_u32() + 1 }
     count
 }

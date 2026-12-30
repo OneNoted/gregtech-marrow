@@ -87,14 +87,15 @@ pub fn User.facing(u: User) -> u64 needs { marrow.WorldRead } {
     }
 }
 
-priv fn User.hit_face(u: User, c: Cell) -> u64 needs { marrow.WorldRead } {
-    let .Some((feet, yaw, pitch)) = marrow.WorldRead.player_pose(u.player) else { return UP }
-    let look: marrow.Vec3d = look_of(yaw, pitch)
+pub fn User.sees(u: User) -> Option<marrow.BlockHit> needs { marrow.WorldRead } {
+    let .Some((feet, yaw, pitch)) = marrow.WorldRead.player_pose(u.player) else { return .None }
     let eye: marrow.Vec3d = marrow.Vec3d { x: feet.x, y: feet.y + (marrow.WorldRead.player_eye_height(u.player) ?? 1.62).to_f64(), z: feet.z }
-    if marrow.WorldRead.raycast_shapes(u.dim, eye, look, SIGHT, marrow.RAYCAST_OUTLINE) is .Some(hit) {
-        if hit.x == c.x && hit.y == c.y && hit.z == c.z && hit.face < 6 { return hit.face.to_u64() }
-    }
-    face_towards(look)
+    marrow.WorldRead.raycast_shapes(u.dim, eye, look_of(yaw, pitch), SIGHT, marrow.RAYCAST_OUTLINE)
+}
+
+priv fn User.hit_face(u: User, c: Cell) -> u64 needs { marrow.WorldRead } {
+    if u.sees() is .Some(hit) { if hit.x == c.x && hit.y == c.y && hit.z == c.z && hit.face < 6 { return hit.face.to_u64() } }
+    if marrow.WorldRead.player_pose(u.player) is .Some(pose) { face_towards(look_of(pose.1, pose.2)) } else { UP }
 }
 
 priv fn User.hand(u: User) -> u16 {

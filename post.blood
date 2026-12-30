@@ -1,0 +1,23 @@
+namespace gregtech
+
+pub struct Post {
+    sent: Map<(u32, u64), u64> = Map.new()
+}
+
+pub fn Post.tell(mut p: Post, player: u32, channel: str, bytes: Vec<u8>) needs { marrow.Net } {
+    let to: (u32, u64) = (player, id_of(channel))
+    let sum: u64 = if bytes.is_empty() { 0 } else { std.hash.xxh64(bytes, 1) }
+    if (p.sent.lookup(to) ?? 0) == sum { return }
+    let told: bool = if bytes.is_empty() { marrow.Net.send_player(player, to.1, [0]) } else { marrow.Net.send_player(player, to.1, bytes) }
+    if told { p.sent.insert(to, sum) }
+}
+
+pub fn Post.leave(mut p: Post, player: u32) {
+    for to in p.sent.keys() { if to.0 == player { let _ = p.sent.remove(to) } }
+}
+
+pub fn players() -> Vec<u32> needs { marrow.WorldRead } {
+    let ids: [u32; 256] = [0; 256]
+    let count: u64 = std.num.min(marrow.WorldRead.player_list(mut ids), 256).to_u64()
+    ids[..count].to_vec()
+}

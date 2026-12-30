@@ -19,7 +19,6 @@ pub struct Mod {
     pub loose: Vec<(i32, Cell)> = []
     pub dry: Vec<(i32, Cell)> = []
     pub sprays: Map<u64, Option<u64>> = spray_cans()
-    pub painted: Vec<Listener> = []
     pub coats: Vec<Coat> = []
     pub debts: Vec<Debt> = []
     pub leaves: Canopy = Canopy {}
@@ -28,7 +27,8 @@ pub struct Mod {
     pub viewers: Vec<Viewer> = []
     pub faces: Faces = Faces {}
     pub window: Window = Window {}
-    pub listeners: Vec<Listener> = []
+    pub post: Post = Post {}
+    pub target: Target = Target {}
     pub prospects: Vec<Prospect> = []
     pub wardrobe: Wardrobe = Wardrobe {}
     pub chests: Map<u64, Chest> = chests()
@@ -297,13 +297,13 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
     m.opened = false
     m.viewers.clear()
-    m.listeners.clear()
+    m.post = Post {}
+    m.target = Target {}
     m.prospects.clear()
     m.flyers.clear()
     m.paces.clear()
     m.flight = Flight {}
     m.ore_names = OreNames {}
-    m.faces.sent.clear()
     m.faces.visible.clear()
     m.window.open = false
     m.ears = Ears {}

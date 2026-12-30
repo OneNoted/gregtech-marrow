@@ -7,11 +7,6 @@ priv const MOST_HEARD: u64 = 24
 priv const EAR_BEAT: u64 = 10
 priv const KEEP_BEAT: u32 = 60
 
-pub struct Listener {
-    pub player: u32
-    pub sent: u64
-}
-
 @derive(Copy, Eq)
 priv struct Hum {
     cell: Cell
@@ -61,17 +56,7 @@ pub fn Plant.heard_from(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
 
 pub fn Mod.serve_ears(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
     if m.plant.clock % EAR_BEAT != 0 { return }
-    let players: [u32; 256] = [0; 256]
-    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
-        let bytes: Vec<u8> = m.plant.heard_from(marrow.WorldRead.player_dim(players[n]), marrow.WorldRead.player_pos(players[n]))
-        let sum: u64 = std.hash.xxh64(bytes, 1)
-        let at: u64 = m.listeners.find_index({ l => l.player == players[n] }) ?? m.listeners.len()
-        if at == m.listeners.len() {
-            if bytes.is_empty() { continue }
-            m.listeners.push(Listener { player: players[n], sent: 0 })
-        }
-        if m.listeners[at].sent != sum && marrow.Net.send_player(players[n], id_of(TO_EARS), bytes) { m.listeners[at].sent = sum }
-    }
+    for who in players() { m.post.tell(who, TO_EARS, m.plant.heard_from(marrow.WorldRead.player_dim(who), marrow.WorldRead.player_pos(who))) }
 }
 
 priv fn voice(h: Hum) -> u64 {

@@ -57,36 +57,36 @@ pub fn Stack.draw_saber(mut s: Stack, on: bool) -> bool needs { marrow.WorldWrit
 }
 
 pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    let players: [u32; 256] = [0; 256]
-    let count: u64 = std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64()
-    for n in 0..count {
-        if (m.plant.clock + players[n].to_u64()) % POCKET_BEAT != 0 { continue }
-        m.mind_suits(players[n])
-        let dose: Exposure = Exposure { air: m.plant.air.breathed(players[n]) }
+    let all: Vec<u32> = players()
+    for n in 0..all.len() {
+        let player: u32 = all[n]
+        if (m.plant.clock + player.to_u64()) % POCKET_BEAT != 0 { continue }
+        m.mind_suits(player)
+        let dose: Exposure = Exposure { air: m.plant.air.breathed(player) }
         for slot in 0..BAG {
-            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
+            let s: Stack = from_handle(marrow.WorldRead.player_slot_get(player, slot))
             dose.check(m.plant.rigs, s, slot)
             if s.count != 1 { continue }
             let .Some(b) = battery_of(m.plant.rigs.cells, s) else { continue }
             if b.shares(s) {
-                let spent: i64 = m.charge_pockets(players[n], b, charge_of(s.meta), slot)
-                if spent > 0 && b.fill(mut s, charge_of(s.meta) - spent) { let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s)) }
+                let spent: i64 = m.charge_pockets(player, b, charge_of(s.meta), slot)
+                if spent > 0 && b.fill(mut s, charge_of(s.meta) - spent) { let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(s)) }
                 continue
             }
             if !is_on(s.meta) { continue }
             let charge: i64 = charge_of(s.meta)
             if b.provides {
-                let spent: i64 = m.charge_pockets(players[n], b, charge, BAG)
+                let spent: i64 = m.charge_pockets(player, b, charge, BAG)
                 if spent == 0 || !b.fill(mut s, charge - spent) { continue }
             } else if magnet_of(s.item) is .Some(magnet) {
-                if charge < magnet.cost || !m.pull(players[..count], n, magnet, s) || !b.fill(mut s, charge - magnet.cost) { continue }
+                if charge < magnet.cost || !m.pull(all, n, magnet, s) || !b.fill(mut s, charge - magnet.cost) { continue }
             } else if s.item == id_of(SABER) {
                 let left: i64 = std.num.max(0, charge - SABER_COST * POCKET_BEAT.to_i64())
                 if !b.fill(mut s, left) || left == 0 && !s.draw_saber(false) { continue }
             } else { continue }
-            let _ = marrow.WorldWrite.set_player_slot(players[n], slot, to_handle(s))
+            let _ = marrow.WorldWrite.set_player_slot(player, slot, to_handle(s))
         }
-        m.plant.expose(players[n], dose)
+        m.plant.expose(player, dose)
     }
 }
 

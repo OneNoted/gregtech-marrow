@@ -293,6 +293,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
                 return true
             }
             p.machines[n].energy -= cost
+            if r.conditions < r.end && p.book.table.stuff[r.conditions].kind == HAZARD { p.scrub(i) }
         }
         if p.rig(i).job == .Grid && p.machines[n].work.recipe is .Some(recipe) {
             if !p.permitted(i, p.book.table.recipes[recipe]) { p.machines[n].work.wait(true); return true }
@@ -344,6 +345,7 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
                 } else if made > 0 { p.distribute(i, s, made * s.amount) }
             }
         }
+        if p.air.enabled { p.discharge(i) }
         if generator || role == .Large || p.rig(i).name is "electric_blast_furnace" | "multi_smelter" { p.recover_ash(i) }
         p.machines[n].work.rest()
         p.machines[n].work.attempts = 0

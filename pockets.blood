@@ -55,7 +55,7 @@ pub fn Mod.mind_pockets(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marro
     let count: u64 = std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64()
     for n in 0..count {
         if (m.plant.clock + players[n].to_u64()) % POCKET_BEAT != 0 { continue }
-        let dose: Exposure = Exposure {}
+        let dose: Exposure = Exposure { air: m.plant.air.breathed(players[n]) }
         for slot in 0..BAG {
             let s: Stack = from_handle(marrow.WorldRead.player_slot_get(players[n], slot))
             dose.check(m.plant.rigs, s, slot)

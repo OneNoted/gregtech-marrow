@@ -1,0 +1,149 @@
+namespace gregtech
+
+pub struct Air {
+    pub enabled: bool = false
+    pub zones: Map<(i32, i32, i32), u32> = Map.new()
+    pub ducts: Map<Place, u32> = Map.new()
+}
+
+priv fn combined(old: u32, added: u32) -> u32 {
+    old + std.num.min(std.u32.MAX - old, added)
+}
+
+pub fn Plant.pollute(mut p: Plant, chunk: (i32, i32, i32), amount: u32) {
+    if !p.air.enabled || amount == 0 { return }
+    let old: u32 = p.air.zones.lookup(chunk) ?? 0
+    p.air.zones.insert(chunk, combined(old, amount))
+    if old != 0 { return }
+    let here: Vec<u32> = p.by_chunk.lookup(chunk) ?? []
+    for i in here { if p.rig(i).name.ends_with("_air_scrubber") { p.queue(i) } }
+}
+
+pub fn Plant.spread_pollution(mut p: Plant) {
+    if !p.air.enabled || p.air.zones.is_empty() { return }
+    let large: Vec<(i32, i32, i32)> = []
+    for key in p.air.zones.keys() {
+        if (p.air.zones.lookup(key) ?? 0) > 1000000 { large.push(key) }
+    }
+    for key in large {
+        let (dim, x, z): (i32, i32, i32) = key
+        p.air.zones.insert(key, (p.air.zones.lookup(key) ?? 1000000) - 80000)
+        for dest in [(dim, x - 1, z), (dim, x + 1, z), (dim, x, z - 1), (dim, x, z + 1)] {
+            p.pollute(dest, 20000)
+        }
+    }
+}
+
+pub fn Plant.duct_at(p: Plant, s: Place, side: u64) -> Option<u32> {
+    let .Some(j) = p.find(neighbour(s, side)) else { return .None }
+    let m: view Machine = p.machines[j.to_u64()]
+    if !m.away && p.rig(j).role == .Duct && m.opens(opposite(side)) { .Some(j) } else { .None }
+}
+
+priv fn Plant.exhaust(mut p: Plant, i: u32, amount: u32) needs { marrow.WorldRead } {
+    let m: view Machine = p.machines[i.to_u64()]
+    let s: Place = m.spot
+    let .Some(pipe) = p.duct_at(s, m.facing.to_u64()) else { p.pollute(s.chunk(), amount); return }
+    let pipes: Vec<u32> = [pipe]
+    let seen: Set<u32> = Set.new()
+    seen.insert(pipe)
+    let n: u64 = 0
+    while n < pipes.len() {
+        let at: view Machine = p.machines[pipes[n].to_u64()]
+        n += 1
+        for side in 0..6u64 {
+            if !at.opens(side) { continue }
+            let end: Place = neighbour(at.spot, side)
+            if p.find(end) is .Some(j) {
+                if p.machines[j.to_u64()].away { continue }
+                if p.rig(j).name.ends_with("_air_scrubber") {
+                    p.air.ducts.insert(end, combined(p.air.ducts.lookup(end) ?? 0, amount))
+                    p.queue(j)
+                    return
+                }
+                if !seen.contains(j) && p.duct_at(at.spot, side) is .Some(_) { pipes.push(j); seen.insert(j) }
+            } else if marrow.WorldRead.get_block(end.dim, end.cell.x, end.cell.y, end.cell.z) == 0 {
+                p.pollute(end.chunk(), amount)
+                return
+            }
+        }
+    }
+    p.pollute(s.chunk(), amount)
+}
+
+pub fn Plant.discharge(mut p: Plant, i: u32) needs { marrow.WorldRead } {
+    if !p.air.enabled { return }
+    let r: view Rig = p.rig(i)
+    if r.power.kind == .Generator {
+        if !r.name.ends_with("_steam_turbine") { p.exhaust(i, 100 * r.tier.to_u32()) }
+        return
+    }
+    if r.role is .Coke | .Furnace { p.exhaust(i, 100); return }
+    for n in 0..p.machines[i.to_u64()].multi.parts.len() {
+        let j: u32 = p.machines[i.to_u64()].multi.parts[n]
+        if p.rig(j).role == .Muffler { p.exhaust(j, 2500 / std.num.max(1, p.rig(j).tier.to_u32())) }
+    }
+}
+
+pub fn Plant.dirty_air(p: Plant, i: u32) -> bool {
+    if !p.air.enabled { return false }
+    let s: Place = p.machines[i.to_u64()].spot
+    p.air.zones.contains(s.chunk()) || p.air.ducts.contains(s)
+}
+
+pub fn Plant.scrub(mut p: Plant, i: u32) {
+    let m: view Machine = p.machines[i.to_u64()]
+    if (p.clock + m.offset.to_u64()) % 20 != 0 { return }
+    let s: Place = m.spot
+    let amount: u32 = 10000 * std.num.max(1, voltage_tier(m.work.eu).to_u32())
+    if p.air.ducts.lookup(s) is .Some(value) {
+        if value > amount { p.air.ducts.insert(s, value - amount) } else { let _ = p.air.ducts.remove(s) }
+        return
+    }
+    for side in 0..6u64 { if p.duct_at(s, side) is .Some(_) { return } }
+    let radius: i32 = p.rig(i).tier.to_i32() / 2
+    let (dim, x, z): (i32, i32, i32) = s.chunk()
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            let key: (i32, i32, i32) = (dim, x + dx, z + dz)
+            let .Some(value) = p.air.zones.lookup(key) else { continue }
+            let distance: f64 = 1.0 + std.f64.sqrt(std.f64.abs((dx * dz).to_f64()))
+            let remove: u32 = (amount.to_f64() / distance).to_u32()
+            if value > remove { p.air.zones.insert(key, value - remove) } else { let _ = p.air.zones.remove(key) }
+        }
+    }
+}
+
+pub fn Air.breathed(a: Air, player: u32) -> u32 needs { marrow.WorldRead } {
+    if !a.enabled || a.zones.is_empty() { return 0 }
+    let pos: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+    let x: i32 = std.f64.floor(pos.x).to_i32() >> 4
+    let z: i32 = std.f64.floor(pos.z).to_i32() >> 4
+    a.zones.lookup((marrow.WorldRead.player_dim(player), x, z)) ?? 0
+}
+
+pub fn Air.write(a: Air, mut b: std.bytes.Bytes) {
+    b.push_u32_le(a.zones.len().to_u32())
+    for key in a.zones.keys() {
+        for part in [key.0, key.1, key.2] { b.push_u32_le(part.to_u32()) }
+        b.push_u32_le(a.zones.lookup(key) ?? 0)
+    }
+    b.push_u32_le(a.ducts.len().to_u32())
+    for s in a.ducts.keys() {
+        for part in [s.dim, s.cell.x, s.cell.y, s.cell.z] { b.push_u32_le(part.to_u32()) }
+        b.push_u32_le(a.ducts.lookup(s) ?? 0)
+    }
+}
+
+pub fn Air.read(mut a: Air, mut r: std.bytes.Reader) fails { BadSave } {
+    a.zones.clear()
+    a.ducts.clear()
+    for _ in 0..word(mut r)? {
+        let key: (i32, i32, i32) = (word(mut r)?.to_i32(), word(mut r)?.to_i32(), word(mut r)?.to_i32())
+        a.zones.insert(key, word(mut r)?)
+    }
+    for _ in 0..word(mut r)? {
+        let s: Place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }
+        a.ducts.insert(s, word(mut r)?)
+    }
+}

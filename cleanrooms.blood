@@ -176,9 +176,10 @@ pub fn Plant.clean_air(mut p: Plant, i: u32) -> bool {
 pub fn Plant.permitted(p: Plant, i: u32, r: MachineRecipe) -> bool needs { marrow.WorldRead } {
     if r.conditions == r.end { return true }
     let s: Stuff = p.book.table.stuff[r.conditions]
+    if s.kind == HAZARD { return p.dirty_air(i) }
     if s.kind != CLEANROOM { return p.right_place(i, r) }
     let m: view Machine = p.machines[i.to_u64()]
-    if m.multi.formed && s.what == pattern_id("cleanroom") {
+    if m.multi.formed && s.what == id_of("cleanroom") {
         if m.current.grid.bank.maintenance is .Some(h) && p.rig(h).name == "cleaning_maintenance_hatch" { return true }
     }
     let .Some(j) = m.multi.provider else { return false }

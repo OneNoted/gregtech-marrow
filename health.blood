@@ -17,11 +17,13 @@ pub struct Hazard {
 
 @derive(Copy, Eq)
 pub struct Health {
+    pub remainder: u32 = 0
     pub levels: [u32; 12] = [0; 12]
 }
 
 pub struct Exposure {
     pub gear: u8 = 0
+    pub air: u32 = 0
     pub sources: Vec<Hazard> = []
 }
 
@@ -48,6 +50,7 @@ pub fn Exposure.check(mut e: Exposure, rigs: Rigs, s: Stack, slot: u16) needs { 
 
 pub fn Health.treat(mut h: Health, radiation: bool) {
     if radiation { h.levels[5] = 0; return }
+    h.remainder = 0
     for k in [0u64, 2, 3, 4, 10, 11] { h.levels[k] = 0 }
 }
 
@@ -56,6 +59,13 @@ pub fn Health.progress(mut h: Health, e: Exposure, heal: bool) -> [u32; 4] {
     if heal {
         for k in 0..LIMITS.len() {
             if h.levels[k] < LIMITS[k] * 4 { h.levels[k] -= std.num.min(h.levels[k], HEALING[k]) }
+        }
+    }
+    if e.air > 0 {
+        if e.gear & MASK != 0 { wear[3] += 1 } else {
+            let dose: u64 = h.remainder.to_u64() + e.air.to_u64() * 2 * POCKET_BEAT
+            h.levels[11] = std.num.min(LIMITS[11] * 4, h.levels[11] + (dose / 1000000).to_u32())
+            h.remainder = (dose % 1000000).to_u32()
         }
     }
     for hazard in e.sources {
@@ -111,10 +121,10 @@ priv fn patient(player: u32) -> (u64, u64) needs { marrow.WorldRead } {
 }
 
 pub fn Plant.expose(mut p: Plant, player: u32, e: Exposure) needs { marrow.WorldRead, marrow.WorldWrite } {
-    if e.sources.is_empty() && p.patients.is_empty() { return }
+    if e.air == 0 && e.sources.is_empty() && p.patients.is_empty() { return }
     let id: (u64, u64) = patient(player)
     let h: Health = p.patients.lookup(id) ?? Health {}
-    if e.sources.is_empty() && h == (Health {}) { return }
+    if e.air == 0 && e.sources.is_empty() && h == (Health {}) { return }
     if marrow.WorldRead.player_vitals(player) is .Some(v) {
         if v.health <= 0.0 { let _ = p.patients.remove(id); return }
         if v.game_mode == marrow.GAME_MODE_CREATIVE { return }
@@ -147,6 +157,7 @@ pub fn Plant.put_health(p: Plant, mut b: std.bytes.Bytes) {
         b.push_u64_le(id.0)
         b.push_u64_le(id.1)
         let h: Health = p.patients.lookup(id) ?? Health {}
+        b.push_u32_le(h.remainder)
         for level in h.levels { b.push_u32_le(level) }
     }
 }
@@ -155,7 +166,7 @@ pub fn Plant.read_health(mut p: Plant, mut r: std.bytes.Reader) fails { BadSave 
     p.patients.clear()
     for _ in 0..word(mut r)? {
         let id: (u64, u64) = (long(mut r)?, long(mut r)?)
-        let h: Health = Health {}
+        let h: Health = Health { remainder: word(mut r)? % 1000000 }
         for k in 0..LIMITS.len() { h.levels[k] = std.num.min(word(mut r)?, LIMITS[k] * 4) }
         p.patients.insert(id, h)
     }

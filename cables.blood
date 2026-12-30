@@ -38,6 +38,12 @@ pub struct Wiring {
 }
 
 pub fn Rigs.add_cables(mut rigs: Rigs, materials: Materials) {
+    for name in DUCTS {
+        rigs.push(Rig {
+            id: pattern_id(name), title: title_of(name), name: name.clone(), job: .Cable, tier: 0, role: .Duct
+            steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING
+        })
+    }
     rigs.push(Rig {
         id: pattern_id(LASER_PIPE), title: "Laser Pipe", name: LASER_PIPE, job: .Cable, tier: 0, role: .LaserPipe
         steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING
@@ -96,6 +102,10 @@ pub fn Plant.cut(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.Wor
 pub fn Plant.lay_cable(mut p: Plant, i: u32, clicked: u64) needs { marrow.WorldRead, marrow.WorldWrite } {
     for side in 0..6u64 {
         let .Some(j) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        if p.rig(i).role == .Duct && (p.rig(j).role == .Muffler || p.rig(j).name.ends_with("_air_scrubber")) {
+            p.cut(i, side, true)
+            continue
+        }
         if p.rig(i).role == .LaserPipe && (p.rig(j).role is .LaserTarget | .LaserSource) && p.machines[j.to_u64()].facing.to_u64() == opposite(side) {
             p.cut(i, side, true)
             continue
@@ -208,7 +218,7 @@ priv fn Plant.load_wire(mut p: Plant, i: u32, voltage: i64, amps: i64) needs { m
 
 pub fn Plant.conduct(mut p: Plant, start: u32, side: u64, voltage: i64, amps: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = start.to_u64()
-    if p.rig(start).role == .LaserPipe || p.machines[n].away || !p.machines[n].opens(side) { return 0 }
+    if (p.rig(start).role is .LaserPipe | .Duct) || p.machines[n].away || !p.machines[n].opens(side) { return 0 }
     if p.machines[n].wiring.links.is_empty() { p.trace(start) }
     let used: i64 = 0
     for k in 0..p.machines[n].wiring.routes.len() {

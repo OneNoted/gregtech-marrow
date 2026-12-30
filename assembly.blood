@@ -25,6 +25,7 @@ pub enum Role {
     ActiveTransformer
     Cleanroom
     LaserPipe
+    Duct
     LaserSource
     LaserTarget
 }

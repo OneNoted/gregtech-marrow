@@ -1,0 +1,101 @@
+namespace gregtech
+
+test "pollution defaults off, spreads above 1000, persists by dimension and enters the player's lungs" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let _ = owner(sim)
+    provide { marrow.SimHost(sim) } {
+        p.pollute((0, 0, 0), 1000000)
+        assert p.air.zones.is_empty()
+        p.air.enabled = true
+        p.pollute((0, 0, 0), 1000000)
+        p.spread_pollution()
+        assert p.air.zones.len() == 1
+        p.pollute((0, 0, 0), 2500)
+        p.spread_pollution()
+        assert p.air.zones.len() == 5 && p.air.breathed(7) == 922500
+        p.pollute((1, 0, 0), 300)
+        let saved: Vec<u8> = p.save([])
+        p.forget()
+        p.load(saved, { _ => 0 })?
+        assert p.air.zones.lookup((0, -1, 0)) == .Some(20000)
+        assert p.air.zones.lookup((1, 0, 0)) == .Some(300)
+        let h: Health = Health {}
+        let e: Exposure = Exposure { air: 2500 }
+        for _ in 0..20 { let _ = h.progress(e, false) }
+        assert h.levels[11] == 1 && h.remainder == 0
+        e.gear = MASK
+        let wear: [u32; 4] = h.progress(e, false)
+        assert wear[3] == 1 && h.remainder == 0
+    }
+}
+
+test "pollution follows duct connections across a chunk boundary and returns to a cut muffler" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 1, 0, true)
+    provide { marrow.SimHost(sim) } {
+        p.air.enabled = true
+        let a: u64 = p.place("electric_blast_furnace", 12)
+        let b: u64 = p.place("mv_muffler_hatch", 13)
+        p.machines[b].facing = 5
+        p.machines[a].multi.parts.push(b.to_u32())
+        let c: u64 = p.place("normal_duct_pipe", 14)
+        p.lay_cable(c.to_u32(), 4)
+        let d: u64 = p.place("huge_duct_pipe", 15)
+        p.lay_cable(d.to_u32(), 4)
+        p.cut(d.to_u32(), 5, true)
+        assert p.conduct(c.to_u32(), 4, 32, 1) == 0
+        p.discharge(a.to_u32())
+        assert p.air.zones.lookup((0, 1, 0)) == .Some(1250)
+        let clean: u64 = p.place("lv_air_scrubber", 16)
+        p.discharge(a.to_u32())
+        assert p.air.ducts.lookup(p.machines[clean].spot) == .Some(1250)
+        p.machines[clean].offset = 0
+        p.scrub(clean.to_u32())
+        assert p.air.ducts.is_empty() && p.air.zones.lookup((0, 1, 0)) == .Some(1250)
+        p.cut(c.to_u32(), 5, false)
+        p.discharge(a.to_u32())
+        assert p.air.zones.lookup((0, 0, 0)) == .Some(1250)
+    }
+}
+
+test "pollution lets a scrubber run circuit one for 200 ticks at 15 EU and scales cleaning with distance" {
+    let p: Plant = production_plant()?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let i: u64 = p.place("lv_air_scrubber", 0)
+        p.machines[i].energy = 2000
+        p.machines[i].offset = 0
+        p.machines[i].current.circuit = .Some(1)
+        p.air.enabled = true
+        p.tick()
+        assert p.machines[i].work.recipe is .None
+        p.pollute((0, 0, 0), 120000)
+        p.tick()
+        assert p.machines[i].work.eu == 15 && p.machines[i].work.ticks == 200
+        for t in 0..200 {
+            p.tick()
+            if t == 99 {
+                p.machines[i].energy += 1500
+                let bytes: Vec<u8> = p.save([])
+                p.forget()
+                p.load(bytes, { _ => 0 })?
+                p.air.enabled = true
+                p.machines[i].offset = 0
+            }
+        }
+        assert p.air.zones.lookup((0, 0, 0)) == .Some(20000)
+        assert p.machines[i].energy == 500 && p.machines[i].tanks[1].amount == 1000 && p.machines[i].tanks[1].fluid == pattern_id("carbon_monoxide")
+        let j: u64 = p.place("mv_air_scrubber", 1)
+        p.machines[j].offset = 0
+        p.machines[j].work.eu = 60
+        p.clock = 220
+        p.pollute((0, 1, 1), 30000)
+        p.scrub(j.to_u32())
+        assert !p.air.zones.contains((0, 0, 0)) && p.air.zones.lookup((0, 1, 1)) == .Some(20000)
+    }
+}

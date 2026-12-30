@@ -1,6 +1,6 @@
 namespace gregtech
 
-pub const MACHINE_FILE: str = "data/gtceu/machine_recipes.bin"
+pub const MACHINE_FILE: str = "assets/gtceu/data/machine_recipes.bin"
 pub const ITEM: u8 = 1
 pub const ITEM_TAG: u8 = 2
 pub const CIRCUIT: u8 = 3

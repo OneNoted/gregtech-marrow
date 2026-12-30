@@ -1,0 +1,49 @@
+namespace gregtech
+
+priv fn batch_size(input: u32, output: u32, solid: u32) -> u32 {
+    for divisor in [50u32, 25, 10, 5, 2] {
+        if std.num.min(input, output) < 25 * divisor { continue }
+        if input % divisor == 0 && output % divisor == 0 && solid % divisor == 0 { return divisor }
+    }
+    1
+}
+
+priv fn distill(mut t: MachineTable, book: Book, c: Vec<str>) fails { BadMaterial } {
+    let path: str = c[0].replace("distillation_tower/", "distillery/")
+    let ticks: u32 = number(c[1])? * 2
+    let eu: i64 = std.num.max(1, number(c[2])? / 4).to_i64()
+    let feed: Vec<str> = c[3].split("*")
+    let input: u32 = number(feed[1])?
+    let solid: str = ""
+    let count: u32 = 0
+    let circuit: u32 = 0
+    for word in words(c[4]) {
+        let part: Vec<str> = word.split("?")[0].split("*")
+        let amount: u32 = if part.len() == 1 { 1 } else { number(part[1])? }
+        if !word.starts_with("~") {
+            solid = part[0].clone()
+            count = amount
+            continue
+        }
+        circuit += 1
+        let ratio: u32 = batch_size(input, amount, count)
+        let id: str = "${path}_to_${part[0].split(":")[1]}"
+        let before: str = "@$circuit ${feed[0]}*${input / ratio}"
+        let residue: str = if count == 0 { "" } else { "$solid*${count / ratio} " }
+        let after: str = "$residue${part[0]}*${amount / ratio}"
+        emit_machine(mut t, book, 0, id, std.num.max(1, ticks / ratio), eu, before, after, c[5])?
+    }
+}
+
+priv fn related_recipes(mut t: MachineTable, book: Book, c: Vec<str>) fails { BadMaterial } {
+    let path: str = c[0].clone()
+    if path.starts_with("chemical_reactor/") {
+        emit_machine(mut t, book, 0, "large_$path", number(c[1])?, number(c[2])?.to_i64(), c[3], c[4], c[5])?
+    } else if path.starts_with("steam_boiler/") && path != "steam_boiler/gtceu_creosote" {
+        emit_machine(mut t, book, 0, path.replace("steam_boiler/", "large_boiler/"), number(c[1])? / 4, 0, c[3], c[4], c[5])?
+    } else if path.starts_with("cutter/") && c[3].contains(" ~#c:lubricant") {
+        water_cuts(mut t, book, 0, path, number(c[1])?, number(c[2])?.to_i64(), c[3].split(" ~#c:lubricant")[0], c[4], c[5])?
+    } else if path.starts_with("distillation_tower/") && !c[5].contains("disable_distillery=1") {
+        distill(mut t, book, c)?
+    }
+}

@@ -1,0 +1,103 @@
+namespace gregtech
+
+priv fn machine_word(book: Book, m: u64, word: str) -> Option<Stuff> fails { BadMaterial } {
+    if word.starts_with("@") { return .Some(Stuff { kind: CIRCUIT, what: number(word[1..].clone())?.to_u64(), chance: 0 }) }
+    let roll: Vec<str> = word.split("?")
+    let pile: Vec<str> = roll[0].split("*")
+    let name: Vec<str> = pile[0].replace("!", "").split("[")
+    let fluid: bool = name[0].starts_with("~")
+    let tag: bool = name[0].starts_with("#") || name[0].starts_with("~#")
+    let kind: u8 = if fluid { if tag { FLUID_TAG } else { FLUID } } else if tag { ITEM_TAG } else { ITEM }
+    let id: str = name[0].replace("#", "").replace("~", "")
+    if !id.contains(":") {
+        let target: u64 = m
+        if name[0].ends_with("~") {
+            if book.at(id, m) is .None { return .None }
+            target = book.scene(m, "").raw_material
+        }
+        let .Some(at) = book.at(id, target) else { return .None }
+        let (form, mat): (view Form, view Material) = book.pair(at)
+        id = book.ids[at].clone()
+        if tag {
+            if form.tags.find_index({ t => t.contains("%") }) is .Some(i) {
+                id = form.tags[i].replace("%", mat.name)
+            } else {
+                kind = ITEM
+            }
+        }
+    }
+    let s: Stuff = Stuff { what: id_of(id), kind }
+    if name.len() == 2 { s.data = id_of(name[1].replace("]", "")) }
+    if pile.len() == 2 { s.amount = number(pile[1])? }
+    if word.starts_with("!") { s.chance = 0 }
+    if roll.len() == 2 {
+        let odds: Vec<str> = roll[1].split("/")
+        s.chance = number(odds[0])?.to_u16()
+        if odds.len() == 2 { s.max_chance = number(odds[1])?.to_u16() }
+    }
+    .Some(s)
+}
+
+priv fn recipe_options(mut r: MachineRecipe, mut stuff: Vec<Stuff>, options: str) fails { BadMaterial } {
+    for word in words(options) {
+        let pair: Vec<str> = word.split("=")
+        let v: str = pair[1].clone()
+        match pair[0] {
+            "category" => r.category = id_of(v),
+            "ebf_temp" => r.ebf_temp = number(v)?,
+            "eu_to_start" => r.eu_to_start = number(v)?,
+            "cwu" => r.cwu = number(v)?,
+            "solder_multiplier" => r.solder_multiplier = number(v)?.to_u8(),
+            "scan_for_research" => r.scan_for_research = v == "1",
+            "duration_is_total_cwu" => r.duration_is_total_cwu = v == "1",
+            "disable_distillery" => r.disable_distillery = v == "1",
+            "hide_duration" => r.hide_duration = v == "1",
+            "cleanroom" => stuff.push(Stuff { kind: CLEANROOM, what: id_of(v) }),
+            "dimension" => stuff.push(Stuff { kind: DIMENSION, what: id_of(v) }),
+            "hazard" => stuff.push(Stuff { kind: HAZARD, what: id_of(v) }),
+            "adjacent" => stuff.push(Stuff { kind: ADJACENT_FLUID, what: id_of(v) }),
+            "research" => {
+                let p: Vec<str> = v.split("+")
+                stuff.push(Stuff { kind: RESEARCH, what: id_of(p[0]), data: id_of(p[1]) })
+            },
+            _ => fail BadMaterial { line: word.clone(), why: "unknown recipe option" },
+        }
+    }
+    r.end = stuff.len()
+}
+
+priv fn emit_machine(mut t: MachineTable, book: Book, m: u64, path: str, ticks: u32, eu: i64, inputs: str, outputs: str, options: str) fails { BadMaterial } {
+    let kind: u64 = content.id_hash(NS, path[..path.find("/") ?? 0])
+    let r: MachineRecipe = MachineRecipe {
+        id: content.id_hash(NS, path), kind, category: kind, ticks, eu
+        start: t.stuff.len(), outputs: 0, conditions: 0, end: 0
+    }
+    for side in 0u64..2 {
+        for w in words(if side == 0 { inputs.clone() } else { outputs.clone() }) {
+            let .Some(s) = machine_word(book, m, w)? else {
+                t.stuff.truncate(r.start)
+                return
+            }
+            t.stuff.push(s)
+        }
+        if side == 0 { r.outputs = t.stuff.len() }
+    }
+    r.conditions = t.stuff.len()
+    recipe_options(mut r, mut t.stuff, options)?
+    t.recipes.push(r)
+}
+
+pub fn Book.machine_file(book: Book) -> Vec<u8> fails { BadMaterial } {
+    let t: MachineTable = MachineTable {}
+    machine_rules(book, mut t)?
+    for chunk in 0..MACHINE_CHUNKS {
+        for c in rows(machine_chunk(chunk)) { related_recipes(mut t, book, c)? }
+    }
+    let rules: u64 = t.recipes.len()
+    for chunk in 0..MACHINE_CHUNKS {
+        for c in rows(machine_chunk(chunk)) {
+            emit_machine(mut t, book, 0, c[0], number(c[1])?, signed(c[2])?.to_i64(), c[3], c[4], c[5])?
+        }
+    }
+    t.encode(rules)
+}

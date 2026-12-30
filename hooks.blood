@@ -44,7 +44,7 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
 }
 
 priv fn empty_plant() -> Plant {
-    Plant.new(Rigs.load(), RecipeBook.index(MachineTable {}, RecipeTags {}))
+    Plant.new(Rigs.load(), RecipeBook {})
 }
 
 priv fn fluid_names(materials: Materials) -> Map<u64, str> {
@@ -227,9 +227,10 @@ priv fn Mod.on_loot(m: Mod, info: marrow.LootContextInfo, actors: marrow.LootAct
     pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
 }
 
-pub fn on_world_load() needs { marrow.Core, marrow.Save, marrow.WorldWrite } {
+pub fn on_world_load() needs { marrow.Assets, marrow.Core, marrow.Data, marrow.Save, marrow.WorldWrite } {
     with_mod { m =>
         m.forget()
+        m.plant.book = RecipeBook.load()
         m.open_plant()
     }
 }
@@ -250,6 +251,7 @@ pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.Net, marrow.Wor
 }
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    m.plant.book.refresh()
     if !m.loose.is_empty() { m.drop_loose_rocks() }
     if !m.dry.is_empty() { m.dry_up() }
     if !m.fellings.is_empty() { m.fell_on() }

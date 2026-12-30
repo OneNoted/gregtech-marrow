@@ -9,7 +9,7 @@ Mod {
     license: "LGPL-3.0-only"
     namespaces: ["gtceu"]
     include_c_tags: true
-    caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input]
+    caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .Assets]
     hooks: [
         .Init, .ServerTick, .ChunkDecorate, .FeaturePlace, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad,
         .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave,

@@ -1,0 +1,188 @@
+namespace gregtech
+
+priv const RECOVER: str = "nugget rotor ring small_gear spring exquisite_gem drill_head foil dust screwdriver_tip bolt ingot gear flawless_gem rod plate fine_wire lens wire_cutter_head gem screw long_rod small_spring buzz_saw_blade dense_plate turbine_blade chainsaw_head wrench_tip round double_plate block frame"
+priv const POLARIZE: str = "rod long_rod plate ingot dense_plate double_plate rotor bolt screw fine_wire foil ring dust nugget block tiny_dust small_dust"
+
+priv fn volume(f: Form, name: str) -> u32 {
+    if f.name == "block" { return block_units(name) * 144 }
+    if f.name == "rod" && name == "blaze" { return 576 }
+    if f.name == "rod" && name == "bone" { return 720 }
+    f.amount.0 * 144 / f.amount.1
+}
+
+priv fn polarize(mut t: MachineTable, book: Book, m: u64, magnet: str) fails { BadMaterial } {
+    let .Some(target) = book.materials.by_name.lookup(magnet) else { return }
+    let mat: view Material = book.materials.all[m]
+    let eu: i64 = match mat.name { "samarium" => 4096, "neodymium" => 256, _ => 16 }
+    for form in words(POLARIZE) {
+        let .Some(at) = book.at(form, m) else { continue }
+        let .Some(out) = book.at(form, target.to_u64()) else { continue }
+        let ticks: u32 = volume(book.forms[at / book.traits.len()], mat.name) * mat.mass / 144
+        emit_machine(mut t, book, m, "polarizer/polarize_${mat.name}_$form", ticks, eu, "#$form", book.ids[out], "")?
+    }
+}
+
+priv fn recovery_power(mat: Material) -> i64 {
+    let .Some(b) = mat.blast else { return 1 }
+    if b.kelvin < 2000 { 4 } else { 16 }
+}
+
+priv fn powder(amount: u32) -> (str, u32) {
+    if amount % 144 == 0 { return ("dust*${amount / 144}", amount) }
+    if amount % 36 == 0 { return ("small_dust*${amount / 36}", amount) }
+    ("tiny_dust*${amount / 16}", amount / 16 * 16)
+}
+
+priv fn metal(book: Book, name: str, amount: u32) -> str {
+    let .Some(target) = book.materials.by_name.lookup(name) else { return "" }
+    let unit: u32 = if amount % 144 == 0 { 144 } else { 16 }
+    let .Some(at) = book.at(if unit == 144 { "ingot" } else { "nugget" }, target.to_u64()) else { return "" }
+    "${book.ids[at]}*${amount / unit}"
+}
+
+priv fn arc(mut t: MachineTable, book: Book, m: u64, name: str, input: str, weight: u32, output: str, recycle: bool) fails { BadMaterial } {
+    let time: u32 = std.num.max(1, weight / 144)
+    emit_machine(mut t, book, m, "arc_furnace/arc_$name", time, 30, "$input ~#c:oxygen*$time", output, if recycle { "category=gtceu:arc_furnace_recycling" } else { "" })?
+}
+
+priv fn recover_form(mut t: MachineTable, book: Book, m: u64, f: Form, id: str, amount: u32) fails { BadMaterial } {
+    let mat: view Material = book.materials.all[m]
+    let raw: u64 = book.scene(m, "").raw_material
+    let base: view Material = book.materials.all[raw]
+    let power: i64 = recovery_power(base)
+    let name: str = id.split(":")[1].clone()
+    let form: view str = f.name
+    let input: str = "#$form"
+    if form != "dust" {
+        let (output, recovered): (str, u32) = powder(amount)
+        let category: str = if form == "ingot" { "" } else { "category=gtceu:macerator_recycling" }
+        emit_machine(mut t, book, raw, "macerator/macerate_$name", std.num.max(1, recovered * base.mass / 144), 2 * power, id, output, category)?
+    }
+    if form == "dust" && base.blast is .Some(_) { return }
+    if !base.fluids.is_empty() {
+        emit_machine(mut t, book, m, "extractor/extract_$name", std.num.max(1, amount * mat.mass / 144), 30 * power, input, "~${base.fluids[0].id}*$amount", "category=gtceu:extractor_recycling")?
+    }
+    let .Some(i) = mat.ingot else { return }
+    if form == "dust" && raw != m { return }
+    let basic: bool = form == "ingot" || form == "nugget"
+    if basic && i.arc_smelts_into == mat.name { return }
+    if form != "block" && mat.has("flammable") {
+        if amount < 128 { return }
+        let .Some(ash) = book.materials.by_name.lookup("ash") else { return }
+        let (output, recovered): (str, u32) = powder(amount / 8)
+        arc(mut t, book, ash.to_u64(), name, if f.tags.is_empty() { id.clone() } else { "#${f.tags[0].replace("%", mat.name)}" }, recovered * 12, output, true)?
+        return
+    }
+    if form != "block" && mat.has("no_smelting") { return }
+    if form == "dense_plate" || form == "nonuple_fluid_pipe" {
+        let .Some(target) = book.materials.by_name.lookup(i.arc_smelts_into) else { return }
+        let .Some(block) = book.at("block", target.to_u64()) else { return }
+        arc(mut t, book, m, name, input, amount * mat.mass, book.ids[block], true)?
+        return
+    }
+    let normal: bool = (basic || form == "block") && raw == m && i.arc_smelts_into != mat.name
+    arc(mut t, book, m, name, input, amount / 16 * 16 * mat.mass, metal(book, i.arc_smelts_into, amount), !normal)?
+}
+
+priv fn recycle(mut t: MachineTable, book: Book) fails { BadMaterial } {
+    let forms: Vec<str> = words(RECOVER)
+    for at in 0..book.ids.len() {
+        if book.ids[at].is_empty() { continue }
+        let (f, mat): (view Form, view Material) = book.pair(at)
+        if mat.dust is .None || mat.has("disable_material_recipes") { continue }
+        if !forms.contains(f.name) && !(f.kind is .Pipe | .Cable) { continue }
+        let m: u64 = at % book.traits.len()
+        let amount: u32 = volume(f, mat.name)
+        if f.name.ends_with("_cable") || f.name.ends_with("_restrictive_pipe") {
+            recover_line(mut t, book, m, f, book.ids[at], amount)?
+            continue
+        }
+        if f.name == "drill_head" { recover_tools(mut t, book, m)? }
+        if f.name == "drill_head" || f.name == "chainsaw_head" || f.name == "wrench_tip" || f.name == "wire_cutter_head" { continue }
+        recover_form(mut t, book, m, f, book.ids[at], amount)?
+    }
+}
+
+priv fn recover_line(mut t: MachineTable, book: Book, m: u64, f: Form, id: str, amount: u32) fails { BadMaterial } {
+    let mat: view Material = book.materials.all[m]
+    let .Some(i) = mat.ingot else { return }
+    let power: i64 = recovery_power(mat)
+    let name: str = id.split(":")[1].clone()
+    let ticks: u32 = amount * mat.mass / 144
+    let weight: u32 = amount / 16 * 16 * mat.mass
+    let ground: str = powder(amount).0
+    let molten: str = "~gtceu:${mat.name}*$amount"
+    let smelted: str = metal(book, i.arc_smelts_into, amount)
+    if f.name.ends_with("_restrictive_pipe") {
+        ticks += 28
+        weight += 64 * 56
+        ground.push(" gtceu:small_iron_dust*2")
+        molten = "minecraft:iron_nugget*4 $molten"
+        smelted.push(" gtceu:wrought_iron_nugget*4")
+    } else {
+        let .Some(size) = SIZES.find_index({ s => f.name == "${s}_cable" }) else { return }
+        let count: u32 = INSULATION[size]
+        ticks += 5 * count
+        let rubber: str = "gtceu:rubber_dust*$count"
+        ground = if size == 0 { "$rubber $ground" } else { "$ground $rubber" }
+        molten = if mat.fluids.is_empty() { "${metal(book, mat.name, amount)} ~gtceu:rubber*${144 * count}" } else { "gtceu:rubber_ingot*$count $molten" }
+        smelted.push(if count == 2 { " gtceu:small_ash_dust" } else { " gtceu:tiny_ash_dust*$count" })
+        weight += 12 * (if count == 2 { 36 } else { 16 * count })
+    }
+    if f.name != "quadruple_cable" {
+        emit_machine(mut t, book, m, "macerator/macerate_$name", ticks, 2 * power, id, ground, "category=gtceu:macerator_recycling")?
+    }
+    emit_machine(mut t, book, m, "extractor/extract_$name", ticks, 30 * power, id, molten, "category=gtceu:extractor_recycling")?
+    if !mat.has("flammable") { arc(mut t, book, m, name, id, weight, smelted, true)? }
+}
+
+priv const ELECTRIC_TOOLS: str = """
+drill|lv mv hv ev iv|drill_head|4|576
+wrench|lv hv iv|wrench_tip|4|68
+wire_cutter|lv hv iv|wire_cutter_head|4|68
+chainsaw|lv hv iv|chainsaw_head|2|648
+screwdriver|lv hv iv|screwdriver_tip|1|0
+buzzsaw|plain|buzz_saw_blade|4|0
+"""
+
+priv fn recover_tools(mut t: MachineTable, book: Book, m: u64) fails { BadMaterial } {
+    let mat: view Material = book.materials.all[m]
+    for c in rows(ELECTRIC_TOOLS) {
+        let units: u32 = number(c[3])?
+        let steel: u32 = number(c[4])?
+        if steel > 0 && mat.name == "steel" { continue }
+        let power: i64 = std.num.max(recovery_power(mat), if steel > 0 { 4 } else { 1 })
+        let ticks: u32 = units * mat.mass
+        let weight: u32 = ticks * 144
+        let ground: str = "dust*$units"
+        let smelted: str = if mat.ingot is .Some(i) { metal(book, i.arc_smelts_into, units * 144) } else { "" }
+        if steel > 0 {
+            let recovered: u32 = powder(steel).1
+            let steel_dust: str = match steel { 576 => "gtceu:steel_dust*4", 648 => "gtceu:small_steel_dust*18", _ => "gtceu:tiny_steel_dust*4" }
+            let solid: str = metal(book, "steel", steel)
+            let first: bool = steel == 648 || (steel == 576 && words("blue_steel bronze cobalt_brass vanadium_steel").contains(mat.name))
+            ground = if first { "$steel_dust $ground" } else { "$ground $steel_dust" }
+            let molten: str = "$solid ~gtceu:${mat.name}*${units * 144}"
+            if mat.name == "diamond" {
+                molten = "dust*$units ~gtceu:steel*$steel"
+                smelted = "$solid gtceu:small_carbon_dust*${units / 2}"
+                weight = units * 18 * 12
+            } else {
+                smelted = if first { "$solid $smelted" } else { "$smelted $solid" }
+            }
+            weight += steel / 16 * 16 * 56
+            let head: str = "${mat.name}_${c[2]}"
+            emit_machine(mut t, book, m, "extractor/extract_$head", ticks + steel * 56 / 144, 30 * power, "gtceu:$head", molten, "category=gtceu:extractor_recycling")?
+            ticks += recovered * 56 / 144
+            emit_machine(mut t, book, m, "macerator/macerate_$head", ticks, 2 * power, "gtceu:$head", ground, "category=gtceu:macerator_recycling")?
+            arc(mut t, book, m, head, "gtceu:$head", weight, smelted, true)?
+        }
+        for tier in words(c[1]) {
+            let prefix: str = if tier == "plain" { "" } else { "${tier}_" }
+            let name: str = "$prefix${mat.name}_${c[0]}"
+            let input: str = "gtceu:$name[new_tool]"
+            emit_machine(mut t, book, m, "macerator/macerate_$name", ticks, 2 * power, input, ground, "category=gtceu:macerator_recycling")?
+            if !smelted.is_empty() { arc(mut t, book, m, name, input, weight, smelted, true)? }
+        }
+    }
+}

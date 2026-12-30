@@ -1,0 +1,99 @@
+namespace gregtech
+
+pub const MACHINE_RULES: str = """
+packer/package_%_small_dust|dust|10|12|#small_dust*4 @1|dust
+packer/unpackage_%_small_dust|dust|10|12|#dust @2|small_dust*4
+packer/package_%_tiny_dust|dust|10|12|#tiny_dust*9 @1|dust
+packer/unpackage_%_tiny_dust|dust|10|12|#dust @1|tiny_dust*9
+compressor/compress_%_to_block|ingot|300|2|#ingot*units|block~
+compressor/compress_%_nugget_to_ingot|ingot|300|2|#nugget*9|ingot~
+compressor/compress_%_gem_to_block|gem !exclude_block_crafting_recipes|300|2|#gem*units|block
+forge_hammer/hammer_%_block_to_gem|gem !exclude_block_crafting_recipes|100|24|#block|gem*units
+compressor/compress_plate_dust_%|dust plate !gem !ingot !exclude_plate_compressor_recipe|200|2|dust|plate
+alloy_smelter/alloy_smelt_%_to_nugget|ingot|mass|7|#ingot !gtceu:nugget_casting_mold|nugget~*9
+alloy_smelter/alloy_smelt_%_to_ingot|ingot|block_mass|7|#block !gtceu:ingot_casting_mold|ingot~*units
+alloy_smelter/alloy_smelt_%_nugget_to_ingot|ingot|mass|7|#nugget*9 !gtceu:ingot_casting_mold|ingot~
+alloy_smelter/alloy_smelt_%_ingot_to_block|ingot !exclude_block_crafting_recipes|5|4volts|#ingot*units !gtceu:block_casting_mold|block~
+alloy_smelter/alloy_smelt_%_dust_to_block|ingot !blast !is_magnetic !exclude_block_crafting_recipes|20|4volts|#dust*units !gtceu:block_casting_mold|block
+alloy_smelter/alloy_smelt_%_ingot_to_gear|ingot gear|10mass|2part|#ingot*8 !gtceu:gear_casting_mold|gear
+alloy_smelter/alloy_smelt_%_ingot_to_small_gear|ingot small_gear plate rod|mass|30|#ingot*2 !gtceu:small_gear_casting_mold|small_gear
+fluid_solidifier/solidify_%_to_ingot|ingot fluid|20|7|!gtceu:ingot_casting_mold ~#c:%*144|ingot
+fluid_solidifier/solidify_%_to_nugget|ingot fluid|mass|7|!gtceu:nugget_casting_mold ~#c:%*144|nugget*9
+fluid_solidifier/solidify_%_block|dust fluid|mass|7|!gtceu:block_casting_mold ~#c:%*volume|block
+fluid_solidifier/solidify_%_to_plate|plate fluid|40|7|!gtceu:plate_casting_mold ~#c:%*144|plate
+fluid_solidifier/solidify_%_gear|gear fluid|100|7|!gtceu:gear_casting_mold ~#c:%*576|gear
+fluid_solidifier/solidify_%_small_gear|small_gear fluid|20|7|!gtceu:small_gear_casting_mold ~#c:%*144|small_gear
+fluid_solidifier/solidify_%_to_rotor|rotor_shape fluid|120|20|!gtceu:rotor_casting_mold ~#c:%*576|rotor
+extruder/extrude_%_to_rod|ingot rod !no_working|2mass|6volts|#ingot !gtceu:rod_extruder_mold|rod~*2
+extruder/extrude_%_to_ingot|ingot no_smashing|10|4volts|#dust !gtceu:ingot_extruder_mold|ingot
+extruder/extrude_%_to_plate|ingot plate !no_working|mass|8volts|#ingot !gtceu:plate_extruder_mold|plate~
+extruder/extrude_%_dust_to_plate|ingot plate !no_working no_smashing|mass|8volts|#dust !gtceu:plate_extruder_mold|plate
+extruder/extrude_%_ingot_to_block|ingot !exclude_block_crafting_recipes|10|8volts|#ingot*units !gtceu:block_extruder_mold|block~
+extruder/extrude_%_ingot_to_bolt|ingot bolt_screw|15|120|#ingot !gtceu:bolt_extruder_mold|bolt~*8
+extruder/extrude_%_ingot_to_gear|ingot gear|5mass|8part|#ingot*4 !gtceu:gear_extruder_mold|gear
+extruder/extrude_%_ingot_to_small_gear|ingot small_gear plate rod|mass|hard|#ingot !gtceu:small_gear_extruder_mold|small_gear
+extruder/extrude_%_ingot_to_ring|ingot ring|2mass|6part|#ingot !gtceu:ring_extruder_mold|ring*4
+extruder/extrude_%_ingot_to_rotor|ingot rotor_shape|4mass|hard|#ingot*4 !gtceu:rotor_extruder_mold|rotor
+extruder/extrude_%_wire|wire|2mass|6volts|#ingot !gtceu:wire_extruder_mold|single_wire*2
+bender/bend_%_to_plate|ingot plate !no_smashing !no_working|mass|24|@1 #ingot|plate~
+forge_hammer/hammer_%_to_plate|ingot plate !no_smashing !no_working|mass|16|#ingot*3|plate~*2
+bender/bend_%_plate_to_double_plate|plate !no_smashing|2mass|96|#plate*2 @2|double_plate~
+bender/bend_%_ingot_to_double_plate|plate !no_smashing|2mass|96|#ingot*2 @2|double_plate~
+bender/bend_%_plate_to_dense_plate|dense|9mass|96|#plate*9 @9|dense_plate~
+bender/bend_%_ingot_to_dense_plate|dense|9mass|96|#ingot*9 @9|dense_plate~
+bender/bend_%_plate_to_foil|ingot foil|mass|24|#plate @1|foil*4
+bender/bend_%_ingot_to_foil|ingot foil|mass|24|#ingot @10|foil*4
+bender/bend_%_rod_to_small_spring|ingot spring_small|half|7|#rod @1|small_spring*2
+bender/bend_%_long_rod_to_spring|ingot spring|200|16|#long_rod @1|spring
+lathe/lathe_%_to_rod|ingot rod|2mass|16|#ingot|rod~ small_dust~*2
+lathe/lathe_%_to_rod|gem rod|2mass|16|#gem|rod small_dust*2
+lathe/lathe_%_bolt_to_screw|bolt_screw|eighth|4|#bolt|screw~
+lathe/buzzsaw_gear_%|power_tool gear|4mass|8volts|#gear|buzz_saw_blade
+forge_hammer/hammer_%_rod_to_long_rod|long_rod|mass|16|#rod*2|long_rod~
+assembler/assemble_%_frame|frame|64|7|#rod*4 @4|frame
+assembler/assemble_%_turbine_blade|rotor|200|400|turbine_blade*8 #c:rods/long/magnalium|gtceu:turbine_rotor[%]
+forming_press/press_%_turbine_rotor|rotor|20|256|#double_plate*5 #screw*2|turbine_blade
+cutter/cut_%_block_to_plate|plate|8mass|30|#block|plate~*units
+cutter/cut_%_rod_to_bolt|bolt_screw|2mass|4|#rod|bolt~*4
+cutter/cut_%_long_rod_to_rod|long_rod|mass|4|#long_rod|rod~*2
+cutter/cut_%_screw_to_bolt|bolt_screw|20|24|#screw|bolt~
+cutter/cut_%_flawless_gem_to_gem|gem|20|16|#flawless_gem|gem*2
+cutter/cut_%_exquisite_gem_to_flawless_gem|gem|20|16|#exquisite_gem|flawless_gem*2
+laser_engraver/engrave_%_flawless_gem_to_gem|gem|300|240|gem*2 !#c:lenses/white|flawless_gem
+laser_engraver/engrave_%_exquisite_gem_to_flawless_gem|gem|300|240|flawless_gem*2 !#c:lenses/white|exquisite_gem
+autoclave/autoclave_dust_%_water|gem crystallizable|1200|24|dust ~#c:water*250|gem?7500
+autoclave/autoclave_dust_%_distilled|gem crystallizable|600|24|dust ~#c:distilled_water*50|gem
+implosion_compressor/implode_dust_%_tnt|gem !explosive !flammable|20|30|dust*4 minecraft:tnt*4|gem*3 gtceu:dark_ash_dust?2500
+implosion_compressor/implode_dust_%_itnt|gem !explosive !flammable|20|30|dust*4 gtceu:industrial_tnt|gem*3 gtceu:dark_ash_dust?2500
+implosion_compressor/implode_dust_%_dynamite|gem !explosive !flammable|20|30|dust*4 gtceu:dynamite*2|gem*3 gtceu:dark_ash_dust?2500
+implosion_compressor/implode_dust_%_powderbarrel|gem !explosive !flammable|20|30|dust*4 gtceu:powderbarrel*8|gem*3 gtceu:dark_ash_dust?2500
+wiremill/mill_%_wire|wire|mass|1volts|#ingot @1|single_wire*2
+wiremill/mill_%_wire_2|wire|mass|1volts|#ingot @2|double_wire
+wiremill/mill_%_wire_4|wire|2mass|1volts|#ingot*2 @4|quadruple_wire
+wiremill/mill_%_wire_8|wire|4mass|1volts|#ingot*4 @8|octal_wire
+wiremill/mill_%_wire_16|wire|8mass|1volts|#ingot*8 @16|hex_wire
+wiremill/mill_%_wire_fine|wire fine_wire|3mass|1volts|#ingot @3|fine_wire*8
+wiremill/mill_%_wire_to_fine_wire|wire fine_wire|one_half|7|single_wire|fine_wire*4
+wiremill/mill_%ingot_to_fine_wire|ingot fine_wire !wire|3mass|7|#ingot|fine_wire*8
+packer/package_%_quadruple_pipe|fluid_pipe !wood|30|7|small_fluid_pipe*4 @4|quadruple_fluid_pipe
+packer/package_%_nonuple_pipe|fluid_pipe !wood|40|7|small_fluid_pipe*9 @9|nonuple_fluid_pipe
+compressor/compress_%_to_raw_ore_block|ore|300|2|#raw*9|raw_block
+forge_hammer/decompress_%_to_raw_ore|ore|300|2|#raw_block|raw*9|ore_forging
+forge_hammer/hammer_%_crushed_ore_to_impure_dust|ore|10|16|#crushed_ore|impure_dust|ore_forging
+forge_hammer/hammer_%_crushed_ore_to_dust|ore|10|16|#purified_ore|pure_dust|ore_forging
+forge_hammer/hammer_%_refined_ore_to_dust|ore|10|16|#refined_ore|dust|ore_forging
+macerator/macerate_%_crushed_ore_to_impure_dust|ore|400|2|#crushed_ore|impure_dust by0?1400|ore_crushing
+macerator/macerate_%_crushed_ore_to_dust|ore|400|2|#purified_ore|pure_dust by1?1400|ore_crushing
+macerator/macerate_%_refined_ore_to_dust|ore|400|2|#refined_ore|dust by2?1400|ore_crushing
+ore_washer/wash_%_crushed_ore_to_purified_ore_fast|ore|8|4|#crushed_ore @2 ~#c:water*100|purified_ore
+ore_washer/wash_%_crushed_ore_to_purified_ore|ore|400|16|#crushed_ore @1 ~#c:water*1000|purified_ore by0?3333/9999 gtceu:stone_dust
+ore_washer/wash_%_crushed_ore_to_purified_ore_distilled|ore|200|16|#crushed_ore ~#c:distilled_water*100|purified_ore by0?3333/9999 gtceu:stone_dust
+ore_washer/wash_%_dirty_dust_to_dust|ore|8|4|#impure_dust @2 ~#c:water*100|dust
+ore_washer/wash_%_pure_dust_to_dust|ore|8|4|#pure_dust @2 ~#c:water*100|dust
+thermal_centrifuge/centrifuge_%_crushed_ore_to_refined_ore|ore|400|30|#crushed_ore|refined_ore by1*yield?3333/9999 gtceu:stone_dust
+thermal_centrifuge/centrifuge_%_purified_ore_to_refined_ore|ore|400|30|#purified_ore|refined_ore by1?3333/9999
+centrifuge/centrifuge_%_dirty_dust_to_dust|ore|4mass|24|#impure_dust|dust by0?1111/9999
+centrifuge/centrifuge_%_pure_dust_to_dust|ore|100|5|#pure_dust|dust by1?1111/9999
+sifter/sift_%_purified_ore_to_gems|ore gem !high_sifter_output|400|16|#purified_ore|exquisite_gem?300 flawless_gem?1000 gem?3500 pure_dust?5000
+sifter/sift_%_purified_ore_to_gems|ore gem high_sifter_output|400|16|#purified_ore|exquisite_gem?500 flawless_gem?1500 gem?5000 pure_dust?2500
+"""

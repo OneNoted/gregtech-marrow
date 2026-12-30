@@ -33,8 +33,9 @@ priv struct Branch {
 }
 
 pub struct RecipeBook {
-    pub table: MachineTable
-    pub tags: RecipeTags
+    pub table: MachineTable = MachineTable {}
+    pub tags: RecipeTags = RecipeTags {}
+    revision: u64 = std.u64.MAX
     paths: Map<(u64, u8, u64, u64), u64> = Map.new()
     branches: Vec<Branch> = []
 }

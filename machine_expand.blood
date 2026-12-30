@@ -1,0 +1,162 @@
+namespace gregtech
+
+priv fn block_units(name: str) -> u32 {
+    match name {
+        "concrete" | "glass" | "ice" | "obsidian" | "sculk" => 1,
+        "amethyst" | "echo_shard" | "glowstone" | "nether_quartz" | "certus_quartz" | "brick" | "clay" | "wax" => 4,
+        _ => 9,
+    }
+}
+
+priv fn machine_number(s: str, mat: Material) -> u32 fails { BadMaterial } {
+    let temp: u32 = if mat.blast is .Some(b) { b.kelvin } else { 0 }
+    let volts: u32 = if temp >= 2800 { 30 } else { 7 }
+    let part: u32 = if mat.polymer { 4 } else if temp > 2800 { 30 } else { 7 }
+    match s {
+        "mass" => mat.mass,
+        "half" => mat.mass / 2,
+        "one_half" => mat.mass * 3 / 2,
+        "eighth" => std.num.max(1, mat.mass / 8),
+        "block_mass" => mat.mass * block_units(mat.name),
+        "hard" => if temp >= 2800 { 256 } else { 64 },
+        _ if s.ends_with("mass") => number(s.replace("mass", ""))? * mat.mass,
+        _ if s.ends_with("volts") => number(s.replace("volts", ""))? * volts,
+        _ if s.ends_with("part") => number(s.replace("part", ""))? * part,
+        _ => number(s)?,
+    }
+}
+
+priv fn byproduct(book: Book, m: u64, ore: Ore, index: u64, gem: bool) -> str {
+    let target: u64 = m
+    if !ore.byproducts.is_empty() {
+        let name: view str = ore.byproducts[std.num.min(index, ore.byproducts.len() - 1)]
+        target = (book.materials.by_name.lookup(name) ?? m.to_u32()).to_u64()
+    }
+    let form: str = if gem && book.materials.all[target].gem { "gem" } else { "dust" }
+    book.ids[book.at(form, target) ?? 0].clone()
+}
+
+priv fn machine_side(book: Book, m: u64, s: str) -> str {
+    let mat: view Material = book.materials.all[m]
+    let out: str = s.replace("%", mat.name)
+    if s.contains("*units") { out = out.replace("*units", "*${block_units(mat.name)}") }
+    if s.contains("*volume") { out = out.replace("*volume", "*${block_units(mat.name) * 144}") }
+    if s.contains("by") && mat.ore is .Some(ore) {
+        for i in 0u64..3 {
+            if s.contains("by$i") { out = out.replace("by$i", byproduct(book, m, ore, i, false)) }
+        }
+        out = out.replace("*yield", "*${ore.byproduct_multiplier}")
+    }
+    move out
+}
+
+priv fn water_cuts(mut t: MachineTable, book: Book, m: u64, path: str, time: u32, eu: i64, input: str, output: str, options: str) fails { BadMaterial } {
+    let energy: u64 = time.to_u64() * eu.to_u64()
+    let water: u64 = std.num.clamp(energy / 320, 4, 1000)
+    let distilled: u64 = std.num.clamp(energy / 426, 3, 750)
+    emit_machine(mut t, book, m, "${path}_water", time * 2, eu, "$input ~#c:water*$water", output, options)?
+    emit_machine(mut t, book, m, "${path}_distilled_water", time * 3 / 2, eu, "$input ~#c:distilled_water*$distilled", output, options)?
+}
+
+priv fn cut_variants(mut t: MachineTable, book: Book, m: u64, path: str, time: u32, eu: i64, input: str, output: str) fails { BadMaterial } {
+    water_cuts(mut t, book, m, path, time, eu, input, output, "")?
+    let energy: u64 = time.to_u64() * eu.to_u64()
+    let oil: u64 = std.num.clamp(energy / 1280, 1, 250)
+    emit_machine(mut t, book, m, path, time, eu, "$input ~#c:lubricant*$oil", output, "")?
+}
+
+priv fn material_rule(mut t: MachineTable, book: Book, m: u64, c: Vec<str>) fails { BadMaterial } {
+    let mat: view Material = book.materials.all[m]
+    let path: str = c[0].replace("%", mat.name)
+    let time: u32 = machine_number(c[2], mat)?
+    let eu: i64 = machine_number(c[3], mat)?.to_i64()
+    let input: str = machine_side(book, m, c[4])
+    let output: str = machine_side(book, m, c[5])
+    if path.starts_with("cutter/") {
+        if mat.name != "glass" { cut_variants(mut t, book, m, path, time, eu, input, output)? }
+        return
+    }
+    if path == "fluid_solidifier/solidify_glass_block" { return }
+    let category: str = if c.len() == 7 { "category=gtceu:${c[6]}" } else if path.starts_with("alloy_smelter/") { "category=gtceu:ingot_molding" } else { "" }
+    emit_machine(mut t, book, m, path, time, eu, input, output, category)?
+}
+
+priv fn crush_ore(mut t: MachineTable, book: Book, m: u64, ore: Ore, ground: Map<str, Stone>) fails { BadMaterial } {
+    let mat: view Material = book.materials.all[m]
+    let bonus: str = byproduct(book, m, ore, 0, true)
+    let hammered: str = if mat.gem { "gem" } else { "crushed_ore" }
+    for f in book.forms {
+        let raw: bool = f.name == "raw"
+        if !raw && !(f.kind is .Ore) { continue }
+        let input: str = if raw { "#raw" } else { f.name.clone() }
+        let id: str = if raw { "raw_${mat.name}_ore" } else { f.id.replace("%", mat.name) }
+        let amount: u32 = ore.multiplier.to_u32()
+        let extra: str = ""
+        if ground.get_view(f.name) is .Some(stone) {
+            amount *= stone.drops
+            extra = " gtceu:${stone.dust}_dust?6700"
+        }
+        emit_machine(mut t, book, m, "forge_hammer/hammer_${id}_to_crushed_ore", 10, 16, input, "$hammered*$amount", "category=gtceu:ore_forging")?
+        emit_machine(mut t, book, m, "macerator/macerate_${id}_to_crushed_ore", 400, 2, input, "crushed_ore*${amount * 2} $bonus?1400$extra", "category=gtceu:ore_crushing")?
+    }
+    if !ore.washed_in.is_empty() {
+        let name: str = byproduct(book, m, ore, 3, false)
+        emit_machine(mut t, book, m, "chemical_bath/bathe_${mat.name}_crushed_ore_to_purified_ore", 200, 30, "#crushed_ore ~#c:${ore.washed_in}*100", "purified_ore $name?7000 gtceu:stone_dust?4000", "category=gtceu:ore_bathing")?
+    }
+}
+
+priv const SIZES: [str; 5] = ["single", "double", "quadruple", "octal", "hex"]
+
+priv const INSULATION: [u32; 5] = [1, 1, 2, 3, 5]
+
+priv fn wires(mut t: MachineTable, book: Book, m: u64, wire: Wire) fails { BadMaterial } {
+    let name: view str = book.materials.all[m].name
+    for i in 0..SIZES.len() {
+        let width: view str = SIZES[i]
+        let input: str = "${width}_wire"
+        for j in i + 1..SIZES.len() {
+            let count: u64 = 1u64 << (j - i)
+            emit_machine(mut t, book, m, "packer/pack_${name}_wires_${j - i}_$i", 10, 12, "$input*$count @$count", "${SIZES[j]}_wire", "")?
+        }
+        if i > 0 { emit_machine(mut t, book, m, "packer/pack_${name}_wires_${i}_single", 10, 12, "$input @1", "single_wire*${1u64 << i}", "")? }
+        if wire.superconductor { continue }
+        let count: u32 = INSULATION[i]
+        emit_machine(mut t, book, m, "packer/strip_${name}_cable_gt_$width", 100, 7, "${width}_cable", "$input gtceu:rubber_plate*$count", "")?
+        if wire.volts <= 32 { emit_machine(mut t, book, m, "packer/cover_${name}_wire_gt_$width", 100, 7, "$input #c:plates/rubber*$count", "${width}_cable", "")? }
+        if wire.volts >= 32768 { input.push(" #c:foils/polyphenylene_sulfide*$count") }
+        if wire.volts >= 2048 { input.push(" #c:foils/polyvinyl_chloride*$count") }
+        let path: str = "assembler/cover_${name}_wire_gt_$width"
+        let output: str = "${width}_cable"
+        if wire.volts <= 2048 { emit_machine(mut t, book, m, "${path}_rubber", 100, 7, "$input ~#c:rubber*${144 * count}", output, "")? }
+        emit_machine(mut t, book, m, "${path}_silicone", 100, 7, "$input ~#c:silicone_rubber*${72 * count}", output, "")?
+        emit_machine(mut t, book, m, "${path}_styrene_butadiene", 100, 7, "$input ~#c:styrene_butadiene_rubber*${36 * count}", output, "")?
+    }
+}
+
+priv fn machine_rules(book: Book, mut t: MachineTable) fails { BadMaterial } {
+    for c in rows(MACHINE_RULES) {
+        let need: Need = read_need(c[1])?
+        for m in 0..book.traits.len() {
+            if need.met(book.traits[m]) && !book.materials.all[m].has("disable_material_recipes") { material_rule(mut t, book, m, c)? }
+        }
+    }
+    recycle(mut t, book)?
+    variants(mut t, book)?
+    let elements: Map<str, u32> = Map.new()
+    for word in words(PROTONS) {
+        let pair: Vec<str> = word.split(":")
+        elements.insert(pair[0].clone(), number(pair[1])?)
+    }
+    let ground: Map<str, Stone> = stones()?
+    for m in 0..book.traits.len() {
+        let mat: view Material = book.materials.all[m]
+        if mat.has("disable_material_recipes") { continue }
+        decompose(mut t, book, m, elements)?
+        if mat.blast is .Some(b) { blast_recipes(mut t, book, m, b)? }
+        if mat.fluid_pipe is .Some(_) && !mat.wood { pipe_recipes(mut t, book, m, "fluid")? }
+        if mat.item_pipe is .Some(_) { pipe_recipes(mut t, book, m, "item")? }
+        if mat.ore is .Some(ore) { crush_ore(mut t, book, m, ore, ground)? }
+        if mat.ingot is .Some(ingot) { if !ingot.magnetic.is_empty() { polarize(mut t, book, m, ingot.magnetic)? } }
+        if mat.wire is .Some(wire) { wires(mut t, book, m, wire)? }
+    }
+}

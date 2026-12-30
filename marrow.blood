@@ -4,7 +4,7 @@ Mod {
     version: "0.0.1"
     description: "Unofficial port of GregTech CEu Modern to Marrow, written from scratch in Blood. Not made or endorsed by the GregTechCEu team."
     side: .Both
-    sdk: "^0.3.16"
+    sdk: "^0.3.27"
     mc: ["26.4.1"]
     license: "LGPL-3.0-only"
     namespaces: ["gtceu"]
@@ -12,7 +12,7 @@ Mod {
     caps: [.WorldRead, .WorldWrite, .Gen, .Save, .Net, .Hud, .Input, .Assets]
     hooks: [
         .Init, .ServerTick, .ChunkDecorate, .FeaturePlace, .BlockBreak, .BlockInteract, .BlockEvent, .ItemAction, .LootModify, .WorldLoad,
-        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave,
+        .WorldSave, .BlockPlace, .BlockBreakCommitted, .NetC2s, .NetS2c, .Hud2d, .PlayerLeave, .ItemTooltip,
     ]
     deps: []
 }

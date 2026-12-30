@@ -8,7 +8,7 @@ const read = (path: string): Words => JSON.parse(readFileSync(path, "utf8"))
 const [generated, written] = originals.split(",")
 const english = read(`${generated}/en_us.json`)
 const own = read(ours)
-const unused = /^(material|tagprefix|config|command|curios|ldlib|gtceu\.(jei|top|placeholder_info)|(block|item|entity)\.gtceu\.[^.]+$)/
+const unused = /^(config|command|curios|ldlib|gtceu\.(jei|top|placeholder_info)|(block|item|entity)\.gtceu\.[^.]+$)/
 const texts = Object.keys(english).filter(key => !unused.test(key) && !(key in own))
 const save = (folder: string, language: string, words: Words) => {
   mkdirSync(`${out}/${folder}/lang`, { recursive: true })

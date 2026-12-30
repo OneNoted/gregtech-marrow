@@ -1,0 +1,26 @@
+namespace gregtech
+
+test "a pattern takes its words in order or by number, and keeps a lone percent sign" {
+    assert filled("%s of %s", ["1", "2"]) == "1 of 2"
+    assert filled("%2$$s before %1$$s", ["a", "b"]) == "b before a"
+    assert filled("up to 95%§7 at 100%%", []) == "up to 95%§7 at 100%"
+    assert filled("%s", []) == "" && filled("", ["x"]) == ""
+}
+
+test "a tooltip shows other lines while shift is held, and what is left of a tool" {
+    let t: Tips = read_tips(" {uses|@2}\n-{hold}\n+§a{word|{inner|x}, y}\n\nsteel_hammer iron_hammer|0 1 2\n")
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        for (key, text) in [("uses", "%s uses"), ("word", "<%s>"), ("inner", "in %s")] { st.locale.insert(id_of(key), std.bytes.of_str(text)) }
+    })
+    let hammer: u64 = id_of("gtceu:steel_hammer")
+    provide { marrow.SimHost(sim) } {
+        t.lines_for(hammer, 0, false)
+        assert t.shown.len() == 2 && t.shown[0] == "0 uses" && t.shown[1] == "hold"
+        t.lines_for(hammer, 0, true)
+        assert t.shown.len() == 2 && t.shown[1] == "§a<in x, y>"
+        t.lines_for(id_of("gtceu:iron_dust"), 0, false)
+        assert t.shown.is_empty()
+    }
+}

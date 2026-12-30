@@ -25,6 +25,7 @@ pub struct Mod {
     pub window: Window = Window {}
     pub listeners: Vec<Listener> = []
     pub ears: Ears = Ears {}
+    pub tips: Tips = Tips {}
     pub chunks_seen: u64 = 0
     pub save_broken: bool = false
 }
@@ -73,7 +74,7 @@ priv fn user_of(ev: marrow.EventContext) -> User needs { marrow.WorldRead } {
     }
 }
 
-priv fn with_mod(work: (mut Mod) -> ()) needs { marrow.Core } {
+pub fn with_mod(work: (mut Mod) -> ()) needs { marrow.Core } {
     let .Some(lease) = marrow.state_claim<Anchor>({ => new_anchor() }) else { return }
     defer marrow.state_release<Anchor>(move lease)
     let all: [Mod] = std.Box.view_of_mut<Mod>(mut lease.value.inner)

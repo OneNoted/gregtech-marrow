@@ -1,0 +1,126 @@
+namespace gregtech
+
+priv const TIPS_FILE: str = "assets/gtceu/data/tooltips.txt"
+
+pub struct Tips {
+    lines: Vec<str> = []
+    of: Map<u64, Vec<u32>> = Map.new()
+    read: bool = false
+    last: Option<(u64, u32, bool)> = .None
+    shown: Vec<str> = []
+}
+
+pub fn read_tips(text: str) -> Tips {
+    let t: Tips = Tips { read: true }
+    let second: bool = false
+    for line in text.lines() {
+        if line.is_empty() {
+            second = true
+        } else if !second {
+            t.lines.push(line.clone())
+        } else {
+            let c: Vec<str> = line.split("|")
+            let list: Vec<u32> = []
+            for n in c[1].split(" ") { list.push(std.num.parse_u32(n) ?? 0) }
+            for id in c[0].split(" ") { t.of.insert(content.id_hash(NS, id), list.clone()) }
+        }
+    }
+    move t
+}
+
+priv fn Tips.open(mut t: Tips) needs { marrow.Assets } {
+    if t.read { return }
+    t.read = true
+    let empty: [u8; 0] = []
+    let size: i64 = marrow.Assets.read_asset(id_of(TIPS_FILE), mut empty)
+    if size <= 0 { return }
+    let bytes: Vec<u8> = Vec.zeroed_u8(size.to_u64())
+    if marrow.Assets.read_asset(id_of(TIPS_FILE), mut bytes.view_of_mut()) == size { t = read_tips(std.text.from_utf8_lossy(bytes)) }
+}
+
+pub fn localized(key: str) -> str needs { marrow.Assets } {
+    let room: [u8; 512] = [0; 512]
+    let size: u64 = marrow.Assets.localize(id_of(key), mut room).to_u64()
+    if size == 0 { return key.clone() }
+    if size <= 512 { return std.text.from_utf8_lossy(room[..size]) }
+    let more: Vec<u8> = Vec.zeroed_u8(size)
+    let _ = marrow.Assets.localize(id_of(key), mut more.view_of_mut())
+    std.text.from_utf8_lossy(more)
+}
+
+pub fn filled(pattern: str, args: Vec<str>) -> str {
+    let out: str = ""
+    let next: u64 = 0
+    let at: u64 = 0
+    while at < pattern.len() {
+        let rest: view str = pattern[at..]
+        if rest.starts_with("%%") {
+            out.push("%")
+            at += 2
+        } else if rest.starts_with("%s") || rest.starts_with("%d") {
+            if next < args.len() { out.push(args[next]) }
+            next += 1
+            at += 2
+        } else if rest.len() > 3 && rest.starts_with("%") && rest.byte(2) == '$' {
+            let n: u64 = (rest.byte(1) - '1').to_u64()
+            if n < args.len() { out.push(args[n]) }
+            at += 4
+        } else {
+            let end: u64 = rest[1..].find("%") ?? rest.len() - 1
+            out.push(rest[..(end + 1)])
+            at += end + 1
+        }
+    }
+    move out
+}
+
+priv fn spoken(text: str, mut at: u64, left: u32) -> str needs { marrow.Assets } {
+    let out: str = ""
+    let from: u64 = at
+    while at < text.len() {
+        let c: u8 = text.byte(at)
+        if c == '{' {
+            out.push(text[from..at])
+            at += 1
+            let key: str = spoken(text, mut at, left)
+            let args: Vec<str> = []
+            while at < text.len() && text.byte(at) == '|' {
+                at += 1
+                args.push(spoken(text, mut at, left))
+            }
+            at += 1
+            from = at
+            out.push(filled(localized(key), args))
+            continue
+        }
+        if c == '|' || c == '}' { break }
+        at += 1
+    }
+    let tail: view str = text[from..at]
+    if tail.starts_with("@") { return "${left / std.num.max(std.num.parse_u32(tail[1..]) ?? 1, 1)}" }
+    out.push(tail)
+    move out
+}
+
+pub fn Tips.lines_for(mut t: Tips, item: u64, meta: u32, shift: bool) needs { marrow.Assets, marrow.WorldRead } {
+    if t.last == .Some((item, meta, shift)) { return }
+    t.last = .Some((item, meta, shift))
+    t.shown.clear()
+    let .Some(list) = t.of.get_view(item) else { return }
+    let left: u32 = 0
+    if marrow.WorldRead.item_details_for(item, meta) is .Some(d) { left = d.max_damage - std.num.min(d.damage, d.max_damage) + 1 }
+    for n in list {
+        let line: view str = t.lines[n.to_u64()]
+        if line.starts_with(if shift { "-" } else { "+" }) { continue }
+        t.shown.push(spoken(line, mut 1u64, left))
+    }
+}
+
+pub fn on_item_tooltip() needs { marrow.Assets, marrow.Core, marrow.Ui, marrow.WorldRead } {
+    let .Some(c) = marrow.Ui.tooltip_context() else { return }
+    with_mod { m =>
+        m.tips.open()
+        m.tips.lines_for(c.item_hash, c.meta_id, c.flags & marrow.TOOLTIP_FLAG_SHIFT != 0)
+        for line in m.tips.shown { let _ = marrow.Ui.tooltip_add_line(line, 0, 0) }
+    }
+}

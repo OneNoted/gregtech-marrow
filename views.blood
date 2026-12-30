@@ -1,6 +1,15 @@
 namespace gregtech
 
 pub struct View {
+    pub formed: bool = false
+    pub automatic: bool = true
+    pub throttle: u32 = 100
+    pub rate: u32 = 0
+    pub stored: u32 = 0
+    pub fixed: u8 = 63
+    pub duration: u32 = 100
+    pub voiding: u8 = 0
+    pub issue: str = ""
     pub rig: u16 = 0
     pub place: Place = Place { dim: 0, cell: Cell { x: 0, y: 0, z: 0 } }
     pub status: u8 = 0
@@ -13,6 +22,8 @@ pub struct View {
 }
 
 pub struct Layout {
+    pub high: f32 = 166.0
+    pub bag: f32 = 84.0
     pub background: str
     pub slot: str
     pub slots: Vec<(f32, f32, str)> = []
@@ -30,7 +41,11 @@ priv const VIEW_MARK: u8 = 1
 
 pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     let m: view Machine = p.machines[i.to_u64()]
+    let stored: u32 = if m.multi.steam is .Some(h) { p.machines[h.to_u64()].tanks[0].amount } else { 0 }
+    let issue: str = if m.multi.fault is .Some((c, why)) { "${c.x} ${c.y} ${c.z}  $why" } else { "" }
     View {
+        formed: m.multi.formed, automatic: m.multi.automatic, throttle: m.multi.throttle, rate: m.multi.rate, stored
+        fixed: m.multi.fixed, duration: m.multi.duration, voiding: m.multi.voiding, issue: move issue
         rig: m.rig
         place: m.spot
         status: m.work.status.number()
@@ -50,6 +65,13 @@ pub fn View.encode(v: View) -> Vec<u8> {
     for n in [v.place.dim, v.place.cell.x, v.place.cell.y, v.place.cell.z] { b.push_u32_le(n.to_u32()) }
     b.push_byte(v.status)
     for n in [v.progress, v.ticks, v.heat] { b.push_u32_le(n) }
+    for n in [v.throttle, v.rate, v.stored, v.duration] { b.push_u32_le(n) }
+    b.push_byte(if v.formed { 1 } else { 0 })
+    b.push_byte(if v.automatic { 1 } else { 0 })
+    b.push_byte(v.fixed)
+    b.push_byte(v.voiding)
+    b.push_u16_le(v.issue.len().to_u16())
+    b.push_str(v.issue)
     put_stacks(mut b, [v.carried])
     put_stacks(mut b, v.items)
     b.push_u16_le(v.tanks.len().to_u16())
@@ -76,6 +98,16 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     v.progress = word(mut r)?
     v.ticks = word(mut r)?
     v.heat = word(mut r)?
+    v.throttle = word(mut r)?
+    v.rate = word(mut r)?
+    v.stored = word(mut r)?
+    v.duration = word(mut r)?
+    v.formed = small(mut r)? != 0
+    v.automatic = small(mut r)? != 0
+    v.fixed = small(mut r)?
+    v.voiding = small(mut r)?
+    let size: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+    v.issue = std.text.from_utf8_lossy(r.take(size) ?? fail BadSave {})
     let carried: Vec<Stack> = read_stacks(mut r)?
     if carried.len() == 1 { v.carried = carried[0] }
     v.items = read_stacks(mut r)?
@@ -151,6 +183,7 @@ priv fn boiler_layout(job: Job, metal: str) -> Layout {
 
 pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     let r: view Rig = rigs.all[rig.to_u64()]
+    if r.role != .None { return multiblock_layout(r) }
     let metal: str = if r.steel { "steel" } else { "bronze" }
     match r.job {
         .Steam => {

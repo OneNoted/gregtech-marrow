@@ -1,0 +1,178 @@
+namespace gregtech
+
+priv const ASK_PANEL: u8 = 4
+
+priv fn multiblock_layout(r: Rig) -> Option<Layout> {
+    let l: Layout = Layout { background: "base/background", slot: "base/slot", bar_at: (0.0, 0.0) }
+    if r.name.starts_with("steam_") {
+        l.background = "base/background_bronze"
+        l.slot = "base/slot_bronze"
+    }
+    match r.role {
+        .Furnace | .Coke => {
+            l.background = "primitive/primitive_background"
+            l.slot = "primitive/primitive_slot"
+            l.bar = "primitive/progress_bar_primitive_blast_furnace"
+            if r.role == .Coke {
+                l.slots = [(52.0, 30.0, "primitive/overlay_primitive_furnace"), (103.0, 30.0, "primitive/overlay_primitive_furnace")]
+                l.bar_at = (76.0, 32.0)
+                l.tanks = [(134.0, 13.0)]
+            } else {
+                l.slots = [(52.0, 20.0, "primitive/overlay_primitive_ingot"), (52.0, 38.0, "primitive/overlay_primitive_dust"), (52.0, 56.0, "primitive/overlay_primitive_furnace"),
+                    (104.0, 38.0, "primitive/overlay_primitive_ingot"), (122.0, 38.0, "primitive/overlay_primitive_dust"), (140.0, 38.0, "primitive/overlay_primitive_dust")]
+                l.bar_at = (77.0, 39.0)
+            }
+        },
+        .Large | .Parallel => {
+            l.background = "base/background"
+            l.high = 216.0
+            l.bag = 134.0
+        },
+        .Reservoir => l.tanks = [(111.0, 39.0)],
+        .Maintenance => {},
+        .Input | .Output | .Muffler | .SteamHatch => {
+            let count: u64 = r.items_in + r.items_out
+            let side: u64 = std.num.max(1, std.f64.sqrt(count.to_f64()).to_u64())
+            if count > 0 {
+                l.high = (123 + side * 18).to_f32()
+                l.bag = (42 + side * 18).to_f32()
+                for j in 0..count {
+                    l.slots.push((88.0 - (side * 9).to_f32() + (j % side * 18).to_f32(), 24.0 + (j / side * 18).to_f32(), ""))
+                }
+            }
+            for j in 0..r.tanks.len() {
+                l.tanks.push((90.0 + (j % 3 * 18).to_f32(), (if r.tanks.len() == 1 { 35.0 } else { 18.0 }) + (j / 3 * 18).to_f32()))
+            }
+        },
+        _ => return .None,
+    }
+    .Some(move l)
+}
+
+pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
+    let n: u64 = i.to_u64()
+    let role: Role = p.rig(i).role
+    match action {
+        0 => p.machines[n].multi.automatic = !p.machines[n].multi.automatic,
+        1 | 2 => {
+            if role == .Large && p.machines[n].multi.formed { p.throttle(i, action == 2) }
+            if p.rig(i).name == "configurable_maintenance_hatch" {
+                let old: u32 = p.machines[n].multi.duration
+                p.machines[n].multi.duration = std.num.clamp(if action == 1 { old - 1 } else { old + 1 }, 90, 110)
+            }
+        },
+        3 => {
+            if role != .Parallel { return }
+            p.machines[n].multi.voiding ^= 1
+        },
+        4 => {
+            if role != .Parallel { return }
+            p.machines[n].work.status = if p.machines[n].work.status != .Paused { .Paused } else if p.machines[n].work.ticks > 0 { .Working } else { .Idle }
+        },
+        _ => return,
+    }
+    p.wake(i)
+}
+
+priv fn Window.control(mut w: Window, x: f32, y: f32, action: u8, name: str) needs { marrow.Ui } {
+    let area: marrow.Rect = marrow.rect(x, y, 18.0, 18.0)
+    if action == 0 {
+        picture_at("widget/button_output", (18.0, 18.0), (x, y))
+        let icon: str = if w.view.items.is_empty() { "fluid" } else { "item" }
+        let _ = marrow.Ui.sprite(gui("widget/button_${icon}_output_overlay"), marrow.rect(0.0, 0.0, 18.0, 18.0), area, if w.view.automatic { WHITE_INK } else { 0x606060ff })
+    } else {
+        marrow.Ui.glyph_run("gt.control.label.$action", name, x, y + 4.0, 0, 1.0, 0x66ffffff, 0)
+    }
+    if marrow.Ui.sense("gt.control.$action", marrow.UiRole.Button, name, area).clicked { w.asks.push([ASK_PANEL, action]) }
+    if action == 0 && marrow.Ui.hit_test(area) {
+        kit_vanilla.mc_tooltip_sdk("gt.auto", name, [if w.view.automatic { "Enabled" } else { "Disabled" }])
+    }
+}
+
+priv fn seconds(t: u32) -> str {
+    let f: u32 = t % 20 * 5
+    "${t / 20}.${if f < 10 { "0" } else { "" }}$f"
+}
+
+priv fn Window.display(mut w: Window, r: Rig, x: f32, y: f32) needs { marrow.Ui } {
+    let boiler: bool = r.role == .Large
+    let texture: str = if boiler && maximum(r) > 800 { "base/display_steel" } else { "base/display_bronze" }
+    picture_at(texture, (162.0, 121.0), (x + 7.0, y + 4.0))
+    marrow.Ui.glyph_run("gt.title", r.title, x + 11.0, y + 9.0, 0, 1.0, WHITE_INK, 0)
+    if !w.view.formed { return }
+    let lines: Vec<str> = []
+    if boiler {
+        lines.push("Temperature: ${w.view.heat + 274} / ${maximum(r) + 274} K")
+        lines.push("Steam output: ${w.view.rate} mB/t")
+        lines.push("Throttle: ${w.view.throttle}%")
+        lines.push("Adjust throttle")
+        w.control(x + 105.0, y + 53.0, 1, "[-]")
+        w.control(x + 128.0, y + 53.0, 2, "[+]")
+    } else {
+        lines.push("Steam: ${w.view.stored} / 64000 mB")
+        if w.view.status == Status.Paused.number() { lines.push("Work paused") } else if w.view.ticks == 0 { lines.push("Idling") } else {
+            lines.push("Running")
+            lines.push("Parallel: 8")
+            lines.push("${seconds(w.view.progress)} / ${seconds(w.view.ticks)} s  ${w.view.progress * 100 / w.view.ticks}%")
+            if w.view.status == Status.Waiting.number() { lines.push("Low steam") }
+        }
+        w.control(x + 14.0, y + 99.0, 4, if w.view.status == Status.Paused.number() { "[>]" } else { "[II]" })
+        w.control(x + 42.0, y + 99.0, 3, if w.view.voiding == 0 { "[Keep]" } else { "[Void]" })
+    }
+    for j in 0..lines.len() {
+        let color: u32 = if lines[j] == "Low steam" { 0xff5555ff } else if boiler && j == 2 { 0x55ffffff } else { WHITE_INK }
+        marrow.Ui.glyph_run("gt.line.$j", lines[j], x + 11.0, y + 21.0 + j.to_f32() * 12.0, 0, 0.94, color, 0)
+    }
+}
+
+pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { marrow.Ui } {
+    if r.role == .Large || r.role == .Parallel {
+        w.display(r, x, y)
+    } else {
+        let (dx, dy): (f32, f32) = if r.role == .Coke || r.role == .Furnace { (5.0, 5.0) } else if r.name.ends_with("_bus") { (10.0, 5.0) } else { (6.0, 6.0) }
+        marrow.Ui.glyph_run("gt.title", r.title, x + dx, y + dy, 0, 1.0, INK, 0)
+    }
+    if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
+        kit_vanilla.mc_tooltip_sdk("gt.issue", "Check the structure", [w.view.issue.clone()])
+    }
+    if r.role == .Maintenance {
+        picture_at("base/display", (162.0, 55.0), (x + 7.0, y + 16.0))
+        let names: Vec<str> = []
+        let tools: [str; 6] = ["Wrench", "Screwdriver", "Soft mallet", "Hammer", "Wire cutter", "Crowbar"]
+        for j in 0..6u64 { if w.view.fixed & (1u8 << j.to_u8()) == 0 { names.push(tools[j].clone()) } }
+        marrow.Ui.glyph_run("gt.service", if names.is_empty() { "No problems" } else { "Use ${names[0]} or duct tape" }, x + 11.0, y + 23.0, 0, 0.9, WHITE_INK, 0)
+        if r.name == "configurable_maintenance_hatch" {
+            marrow.Ui.glyph_run("gt.duration", "Duration: ${w.view.duration}%", x + 11.0, y + 42.0, 0, 1.0, WHITE_INK, 0)
+            w.control(x + 105.0, y + 38.0, 1, "[-]")
+            w.control(x + 128.0, y + 38.0, 2, "[+]")
+        }
+    }
+    if r.role == .Input || r.role == .Output || r.role == .SteamHatch || r.role == .Reservoir {
+        let tank: bool = r.role == .Reservoir
+        if !w.view.tanks.is_empty() && w.view.items.is_empty() {
+            if tank { frame("base/background_inverse", (x + 43.0, y + 16.0), (90.0, 63.0)) }
+            let left: f32 = x + (if tank { 47.0 } else { 7.0 })
+            let top: f32 = y + (if tank { 20.0 } else { 16.0 })
+            let image: str = if r.role == .SteamHatch { "base/display_bronze" } else { "base/display" }
+            let _ = marrow.Ui.sprite(gui(image), marrow.rect(0.0, 0.0, 162.0, 110.0), marrow.rect(left, top, 81.0, 55.0), WHITE_INK)
+            marrow.Ui.glyph_run("gt.amount", "Fluid amount", left + 4.0, top + 4.0, 0, 1.0, WHITE_INK, 0)
+            marrow.Ui.glyph_run("gt.amount.value", "${w.view.tanks[0].amount}", left + 4.0, top + 14.0, 0, 1.0, WHITE_INK, 1)
+        }
+        if !tank && r.role != .SteamHatch {
+            w.control(x + 7.0, y + (if w.view.items.is_empty() { 53.0 } else { l.bag - 24.0 }), 0, if r.role == .Input { "Automatic input" } else { "Automatic output" })
+        }
+    }
+}
+
+priv fn frame(name: str, at: (f32, f32), size: (f32, f32)) needs { marrow.Ui } {
+    let source: [f32; 4] = [0.0, 4.0, 12.0, 16.0]
+    let x: [f32; 4] = [0.0, 4.0, size.0 - 4.0, size.0]
+    let y: [f32; 4] = [0.0, 4.0, size.1 - 4.0, size.1]
+    for i in 0..3u64 {
+        for j in 0..3u64 {
+            let from: marrow.Rect = marrow.rect(source[i], source[j], source[i + 1] - source[i], source[j + 1] - source[j])
+            let to: marrow.Rect = marrow.rect(at.0 + x[i], at.1 + y[j], x[i + 1] - x[i], y[j + 1] - y[j])
+            let _ = marrow.Ui.sprite(gui(name), from, to, WHITE_INK)
+        }
+    }
+}

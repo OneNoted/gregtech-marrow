@@ -60,10 +60,10 @@ priv fn Plant.restore_contents(mut p: Plant, i: u32, bytes: [u8]) needs { marrow
     p.wake(i)
 }
 
-pub fn Mod.tape_up(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn Mod.tape_up(mut m: Mod, u: User, c: Cell) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(i) = m.plant.find(Place { dim: u.dim, cell: c }) else { return false }
     let n: u64 = i.to_u64()
     if m.plant.rig(i).job != .Crate || m.plant.rig(i).store != .None || m.plant.machines[n].work.status == .Paused { return false }
-    let u: User = m.user_of(ev)
     let tape: Stack = u.held()
     if !(tape.item == id_of("gtceu:duct_tape") || tape.item == id_of("gtceu:basic_tape")) || !u.creative && !u.hold(tape.of(tape.count - 1)) { return false }
     m.plant.machines[n].work.status = .Paused

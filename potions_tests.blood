@@ -47,9 +47,8 @@ test "tape keeps the goods in a crate, and old tools know their enemies" {
     provide { marrow.SimHost(sim) } {
         let i: u32 = m.plant.place("wood_crate", 0).to_u32()
         assert u.hold(Stack { item: id_of("gtceu:basic_tape"), count: 2 })
-        let ev: marrow.EventContext = marrow.EventContext { player_id: u.player, item_hash: id_of("gtceu:basic_tape"), ..marrow.event_context_empty() }
-        assert m.tape_up(i, ev) && u.held().count == 1 && m.plant.machines[i.to_u64()].work.status == .Paused
-        assert !m.tape_up(i, ev) && u.held().count == 1
+        assert m.tape_up(u, Cell { x: 0, y: 64, z: 0 }) && u.held().count == 1 && m.plant.machines[i.to_u64()].work.status == .Paused
+        assert !m.tape_up(u, Cell { x: 0, y: 64, z: 0 }) && u.held().count == 1
     }
     assert dread("hammer", id_of("minecraft:iron_golem")) == 2.0 && dread("screwdriver", id_of("minecraft:cave_spider")) == 3.0 && dread("wrench", id_of("minecraft:zombie")) == 0.0
 }

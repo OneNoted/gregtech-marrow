@@ -194,6 +194,7 @@ pub fn Mod.use_gadget(mut m: Mod, ev: marrow.EventContext) -> bool needs { marro
         return !sneaks && u.set_alight(kind, c, ev.face.to_u64())
     }
     if ev.face <= 5 && u.fertilize(c, ev.face.to_u64()) { return true }
+    if ev.face <= 5 && sneaks && m.tape_up(u, c) { return true }
     if ev.item_hash == id_of("gtceu:terminal") { return ev.face <= 5 && sneaks && m.build_up(u, c) }
     if scanner_level(ev.item_hash) is .Some(_) { return sneaks && u.next_scan_mode() }
     if prospector_of(ev.item_hash) is .Some(_) { return m.open_prospector(u) }

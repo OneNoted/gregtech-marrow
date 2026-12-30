@@ -95,7 +95,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         rig
         facing
         side: if r.turn is .Never { UP.to_u8() } else { opposite(facing.to_u64()).to_u8() }
-        items: Vec.filled(r.items_in + r.items_out, Stack {})
+        items: Vec.filled(r.items_in + r.items_out + r.batteries, Stack {})
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
     }

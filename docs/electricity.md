@@ -5,3 +5,9 @@ The plant sends whole packets and shares the receiving limit across faces. A tra
 Each entry cable stores a breadth-first tree and destinations in distance order. The first tree also lists the network members. Changes discard the affected trees before slab indices can be reused. A packet within the limits of an insulated or lossless single-source route needs only the destination, total loss and lowest voltage. Multiple sources, excess current, excess voltage and exposed lossy wire require individual cable accounting.
 
 In 7.5.3, CableBlockEntity.incrementAmperage uses the current tick's sum for overload heat. CableBlock.entityInside uses the rolling 20-tick mean for shock damage and skips lossless wires. Insulation.modifyProperties doubles loss for thin bare wire and triples it from quadruple up. Melting insulation exposes bare wire of the same width. Marrow currently queries entities inside the block on delivery. Multiple deliveries in a tick can trigger multiple damage calls.
+
+## Recipe and battery rules
+
+The stock recipe types use ChanceBoostFunction.NONE. A tier change speeds up the recipe but leaves the recorded chance unchanged. Single machines use standard non-perfect overclocking. The LV and MV macerators keep one result, HV keeps three and higher tiers keep four. The scanner's first recorded research recipe needs 480 EU/t, beyond LV and MV.
+
+ElectricItem.charge and discharge both require the supplied tier to reach the item's tier. Combined with the machine's discharge test, a battery in the machine slot supplies power only at the same tier. Lower tiers can be recharged. Charge lives in the stack's gtceu:charge component. The buffer and charger transfer whole packets that fit in individual items. The Java buffer also keeps a signed internal remainder and can split energy across items.

@@ -1,0 +1,31 @@
+namespace gregtech
+
+test "electric EU a battery carries charge between an LV buffer, machine and charger" {
+    let p: Plant = hammer_plant(10000)
+    let a: u64 = p.place("lv_battery_buffer_4x", 0)
+    let b: u64 = p.place("lv_forge_hammer", 1)
+    let c: u64 = p.place("lv_charger_4x", 2)
+    let item: Stack = Stack { item: id_of("gtceu:lv_lithium_battery"), count: 1 }
+    let .Some(cell) = p.rigs.cells.lookup(item.item) else { assert false; return }
+    assert cell.capacity == 120000 && p.machines[a].items.len() == 4 && p.machines[b].items.len() == 3
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        p.machines[a].facing = 5
+        assert p.receive(0, 4, 32, 4) == 0
+        p.machines[a].items[0] = item
+        assert p.receive(0, 5, 32, 4) == 0 && p.receive(0, 4, 32, 4) == 2
+        assert cell.charge(p.machines[a].items[0]) == 64
+        p.tick()
+        assert p.machines[b].energy == 32 && cell.charge(p.machines[a].items[0]) == 32
+        p.machines[b].items[2] = std.mem.replace(mut p.machines[a].items[0], Stack {})
+        assert p.balance(1) && p.machines[b].energy == 64
+        p.machines[b].energy = 1024
+        assert !p.balance(1)
+        p.machines[b].energy = 2048
+        assert p.balance(1) && p.machines[b].energy == 2016
+        p.machines[c].items[0] = std.mem.replace(mut p.machines[b].items[2], Stack {})
+        assert p.receive(2, 4, 32, 16) == 4
+        assert cell.charge(p.machines[c].items[0]) == 160
+    }
+}

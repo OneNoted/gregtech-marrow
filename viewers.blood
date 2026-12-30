@@ -107,7 +107,7 @@ priv fn Mod.session(m: Mod, v: Viewer, i: u32) -> storage.ContainerSession needs
     let rig: view Rig = m.plant.rig(i)
     let items: Vec<Stack> = m.plant.machines[i.to_u64()].items.clone()
     for n in 0..items.len() {
-        let output: bool = n >= rig.items_in
+        let output: bool = n >= rig.items_in && n < rig.items_in + rig.items_out
         let id: u16 = s.add_slot(if output { .MachineOutput } else { .MachineInput }, if output { FROM_MACHINE } else { TO_INPUT }, 0, 0, 0, 0)
         let _ = s.set_slot(id, slot_stack(items[n]))
     }
@@ -186,6 +186,7 @@ pub fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead
         let tape: Stack = plain_stack(s.get_slot(0))
         if !tape.is_empty() && tape.item != id_of("gtceu:duct_tape") { return }
     }
+    if !m.plant.valid_cells(i, s) { return }
     m.keep(at, i, s)
 }
 

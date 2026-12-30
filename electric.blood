@@ -43,6 +43,10 @@ priv fn power_of(m: MachineKind) -> Power {
     let kind: Supply = match m.kind {
         "SimpleTiered" | "RockCrusher" | "Miner" | "Pump" | "Fisher" | "BlockBreaker" | "ItemCollector" | "AirScrubber" | "WorldAccelerator" => .Consumer,
         "SimpleGenerator" => .Generator,
+        "BatteryBuffer" | "Charger" => {
+            let count: i64 = if m.id.ends_with("_16x") { 16 } else if m.id.ends_with("_8x") { 8 } else { 4 }
+            return Power { kind: if m.kind == "Charger" { .Charger } else { .Buffer }, capacity: 32 * count * v, voltage: v, amps: count }
+        },
         "Transformer" => .Transformer,
         "DiodePart" => .Diode,
         "Hull" => .Hull,
@@ -69,6 +73,8 @@ pub fn Power.input(e: Power, m: Machine, side: u64) -> (i64, i64) {
         .Inlet if front && m.work.status != .Paused => (v, e.amps),
         .Transformer if m.work.status != .Paused && front == (m.current.mode == 0) => if front { (4 * v, e.amps) } else { (v, 4 * e.amps) },
         .Diode if !front => (v, 1 << m.current.mode.to_i64()),
+        .Buffer if !front => (v, e.amps * 2),
+        .Charger => (v, e.amps * 4),
         .Hull if !front => (v, 1),
         _ => (0, 0),
     }
@@ -86,7 +92,7 @@ priv fn Power.output(e: Power, m: Machine) -> (i64, i64, u8) {
     }
 }
 
-pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64) -> i64 needs { marrow.WorldWrite } {
+pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
     if !p.machines[n].alive || p.machines[n].away || voltage <= 0 || offered <= 0 { return 0 }
     let e: Power = p.rig(i).power
@@ -103,9 +109,10 @@ pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64
         let _ = marrow.WorldWrite.explode(s.dim, c.x, c.y, c.z, (voltage_tier(voltage) + 1).to_f32(), 0, ai.EntityId.null())
         return take
     }
-    let accepted: i64 = std.num.min(take, room / voltage)
+    let cells: bool = e.kind is .Buffer | .Charger
+    let accepted: i64 = if cells { p.cell_transfer(i, voltage, take, true, true) } else { std.num.min(take, room / voltage) }
     if accepted <= 0 { return 0 }
-    p.machines[n].energy += accepted * voltage
+    if !cells { p.machines[n].energy += accepted * voltage }
     p.machines[n].current.tick = p.clock
     p.machines[n].current.received = used + accepted
     if !p.machines[n].awake || e.kind == .Inlet { p.wake(i) }
@@ -114,6 +121,7 @@ pub fn Plant.receive(mut p: Plant, i: u32, side: u64, voltage: i64, offered: i64
 
 pub fn Plant.emit(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
+    if p.rig(i).power.kind == .Buffer { return p.buffer_output(i) }
     let (voltage, amps, sides): (i64, i64, u8) = p.rig(i).power.output(p.machines[n])
     if voltage <= 0 || p.machines[n].energy < voltage { return false }
     let left: i64 = std.num.min(amps, p.machines[n].energy / voltage)

@@ -1,0 +1,142 @@
+namespace gregtech
+
+priv const CHARGE: str = "gtceu:charge"
+priv const CELLS: str = """
+tantalum_capacitor|0|1000
+lv_sodium_battery|1|80000
+mv_sodium_battery|2|360000
+hv_sodium_battery|3|1200000
+lv_lithium_battery|1|120000
+mv_lithium_battery|2|420000
+hv_lithium_battery|3|1800000
+lv_cadmium_battery|1|100000
+mv_cadmium_battery|2|400000
+hv_cadmium_battery|3|1600000
+energy_crystal|3|6400000
+lapotron_crystal|4|25000000
+ev_vanadium_battery|4|10240000
+iv_vanadium_battery|5|40960000
+luv_vanadium_battery|6|163840000
+zpm_naquadria_battery|7|655360000
+uv_naquadria_battery|8|2621440000
+lapotronic_energy_orb|5|250000000
+lapotronic_energy_orb_cluster|6|1000000000
+energy_module|7|4000000000
+energy_cluster|8|20000000000
+zero_point_module|7|2000000000000|single
+max_battery|9|9223372036854775807
+lv_power_unit|1|100000|tool
+mv_power_unit|2|400000|tool
+hv_power_unit|3|1600000|tool
+ev_power_unit|4|6400000|tool
+iv_power_unit|5|25600000|tool
+nano_saber|3|4000000|tool
+prospector.lv|1|100000|tool
+prospector.hv|3|1600000|tool
+prospector.luv|6|1000000000|tool
+lv_item_magnet|1|100000|tool
+hv_item_magnet|3|1600000|tool
+"""
+
+@derive(Copy)
+pub struct Battery {
+    pub tier: u8
+    pub capacity: i64
+    pub provides: bool
+    pub rechargeable: bool
+}
+
+priv fn batteries() -> Map<u64, Battery> {
+    let out: Map<u64, Battery> = Map.new()
+    for c in rows(CELLS) {
+        out.insert(content.id_hash(NS, c[0]), Battery {
+            tier: (std.num.parse_u64(c[1]) ?? 0).to_u8()
+            capacity: std.num.parse_i64(c[2]) ?? 0
+            provides: c.len() == 3 || c[3] != "tool"
+            rechargeable: c.len() == 3 || c[3] != "single"
+        })
+    }
+    move out
+}
+
+pub fn Battery.charge(b: Battery, s: Stack) -> i64 needs { marrow.WorldRead } {
+    let bytes: [u8; 8] = [0; 8]
+    if s.meta == 0 || marrow.WorldRead.component_read(s.meta, id_of(CHARGE), mut bytes) != 8 { return 0 }
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    std.num.clamp((r.u64_le() ?? 0).to_i64(), 0, b.capacity)
+}
+
+priv fn set_charge(mut s: Stack, value: i64) -> bool needs { marrow.WorldWrite } {
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_u64_le(value.to_u64())
+    let patch: component.ComponentPatch = component.ComponentPatch.new()
+    component.ComponentPatch.set_key(mut patch, CHARGE, bytes.into_vec())
+    let meta: u32 = marrow.WorldWrite.component_merge(s.meta, component.encode_patch(patch))
+    if meta == marrow.META_ID_INVALID || meta == 0 { return false }
+    s.meta = meta
+    true
+}
+
+pub fn Plant.balance(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let e: Power = p.rig(i).power
+    let j: u64 = p.rig(i).items_in + p.rig(i).items_out
+    let s: Stack = p.machines[n].items[j]
+    if s.count != 1 { return false }
+    let .Some(b) = p.rigs.cells.lookup(s.item) else { return false }
+    let stored: i64 = p.machines[n].energy
+    let charge: i64 = b.charge(s)
+    let limit: i64 = volts(b.tier)
+    let delta: i64 = if stored * 100 <= e.capacity * 33 && b.provides && b.tier == p.rig(i).tier {
+        -std.num.min(charge, std.num.min(limit, e.capacity - stored))
+    } else if stored * 100 > e.capacity * 66 && b.rechargeable && b.tier <= p.rig(i).tier {
+        std.num.min(b.capacity - charge, std.num.min(limit, stored))
+    } else { 0 }
+    if delta == 0 || !set_charge(mut p.machines[n].items[j], charge + delta) { return false }
+    p.machines[n].energy -= delta
+    p.machines[n].multi.search = true
+    true
+}
+
+pub fn Plant.cell_transfer(mut p: Plant, i: u32, voltage: i64, packets: i64, charging: bool, commit: bool) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let tier: u8 = p.rig(i).tier
+    let per_slot: i64 = if !charging { 1 } else if p.rig(i).power.kind == .Charger { 4 } else { 2 }
+    let left: i64 = packets
+    for j in 0..p.machines[n].items.len() {
+        let s: Stack = p.machines[n].items[j]
+        if s.count != 1 { continue }
+        let .Some(b) = p.rigs.cells.lookup(s.item) else { continue }
+        if b.tier > tier || charging && !b.rechargeable || !charging && !b.provides { continue }
+        let stored: i64 = b.charge(s)
+        let room: i64 = if charging { b.capacity - stored } else { stored }
+        let sent: i64 = std.num.min(left, std.num.min(room, per_slot * volts(b.tier)) / voltage)
+        if sent == 0 { continue }
+        let next: i64 = if charging { stored + sent * voltage } else { stored - sent * voltage }
+        if commit && !set_charge(mut p.machines[n].items[j], next) { continue }
+        left -= sent
+        if left == 0 { break }
+    }
+    packets - left
+}
+
+pub fn Plant.buffer_output(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n: u64 = i.to_u64()
+    let e: Power = p.rig(i).power
+    let side: u64 = p.machines[n].facing.to_u64()
+    let available: i64 = p.cell_transfer(i, e.voltage, e.amps, false, false)
+    if available == 0 { return false }
+    let .Some(j) = p.find(neighbour(p.machines[n].spot, side)) else { return true }
+    let sent: i64 = if p.rig(j).job == .Cable { p.conduct(j, opposite(side), e.voltage, available) } else { p.receive(j, opposite(side), e.voltage, available) }
+    if sent > 0 { let _ = p.cell_transfer(i, e.voltage, sent, false, true) }
+    true
+}
+
+pub fn Plant.valid_cells(p: Plant, i: u32, s: storage.ContainerSession) -> bool {
+    let r: view Rig = p.rig(i)
+    for j in r.items_in + r.items_out..p.machines[i.to_u64()].items.len() {
+        let cell: Stack = plain_stack(s.get_slot(j.to_u16()))
+        if !cell.is_empty() && (cell.count != 1 || !p.rigs.cells.contains(cell.item)) { return false }
+    }
+    true
+}

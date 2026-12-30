@@ -47,12 +47,14 @@ pub struct Rig {
     pub recipes: Vec<u64>
     pub items_in: u64 = 0
     pub items_out: u64 = 0
+    pub batteries: u64 = 0
     pub fluids_in: u64 = 0
     pub tanks: Vec<u32> = []
     pub bears: Bearing
 }
 
 pub struct Rigs {
+    pub cells: Map<u64, Battery> = Map.new()
     pub patterns: Vec<Pattern> = []
     pub all: Vec<Rig>
     pub by_block: Map<u64, u16>
@@ -160,7 +162,7 @@ priv fn Rig.stock(mut rig: Rig, materials: Materials) {
 }
 
 pub fn Rigs.load(materials: Materials) -> Rigs {
-    let rigs: Rigs = Rigs { all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
+    let rigs: Rigs = Rigs { cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
     for m in read_machines() {
         let rig: Rig = Rig {
             id: content.id_hash(NS, m.id)
@@ -195,6 +197,8 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
             _ => {},
         }
         configure_drive(mut rig, m, rigs)
+        if rig.job == .Electric && rig.power.kind == .Consumer { rig.batteries = 1 }
+        if rig.power.kind is .Buffer | .Charger { rig.batteries = rig.power.amps.to_u64() }
         configure_part(mut rig, m)
         if rig.role == .Reservoir { rig.stock(materials) }
         rigs.push(move rig)

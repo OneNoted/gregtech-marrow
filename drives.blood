@@ -58,7 +58,8 @@ pub fn Plant.drive(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marro
         if auto & 1 != 0 { let _ = p.send_items(i, dest, face) }
         if auto & 2 != 0 { p.send_liquid(i, dest, face) }
     }
-    if p.run_batch(i) { return true }
+    let charging: bool = p.rig(i).batteries > 0 && p.balance(i)
+    if p.run_batch(i) || charging { return true }
     let r: view Rig = p.rig(i)
     let h: view Machine = p.machines[n]
     if auto & 1 != 0 {

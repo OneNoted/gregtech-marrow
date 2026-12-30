@@ -58,7 +58,7 @@ pub fn Plant.pump(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
     true
 }
 
-priv fn Plant.pile_shape(p: Plant, b: Bounds, blocks: [u64], at: Cell, mut logs: Vec<Cell>) -> Fit {
+priv fn Plant.pile_shape(p: Plant, b: Bounds, blocks: [u64], at: Cell, mut logs: Vec<Cell>, mut required: Vec<Cell>) -> Fit {
     let dist: [i32; 6] = [0; 6]
     for step in 1..=5i32 {
         for side in 0..6u64 {
@@ -81,6 +81,7 @@ priv fn Plant.pile_shape(p: Plant, b: Bounds, blocks: [u64], at: Cell, mut logs:
                 if (edge || end) && (d == 0 || d == dist[0]) { continue }
                 let c: Cell = Cell { x, y: at.y - d, z }
                 if c == at { continue }
+                required.push(c)
                 let j: u32 = b.index(c)
                 let block: u64 = blocks[j.to_u64()]
                 if block == std.u64.MAX { return .Sleeping }
@@ -108,7 +109,8 @@ pub fn Plant.scan_pile(mut p: Plant, i: u32) needs { marrow.WorldRead } {
     p.machines[n].multi.bounds = .Some(b)
     let blocks: Vec<u64> = p.read_box(s.dim, b)
     let logs: Vec<Cell> = []
-    match p.pile_shape(b, blocks, at, mut logs) {
+    let required: Vec<Cell> = []
+    match p.pile_shape(b, blocks, at, mut logs, mut required) {
         .Sleeping => p.unlink(i, false),
         .Wrong(j, k) => {
             p.unlink(i, true)
@@ -116,6 +118,7 @@ pub fn Plant.scan_pile(mut p: Plant, i: u32) needs { marrow.WorldRead } {
         },
         .Formed => {
             if logs.is_empty() { p.machines[n].work.rest() }
+            p.machines[n].multi.required = move required
             p.machines[n].multi.logs = move logs
             p.machines[n].multi.formed = true
             p.queue(i)

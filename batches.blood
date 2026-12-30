@@ -168,7 +168,7 @@ pub fn Plant.distribute(mut p: Plant, i: u32, s: Stuff, count: u32) {
                 left = pour(mut p.machines[part.to_u64()].tanks, s.what, left)
             } else {
                 let slots: [Stack] = p.machines[part.to_u64()].items.view_of_mut()
-                left = put_stack(mut slots[from..], Stack { item: s.what, count: left }, FULL_STACK).count
+                left = put_stack(mut slots[from..], Stack { item: s.what, count: left, meta: s.data.to_u32() }, FULL_STACK).count
             }
             p.wake(part)
             if left == 0 { return }
@@ -201,14 +201,19 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         p.machines[n].work.progress += 1
         if role == .Large { p.service_boiler(i) }
         if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
-        let .Some(recipe) = p.machines[n].work.recipe else { p.machines[n].work.rest(); return true }
-        let r: MachineRecipe = p.book.table.recipes[recipe]
-        let range: (u64, u64) = if role == .Parallel { p.first_output(r) } else { (r.outputs, r.conditions) }
-        for k in range.0..range.1 {
-            let s: Stuff = p.book.table.stuff[k]
-            let made: u32 = 0
-            for _ in 0..p.machines[n].work.parallel { made += p.times(i, k) }
-            if made > 0 { p.distribute(i, s, made * s.amount) }
+        let cooked: Stack = p.machines[n].work.cooked
+        if !cooked.is_empty() {
+            p.distribute(i, Stuff { kind: ITEM, what: cooked.item, data: cooked.meta.to_u64() }, cooked.count)
+            p.machines[n].work.cooked = Stack {}
+        } else if p.machines[n].work.recipe is .Some(recipe) {
+            let r: MachineRecipe = p.book.table.recipes[recipe]
+            let range: (u64, u64) = if role == .Parallel { p.first_output(r) } else { (r.outputs, r.conditions) }
+            for k in range.0..range.1 {
+                let s: Stuff = p.book.table.stuff[k]
+                let made: u32 = 0
+                for _ in 0..p.machines[n].work.parallel { made += p.times(i, k) }
+                if made > 0 { p.distribute(i, s, made * s.amount) }
+            }
         }
         if role == .Large { p.recover_ash(i) }
         p.machines[n].work.rest()
@@ -216,7 +221,51 @@ pub fn Plant.run_batch(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, m
         if p.machines[n].work.stop_after { p.machines[n].work.status = .Paused; return false }
     }
     if role == .Large && !p.ready_boiler(i) { return true }
-    let .Some(batch) = p.batch(i) else { return false }
+    let .Some(batch) = p.batch(i) else { return p.rig(i).name == "steam_oven" && p.smelt(i) }
     p.consume_batch(i, batch)
     true
+}
+
+priv fn Plant.smelt(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead } {
+    let n: u64 = i.to_u64()
+    let .Some(hatch) = p.machines[n].multi.steam else { return false }
+    for j in 0..p.machines[n].multi.parts.len() {
+        let part: u32 = p.machines[n].multi.parts[j]
+        if p.rig(part).role != .Input { continue }
+        for k in 0..p.machines[part.to_u64()].items.len() {
+            let input: Stack = p.machines[part.to_u64()].items[k]
+            if input.is_empty() { continue }
+            let .Some(match_info) = marrow.WorldRead.match_cooking(p.machines[n].spot.dim, marrow.COOKING_SMELTING, input.item, input.meta) else { continue }
+            let output: Stack = from_handle(match_info.result)
+            if output.is_empty() { continue }
+            let (have, room): (u32, u32) = (0, 0)
+            for h in p.machines[n].multi.parts {
+                let role: Role = p.rig(h).role
+                for s in p.machines[h.to_u64()].items {
+                    if role == .Input && s.same(input) { have += s.count }
+                    if role == .Output && (s.same(output) || s.is_empty()) && s.count < FULL_STACK { room += FULL_STACK - s.count }
+                }
+            }
+            if p.machines[n].multi.voiding & 1 == 0 { have = std.num.min(have, room / output.count) }
+            let runs: u32 = std.num.min(have, 8)
+            let eu: i64 = 4 * 8888 * runs.to_i64() / 10000
+            if runs == 0 || p.machines[hatch.to_u64()].tanks[0].amount < steam_for(eu, true) { continue }
+            let left: u32 = runs
+            for b in 0..p.machines[n].multi.parts.len() {
+                let source: u32 = p.machines[n].multi.parts[b]
+                if p.rig(source).role != .Input { continue }
+                for s in mut p.machines[source.to_u64()].items {
+                    if !s.same(input) { continue }
+                    let used: u32 = std.num.min(s.count, left)
+                    s = s.of(s.count - used)
+                    left -= used
+                }
+                p.wake(source)
+                if left == 0 { break }
+            }
+            p.machines[n].work = Work { status: .Working, ticks: std.num.max(1, match_info.cooking_time * 3 / 2), parallel: runs, eu, cooked: output.of(output.count * runs) }
+            return true
+        }
+    }
+    false
 }

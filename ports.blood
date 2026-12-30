@@ -15,6 +15,8 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
         if m.rig != r || m.away { return false }
         let exclusive: bool = role == .CokeHatch || role == .Valve || role == .Maintenance
         if exclusive && !m.multi.owners.is_empty() && !m.multi.owners.contains(i) {
+            let controller: Place = p.machines[n].spot
+            if !m.multi.waiting.contains(controller) { p.machines[part.to_u64()].multi.waiting.push(controller) }
             p.machines[n].multi.fault = .Some((s.cell, "Unclaimed part"))
             return false
         }
@@ -122,4 +124,21 @@ pub fn Plant.transfer(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, ma
     }
     let busy: bool = has_items && p.send_items(own, other, face)
     busy || neighbor is .Some(_) && p.machines[own.to_u64()].tanks.find_index({ t => t.amount > 0 }) is .Some(_)
+}
+
+pub fn Mod.swap_bus(mut m: Mod, ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(tool) = m.tools.lookup(ev.item_hash) else { return false }
+    if m.kinds[tool.kind].name != "screwdriver" { return false }
+    let next: str = if ev.block_hash == id_of("gtceu:steam_input_bus") { "steam_output_bus" } else if ev.block_hash == id_of("gtceu:steam_output_bus") { "steam_input_bus" } else { return false }
+    let s: Place = place_of(ev)
+    let .Some(i) = m.plant.settle(s, ev.block_hash) else { return false }
+    let side: u8 = m.plant.machines[i.to_u64()].facing
+    let .Some(rig) = m.plant.rigs.by_block.lookup(pattern_id(next)) else { return false }
+    let .Some(state) = marrow.WorldRead.block_state_id("$NS:$next[facing=${FACES[side.to_u64()]}]") else { return false }
+    m.plant.clear_out(i)
+    marrow.WorldWrite.set_block(s.dim, s.cell.x, s.cell.y, s.cell.z, state)
+    let _ = m.plant.add(s, rig, side)
+    m.plant.changed(s, false)
+    let _ = user_of(ev).wear(1)
+    true
 }

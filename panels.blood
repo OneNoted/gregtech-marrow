@@ -130,7 +130,8 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
         w.display(r, x, y)
     } else {
         let (dx, dy): (f32, f32) = if r.role == .Coke || r.role == .Furnace { (5.0, 5.0) } else if r.name.ends_with("_bus") { (10.0, 5.0) } else { (6.0, 6.0) }
-        marrow.Ui.glyph_run("gt.title", r.title, x + dx, y + dy, 0, 1.0, INK, 0)
+        let title: str = if r.title.starts_with("§") { r.title[3..].clone().replace("§r", "") } else { r.title.clone() }
+        marrow.Ui.glyph_run("gt.title", title, x + dx, y + dy, 0, 1.0, INK, 0)
     }
     if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {
         kit_vanilla.mc_tooltip_sdk("gt.issue", "Check the structure", [w.view.issue.clone()])

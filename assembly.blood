@@ -21,6 +21,8 @@ pub enum Role {
 
 pub struct Assembly {
     pub owners: Vec<u32> = []
+    pub waiting: Vec<Place> = []
+    pub required: Vec<Cell> = []
     pub parts: Vec<u32> = []
     pub logs: Vec<Cell> = []
     pub bounds: Option<Bounds> = .None
@@ -41,7 +43,6 @@ pub struct Assembly {
 pub struct Structures {
     pub controllers: Vec<u32> = []
     pub dirty: Vec<u32> = []
-    pub clear: Vec<Place> = []
     pub names: Map<u32, u64> = Map.new()
     pub walls: Set<u64> = Set.new()
     pub rain: Map<u64, i32> = Map.new()
@@ -140,8 +141,15 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
     for j in 0..p.machines[n].multi.parts.len() {
         let part: u64 = p.machines[n].multi.parts[j].to_u64()
         p.machines[part].multi.owners.retain({ owner => owner != i })
-        if p.machines[part].multi.owners.is_empty() { p.structures.clear.push(p.machines[part].spot) }
+        if p.machines[part].multi.owners.is_empty() && !p.machines[part].multi.waiting.is_empty() {
+            for j in 0..p.machines[part].multi.waiting.len() {
+                let spot: Place = p.machines[part].multi.waiting[j]
+                if p.find(spot) is .Some(other) { p.recheck(other) }
+            }
+            p.machines[part].multi.waiting.clear()
+        }
     }
+    p.machines[n].multi.required.clear()
     p.machines[n].multi.parts.clear()
     p.machines[n].multi.steam = .None
     p.machines[n].multi.formed = false
@@ -176,11 +184,7 @@ pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
         let m: view Machine = p.machines[i.to_u64()]
         if m.spot.dim != s.dim { continue }
         if m.multi.bounds is .Some(b) { if !b.contains(s.cell) { continue } }
-        if broken && m.multi.formed && p.rig(i).role != .Pile {
-            let .Some(k) = p.rig(i).pattern else { continue }
-            let plan: Plan = p.rigs.patterns[k].plan(m.spot.cell, m.facing.to_u64(), m.roll.to_u64(), false, 0)
-            if plan.checks.find_index({ c => plan.bounds.cell(c.index) == s.cell }) is .Some(_) { p.unlink(i, true) }
-        }
+        if broken && m.multi.formed && m.multi.required.contains(s.cell) { p.unlink(i, true) }
         p.recheck(i)
     }
 }
@@ -232,18 +236,20 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
     p.machines[n].multi.fault = .None
     if p.rig(i).role == .Pile { return p.scan_pile(i) }
     let (front, roll): (u64, u64) = (p.machines[n].facing.to_u64(), p.machines[n].roll.to_u64())
+    let pattern: view Pattern = p.rigs.patterns[k]
+    let mirror: bool = pattern.axes.ends_with("+")
+    let b: Bounds = pattern.bounds(s.cell, front, roll, false)
+    if mirror { b = b.union(pattern.bounds(s.cell, front, roll, true)) }
+    p.machines[n].multi.bounds = .Some(b)
+    let blocks: Vec<u64> = p.read_box(s.dim, b)
     let sleeping: bool = false
     for flip in [false, true] {
-        if flip && !p.rigs.patterns[k].axes.ends_with("+") { break }
-        let blocks: Vec<u64> = []
+        if flip && !mirror { break }
         for extra in 0..=p.rigs.patterns[k].extra {
-            let plan: Plan = p.rigs.patterns[k].plan(s.cell, front, roll, flip, extra)
-            let b: Bounds = plan.bounds
-            if extra == 0 {
-                blocks = p.read_box(s.dim, b)
-                if !flip { p.machines[n].multi.bounds = .Some(b) } else if p.machines[n].multi.bounds is .Some(old) {
-                    p.machines[n].multi.bounds = .Some(Bounds.between(Bounds.between(old.low, b.low).low, Bounds.between(old.high, b.high).high))
-                }
+            let plan: Plan = p.rigs.patterns[k].plan_in(b, s.cell, front, roll, flip, extra)
+            if plan.checks.find_index({ c => blocks[c.index.to_u64()] == std.u64.MAX }) is .Some(_) {
+                sleeping = true
+                continue
             }
             match p.rigs.patterns[k].check(plan, blocks) {
                 .Sleeping => sleeping = true,
@@ -256,6 +262,8 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
                 },
                 .Formed => {
                     if p.attach(i, plan, blocks) {
+                        p.machines[n].multi.required.clear()
+                        for c in plan.checks { p.machines[n].multi.required.push(b.cell(c.index)) }
                         p.machines[n].multi.fault = .None
                         p.machines[n].multi.formed = true
                         p.wake(i)
@@ -282,7 +290,17 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             let s: Place = Place { dim: e.dim, cell: Cell { x: e.x, y: e.y, z: e.z } }
             p.changed(s, false)
             if p.find(s) is .Some(i) {
-                if p.identify(e.state) != p.rig(i).id && p.identify(marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z)) != p.rig(i).id { p.clear_out(i) }
+                if p.identify(e.state) != p.rig(i).id {
+                    let state: u32 = marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z)
+                    if state != marrow.BLOCK_UNLOADED && p.identify(state) != p.rig(i).id { p.clear_out(i) }
+                }
+            } else if e.state != 0 && e.state != marrow.BLOCK_UNLOADED {
+                let block: u64 = p.identify(e.state)
+                if p.rigs.by_block.lookup(block) is .Some(r) {
+                    if p.rigs.all[r.to_u64()].pattern is .Some(_) && marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z) == e.state {
+                        let _ = p.settle(s, block)
+                    }
+                }
             }
         }
         if count < 128 { break }
@@ -291,6 +309,9 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
 }
 
 priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
+    b.push_u64_le(m.work.cooked.item)
+    b.push_u32_le(m.work.cooked.count)
+    b.push_u32_le(m.work.cooked.meta)
     b.push_byte(m.work.parallel.to_u8())
     b.push_byte(m.multi.throttle.to_u8())
     b.push_byte(m.multi.fixed)
@@ -308,6 +329,7 @@ priv fn put_assembly(mut b: std.bytes.Bytes, m: Machine) {
 }
 
 priv fn read_assembly(mut m: Machine, mut r: std.bytes.Reader) fails { BadSave } {
+    m.work.cooked = Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }
     m.work.parallel = std.num.clamp(small(mut r)?.to_u32(), 1, 8)
     m.multi.throttle = std.num.clamp(small(mut r)?.to_u32(), 25, 100)
     m.multi.fixed = small(mut r)?

@@ -167,16 +167,32 @@ pub fn Bounds.between(a: Cell, b: Cell) -> Bounds {
     }
 }
 
-pub fn Pattern.plan(p: Pattern, at: Cell, front: u64, roll: u64, flip: bool, extra: u32) -> Plan {
+pub fn Bounds.union(a: Bounds, b: Bounds) -> Bounds {
+    Bounds { low: Bounds.between(a.low, b.low).low, high: Bounds.between(a.high, b.high).high }
+}
+
+priv fn origin_at(p: Pattern, at: Cell, d: [u64; 3]) -> Cell {
+    let center: i32 = 0
+    for i in 0..p.center.z.to_u64() { center += p.layers[i].high.to_i32() }
+    at.step(d[0], -p.center.x).step(d[1], -p.center.y).step(d[2], -center)
+}
+
+pub fn Pattern.bounds(p: Pattern, at: Cell, front: u64, roll: u64, flip: bool) -> Bounds {
     let d: [u64; 3] = directions(p.axes, front, roll, flip)
-    let (depth, center): (u32, i32) = (0, 0)
-    for i in 0..p.layers.len() {
-        if i.to_i32() == p.center.z { center = depth.to_i32() }
-        depth += p.layers[i].high
-    }
-    let origin: Cell = at.step(d[0], -p.center.x).step(d[1], -p.center.y).step(d[2], -center)
-    let end: Cell = origin.step(d[0], p.width.to_i32() - 1).step(d[1], p.height.to_i32() - 1).step(d[2], depth.to_i32() - 1)
-    let b: Bounds = Bounds.between(origin, end)
+    let depth: i32 = 0
+    for layer in p.layers { depth += layer.high.to_i32() }
+    let origin: Cell = origin_at(p, at, d)
+    let end: Cell = origin.step(d[0], p.width.to_i32() - 1).step(d[1], p.height.to_i32() - 1).step(d[2], depth - 1)
+    Bounds.between(origin, end)
+}
+
+pub fn Pattern.plan(p: Pattern, at: Cell, front: u64, roll: u64, flip: bool, extra: u32) -> Plan {
+    p.plan_in(p.bounds(at, front, roll, flip), at, front, roll, flip, extra)
+}
+
+pub fn Pattern.plan_in(p: Pattern, b: Bounds, at: Cell, front: u64, roll: u64, flip: bool, extra: u32) -> Plan {
+    let d: [u64; 3] = directions(p.axes, front, roll, flip)
+    let origin: Cell = origin_at(p, at, d)
     let plan: Plan = Plan { bounds: b, checks: Vec.with_capacity(b.volume()) }
     let z: u32 = 0
     for layer in p.layers {

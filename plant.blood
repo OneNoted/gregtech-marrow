@@ -24,6 +24,7 @@ pub struct Work {
     pub eu: i64 = 0
     pub attempts: u32 = 0
     pub delay: u32 = 0
+    pub cooked: Stack = Stack {}
     pub parallel: u32 = 1
     pub chances: Vec<(u64, i32)> = []
 }

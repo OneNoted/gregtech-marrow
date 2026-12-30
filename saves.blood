@@ -52,6 +52,7 @@ pub fn Plant.metas(p: Plant) -> Vec<u32> {
     let out: Vec<u32> = []
     for m in p.machines {
         if !m.alive { continue }
+        if m.work.cooked.meta != 0 && !out.contains(m.work.cooked.meta) { out.push(m.work.cooked.meta) }
         for s in m.items {
             if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
         }
@@ -139,7 +140,10 @@ pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave
         p.machines[i].boiler = Boiler { heat: words[4], cooling: words[5], dry, burns }
         p.machines[i].energy = energy
         p.machines[i].read_rest(mut r, metas)?
-        if version >= 2 { read_assembly(mut p.machines[i], mut r)? }
+        if version >= 2 {
+            read_assembly(mut p.machines[i], mut r)?
+            p.machines[i].work.cooked.meta = metas.lookup(p.machines[i].work.cooked.meta) ?? 0
+        }
         if rig is .None { p.remove(i.to_u32()) }
     }
 }

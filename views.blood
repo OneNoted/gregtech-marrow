@@ -7,6 +7,7 @@ pub struct View {
     pub tier: u8 = 0
     pub circuit: u8 = 255
     pub stop_after: bool = false
+    pub mode: u8 = 0
     pub outputs: u8 = 0
     pub parallel: u32 = 1
     pub batch: bool = false
@@ -66,7 +67,7 @@ pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
     }
     View {
         energy, capacity, eu: m.work.eu, tier: if p.rig(i).job == .Grid { m.current.grid.tier } else { p.rig(i).tier }
-        stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, parallel: m.work.parallel, batch: m.current.batch, recipe_type: m.current.recipe_type
+        mode: m.current.mode, stop_after: m.work.stop_after, circuit: m.current.circuit ?? 255, outputs: m.current.automatic, parallel: m.work.parallel, batch: m.current.batch, recipe_type: m.current.recipe_type
         formed: m.multi.formed, automatic: m.multi.automatic, throttle: m.multi.throttle, rate: m.multi.rate, stored
         fixed: m.multi.fixed, duration: m.multi.duration, voiding: m.multi.voiding, issue: move issue
         rig: m.rig
@@ -87,7 +88,7 @@ pub fn View.encode(v: View) -> Vec<u8> {
     b.push_u16_le(v.rig)
     for n in [v.energy, v.capacity, v.eu] { b.push_u64_le(n.to_u64()) }
     b.push_u32_le(v.parallel)
-    for n in [v.tier, v.circuit, v.outputs, v.recipe_type, (if v.batch { 1 } else { 0 }) + (if v.stop_after { 2 } else { 0 })] { b.push_byte(n) }
+    for n in [v.tier, v.circuit, v.outputs, v.recipe_type, v.mode, (if v.batch { 1 } else { 0 }) + (if v.stop_after { 2 } else { 0 })] { b.push_byte(n) }
     for n in [v.place.dim, v.place.cell.x, v.place.cell.y, v.place.cell.z] { b.push_u32_le(n.to_u32()) }
     b.push_byte(v.status)
     for n in [v.progress, v.ticks, v.heat] { b.push_u32_le(n) }
@@ -127,6 +128,7 @@ pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
     v.circuit = small(mut r)?
     v.outputs = small(mut r)?
     v.recipe_type = small(mut r)?
+    v.mode = small(mut r)?
     let flags: u8 = small(mut r)?
     v.batch = flags & 1 != 0
     v.stop_after = flags & 2 != 0
@@ -244,6 +246,7 @@ pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
     if r.job == .Grid || r.power.kind is .Inlet | .Outlet { return .Some(cell_layout(0)) }
     let metal: str = if r.steel { "steel" } else { "bronze" }
     match r.job {
+        .Field => .Some(field_layout(r)),
         .Electric => {
             let .Some(kind) = rigs.kind(r.recipes[0]) else { return .None }
             .Some(electric_layout(r, kind))

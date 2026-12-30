@@ -157,7 +157,7 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
     let tool: view ToolType = m.kinds[held.kind]
     let n: u64 = i.to_u64()
     let mode: u8 = m.plant.machines[n].current.mode
-    if m.plant.rig(i).job == .Electric && ev.face < 6 && tool.name is "wrench" | "screwdriver" {
+    if (m.plant.rig(i).job is .Electric | .Field) && ev.face < 6 && tool.name is "wrench" | "screwdriver" {
         let hit: marrow.EventHit = marrow.Core.event_hit() ?? marrow.EventHit { hit_x: 0.5, hit_y: 0.5, hit_z: 0.5, inside: 0, valid: 0, pad: 0 }
         let side: u8 = grid_side(ev.face.to_u64(), hit.hit_x, hit.hit_y, hit.hit_z).to_u8()
         let sneaks: bool = ev.flags & marrow.BEV_FLAG_SNEAKING != 0
@@ -169,7 +169,7 @@ pub fn Mod.electric_tool(mut m: Mod, i: u32, ev: marrow.EventContext) -> bool ne
         } else { return false }
     } else { match m.plant.rig(i).power.kind {
         .Consumer if m.plant.rig(i).job == .Accelerator && tool.name == "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
-        .Consumer if m.plant.rig(i).job == .Accelerator && tool.name == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
+        .Consumer if (m.plant.rig(i).job is .Accelerator | .Field) && tool.name == "mallet" => m.plant.machines[n].work.status = if m.plant.machines[n].work.status == .Paused { .Idle } else { .Paused },
         .Transformer if tool.name is "mallet" | "screwdriver" => m.plant.machines[n].current.mode = mode ^ 1,
         .Diode if tool.name == "mallet" => m.plant.machines[n].current.mode = (mode + 1) % 5,
         .Inlet | .Outlet | .Consumer | .Generator if tool.name == "mallet" => { let _ = m.plant.machines[n].work.switch() },

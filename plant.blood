@@ -99,6 +99,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         tanks: []
         offset: (p.dice.next_u64() % 20).to_u8()
     }
+    if r.task is .Fish | .Collect | .Pump { m.side = facing }
     for size in r.tanks { m.tanks.push(Tank { size }) }
     let i: u32 = p.machines.len().to_u32()
     if (try p.free.pop()) is .Ok(old) {
@@ -170,7 +171,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
         .Pipe => p.flow(i),
         .Cable => p.cool(i),
-        .Electric => p.drive(i),
+        .Electric | .Field => p.drive(i),
         .Grid => p.machines[i.to_u64()].multi.formed && p.run_batch(i),
         .Accelerator => p.accelerate(i),
         .Drum => p.pour_out(i),
@@ -228,7 +229,7 @@ pub fn Plant.accepts_fluid(p: Plant, i: u32, tank: u64, fluid: u64) -> bool {
         .Electric => return tank < p.rig(i).fluids_in,
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => match tank { WATER => "c:water", STEAM => "c:steam", _ => "" },
         .Drum => return p.holds(i, fluid),
-        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Crate => return false,
+        .Nothing | .Pipe | .Cable | .Grid | .Accelerator | .Field | .Crate => return false,
     }
     if wanted.is_empty() { p.burns(i, fluid) } else { p.book.tags.fluids.holds(id_of(wanted), fluid) }
 }
@@ -286,5 +287,5 @@ priv fn Plant.pour_out(mut p: Plant, i: u32) -> bool {
 }
 
 pub fn Plant.gives_away(p: Plant, i: u32, tank: u64) -> bool {
-    match p.rig(i).job { .Electric => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
+    match p.rig(i).job { .Electric | .Field => tank >= p.rig(i).fluids_in, .SolidBoiler | .LiquidBoiler | .SolarBoiler => tank == STEAM, _ => p.rig(i).role == .Output || p.rig(i).role == .Coke }
 }

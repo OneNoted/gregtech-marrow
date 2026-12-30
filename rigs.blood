@@ -12,6 +12,7 @@ pub enum Job {
     Electric
     Grid
     Accelerator
+    Field
     Drum
     Crate
 }
@@ -31,6 +32,7 @@ pub struct RecipeKind {
 }
 
 pub struct Rig {
+    pub task: Task = .None
     pub cable: Cable = Cable {}
     pub power: Power = Power {}
     pub id: u64
@@ -201,6 +203,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
             _ => {},
         }
         configure_drive(mut rig, m, rigs)
+        configure_field(mut rig, m)
         if rig.job == .Electric && rig.power.kind == .Consumer { rig.batteries = 1 }
         if rig.power.kind is .Buffer | .Charger { rig.batteries = rig.power.amps.to_u64() }
         configure_part(mut rig, m)

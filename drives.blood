@@ -49,6 +49,11 @@ pub fn Plant.electric_order(p: Plant, i: u32, r: MachineRecipe) -> Option<(Order
 
 pub fn Plant.drive(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let n: u64 = i.to_u64()
+    let pump: bool = p.rig(i).task == .Pump
+    if pump && p.machines[n].tanks[0].amount > 0 {
+        let front: u64 = p.machines[n].facing.to_u64()
+        p.send_liquid(i, neighbour(p.machines[n].spot, front), opposite(front).to_u8())
+    }
     let m: view Machine = p.machines[n]
     let auto: u8 = m.current.automatic
     if auto != 0 && (p.clock + m.offset.to_u64()) % 5 == 0 {
@@ -59,7 +64,8 @@ pub fn Plant.drive(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marro
         if auto & 2 != 0 { p.send_liquid(i, dest, face) }
     }
     let charging: bool = p.rig(i).batteries > 0 && p.balance(i)
-    if p.run_batch(i) || charging { return true }
+    let active: bool = if p.rig(i).job == .Field { p.operate(i) } else { p.run_batch(i) }
+    if active || charging || pump && p.machines[n].tanks[0].amount > 0 { return true }
     let r: view Rig = p.rig(i)
     let h: view Machine = p.machines[n]
     if auto & 1 != 0 {

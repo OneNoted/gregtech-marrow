@@ -4,7 +4,7 @@ test "electric EU windows expose every item and tank and keep controls on the se
     let p: Plant = hammer_plant(10000)
     for k in 0..p.rigs.all.len() {
         let r: view Rig = p.rigs.all[k]
-        if r.job != .Electric && r.job != .Grid && !(r.power.kind is .Charger | .Buffer) { continue }
+        if r.job != .Electric && r.job != .Grid && r.job != .Field && !(r.power.kind is .Charger | .Buffer) { continue }
         let .Some(l) = p.rigs.layout(k.to_u16()) else { assert false; continue }
         assert l.slots.len() == r.items_in + r.items_out + r.batteries
         assert l.tanks.len() == r.tanks.len()

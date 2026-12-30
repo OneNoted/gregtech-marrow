@@ -61,7 +61,8 @@ priv fn Window.slot_at(mut w: Window, n: u64, s: Stack, at: (f32, f32), looks: s
     picture_at(looks, (18.0, 18.0), at)
     if s.is_empty() && !over.is_empty() { picture_at(over, (18.0, 18.0), at) }
     let area: marrow.Rect = marrow.rect(at.0, at.1, 18.0, 18.0)
-    let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(s), area, marrow.SLOT_FLAG_NO_FRAME)
+    let icon: Stack = if s.meta != 0 && cells.contains(s.item) { Stack { meta: 0, ..s } } else { s }
+    let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(icon), area, marrow.SLOT_FLAG_NO_FRAME)
     if did is .QuickCraft { drag_mode, .. } { w.ask_drag(drag_mode == 1) }
     if click_of(did) is .Some((action, more)) {
         let b: std.bytes.Bytes = std.bytes.Bytes.new()
@@ -164,13 +165,13 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, 
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
     let (x, y): (f32, f32) = (std.f32.floor((wide - l.size.0) / 2.0), std.f32.floor((high - l.size.1) / 2.0))
     if l.background == "base/background" { frame(l.background, (x, y), l.size) } else { picture_at(l.background, l.size, (x, y)) }
-    if rig.job is .Electric | .Grid || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
+    if rig.job is .Electric | .Grid | .Field || rig.power.kind is .Buffer | .Charger | .Inlet | .Outlet {
         w.electric_panel(rig, l, x, y, rigs.cells)
     } else { w.panel(rig, l, x, y) }
     for n in 0..l.tanks.len() {
         if n >= w.view.tanks.len() { break }
         let at: (f32, f32) = (x + l.tanks[n].0, y + l.tanks[n].1)
-        w.tank_at(n, at, metal, if rig.job == .Electric { .Input } else { rig.role })
+        w.tank_at(n, at, metal, if rig.job is .Electric | .Field { .Input } else { rig.role })
         if w.view.tanks[n].amount == 0 && n < l.tank_icons.len() && !l.tank_icons[n].is_empty() { picture_at(l.tank_icons[n], (18.0, 18.0), at) }
     }
     if l.bar == "progress_bar/progress_bar_hammer" { picture_at("progress_bar/progress_bar_hammer_base", (20.0, 6.0), (x + l.bar_at.0, y + l.bar_at.1 + 16.0)) }

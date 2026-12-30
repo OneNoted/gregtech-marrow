@@ -1,0 +1,72 @@
+namespace gregtech
+
+test "electric EU a fisher needs a five by five pond, string and power" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_fisher", 0)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_fluid_block(sim, id_of("minecraft:water"), 900, id_of("minecraft:water_bucket"))
+    marrow.sim_set_named_loot_table(sim, id_of("minecraft:gameplay/fishing"), [marrow.LootStack { item_hash: id_of("minecraft:cod"), count: 1, meta_id: 0 }])
+    provide { marrow.SimHost(sim) } {
+        p.machines[n].items[0] = Stack { item: id_of("minecraft:string"), count: 1 }
+        p.machines[n].energy = 8
+        assert p.operate(0) && p.machines[n].energy == 8
+        for k in 0..25i32 { marrow.WorldWrite.set_block(0, k % 5 - 2, 63, k / 5 - 2, 900) }
+        for _ in 0..820 { p.machines[n].energy = 8; assert p.operate(0) }
+        assert p.machines[n].energy == 0 && p.machines[n].items[0].is_empty()
+        assert p.machines[n].items[1].item == id_of("minecraft:cod")
+    }
+}
+
+test "electric EU a pump drains the outer source first and bills one cycle" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("ev_pump", 0)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_fluid_block(sim, id_of("minecraft:water"), 900, id_of("minecraft:water_bucket"))
+    provide { marrow.SimHost(sim) } {
+        for k in 0..3i32 { marrow.WorldWrite.set_block(0, k, 63, 0, 900) }
+        p.machines[n].offset = 0
+        p.machines[n].energy = 4096
+        assert p.operate(0)
+        assert p.machines[n].energy == 0 && p.machines[n].tanks[0].amount == 2000
+        assert marrow.WorldRead.get_block(0, 0, 63, 0) == 900 && marrow.WorldRead.get_block(0, 2, 63, 0) == 0
+    }
+}
+
+test "electric EU a block breaker waits for hardness and recovers drops" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_block_breaker", 0)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_block_properties(sim, 900, marrow.BlockProperties { destroy_time: 1.5, explosion_resistance: 6.0, jump_factor: 1.0, speed_factor: 1.0, ignite_odds: 0, burn_odds: 0 })
+    marrow.sim_set_roll_block_loot(sim, 900, false, [marrow.LootStack { item_hash: RAW, count: 3, meta_id: 7 }])
+    provide { marrow.SimHost(sim) } {
+        marrow.WorldWrite.set_block(0, 0, 64, -1, 900)
+        p.machines[n].energy = 64
+        for _ in 0..8 { assert p.operate(0) }
+        assert marrow.WorldRead.get_block(0, 0, 64, -1) == 900
+        assert p.operate(0) && marrow.WorldRead.get_block(0, 0, 64, -1) == 0
+        assert p.machines[n].energy == 0 && p.machines[n].items[0] == Stack { item: RAW, count: 3, meta: 7 }
+    }
+}
+
+test "electric EU a collector takes only the items it can fit" {
+    let p: Plant = hammer_plant(10000)
+    let n: u64 = p.place("lv_item_collector", 0)
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let id: ai.EntityId = ai.EntityId.null()
+    provide { marrow.SimHost(sim) } {
+        id = marrow.WorldWrite.spawn_entity_nbt_now(0, marrow.Vec3d { x: 0.5, y: 65.0, z: 0.5 }, id_of("minecraft:item"), "{}")
+    }
+    marrow.sim_set_entity_item(sim, id, 0, to_handle(Stack { item: RAW, count: 4 }))
+    provide { marrow.SimHost(sim) } {
+        for k in 0..9u64 { p.machines[n].items[k] = Stack { item: RAW, count: 64 } }
+        p.machines[n].items[0].count = 63
+        p.machines[n].energy = 6
+        assert p.operate(0)
+        assert p.machines[n].energy == 0 && p.machines[n].items[0].count == 64
+        assert marrow.WorldRead.entity_item(id, 0).amount == 3
+    }
+}

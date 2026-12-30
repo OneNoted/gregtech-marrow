@@ -58,8 +58,11 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
 pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
     let n: u64 = i.to_u64()
     let role: Role = p.rig(i).role
-    if p.rig(i).job is .Electric | .Grid {
+    if p.rig(i).job is .Electric | .Grid | .Field {
         match action {
+            4 if p.rig(i).job == .Field => {
+                p.machines[n].work.status = if p.machines[n].work.status == .Paused { .Idle } else { .Paused }
+            },
             4 => {
                 if p.machines[n].work.status == .Paused && p.machines[n].work.ticks > 0 {
                     p.machines[n].work.status = .Working
@@ -71,6 +74,7 @@ pub fn Plant.control(mut p: Plant, i: u32, action: u8) {
                 p.machines[n].current.recipe_type = (p.machines[n].current.recipe_type + 1) % p.rig(i).recipes.len().to_u8()
                 p.machines[n].work.dirty = true
             },
+            44 if p.rig(i).task == .Fish => p.machines[n].current.mode ^= 1,
             10 => p.machines[n].current.circuit = .None,
             x if x >= 11 && x <= 43 => p.machines[n].current.circuit = .Some(x - 11),
             _ => return,

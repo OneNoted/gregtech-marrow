@@ -131,3 +131,26 @@ test "a place that is used again does not wake twice" {
     p.pass(2)
     assert p.awake.is_empty() && p.find(Place { dim: 0, cell: Cell { x: 0, y: 64, z: 0 } }) is .None
 }
+
+test "saving and loading keeps everything, and a damaged save is refused" {
+    let p: Plant = hammer_plant(10000)
+    let at: u64 = p.place("hp_steam_forge_hammer", 3)
+    let boiler: u64 = p.place("lp_steam_liquid_boiler", 9)
+    p.machines[at].items[0] = Stack { item: RAW, count: 5, meta: 42 }
+    p.machines[at].tanks[0] = Tank { fluid: id_of(STEAM_FLUID), amount: 1000, size: STEAM_TANK }
+    p.machines[boiler].boiler = Boiler { heat: 77, cooling: 5, dry: true, burns: 9 }
+    p.pass(4)
+    let saved: Vec<u8> = p.save([(42, [1, 2, 3])])
+    let q: Plant = hammer_plant(10000)
+    q.load(saved, { patch => if patch.len() == 3 { 99 } else { 0 } })?
+    let i: u64 = (q.find(p.machines[at].spot) ?? 999).to_u64()
+    let m: view Machine = q.machines[i]
+    assert m.items[0] == Stack { item: RAW, count: 4, meta: 99 } && m.work.progress == 3 && m.work.status == .Working
+    assert m.work.recipe == .Some(0) && m.tanks[0].amount == 1000 - 96 && m.facing == 2
+    let b: u64 = (q.find(p.machines[boiler].spot) ?? 999).to_u64()
+    assert q.machines[b].boiler.heat == 77 && q.machines[b].boiler.dry && q.machines[b].boiler.burns == 9
+    for cut in 0..saved.len() {
+        let half: Plant = hammer_plant(10000)
+        assert (try half.load(saved.view_of()[..cut], { _ => 0 })).is_err()
+    }
+}

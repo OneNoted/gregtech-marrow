@@ -1,0 +1,190 @@
+namespace gregtech
+
+pub const TO_PLAYER: str = "gtceu:view"
+pub const TO_SERVER: str = "gtceu:click"
+pub const WINDOW: u16 = 1
+
+pub const ASK_CLOSE: u8 = 0
+pub const ASK_CLICK: u8 = 1
+pub const ASK_DRAG: u8 = 2
+pub const ASK_TANK: u8 = 3
+
+priv const REACH: f64 = 64.0
+priv const MOST_ASKS: u64 = 64
+priv const OWN_SLOTS: u64 = 36
+priv const FROM_MACHINE: u8 = 1
+priv const FROM_BAG: u8 = 2
+priv const FROM_BAR: u8 = 3
+priv const TO_INPUT: u8 = 4
+
+pub struct Viewer {
+    pub player: u32
+    pub place: Place
+    pub carried: Stack = Stack {}
+    pub sent: u64 = 0
+}
+
+pub fn from_handle(h: marrow.StackHandle) -> Stack {
+    if h.amount <= 0 { return Stack {} }
+    Stack { item: h.key.bits, count: h.amount.to_u32(), meta: (h.aux_val & 0xffffffff).to_u32() }
+}
+
+pub fn to_handle(s: Stack) -> marrow.StackHandle {
+    if s.is_empty() { return marrow.stack_handle_empty() }
+    marrow.StackHandle { key: resource.key_from_bits(s.item), amount: s.count.to_i64(), aux_val: s.meta.to_u64() }
+}
+
+pub fn most_of(item: u64, meta: u32) -> u32 needs { marrow.WorldRead } {
+    if marrow.WorldRead.item_details_for(item, meta) is .Some(d) { if d.max_stack > 0 { return d.max_stack } }
+    FULL_STACK
+}
+
+priv fn slot_stack(s: Stack) -> storage.SlotStack needs { marrow.WorldRead } {
+    if s.is_empty() { return storage.SlotStack.empty() }
+    storage.SlotStack.new(s.item, s.count.to_i32(), most_of(s.item, s.meta).to_i32(), s.meta)
+}
+
+priv fn plain_stack(s: storage.SlotStack) -> Stack {
+    if s.is_empty() { Stack {} } else { Stack { item: s.item_hash, count: s.count.to_u32(), meta: s.meta_id } }
+}
+
+priv fn own_slot(n: u64) -> u16 {
+    (if n < 27 { n + 9 } else { n - 27 }).to_u16()
+}
+
+priv fn reachable(v: Viewer) -> bool needs { marrow.WorldRead } {
+    if marrow.WorldRead.player_dim(v.player) != v.place.dim { return false }
+    let p: marrow.Vec3d = marrow.WorldRead.player_pos(v.player)
+    let c: marrow.Vec3d = v.place.cell.middle()
+    let (x, y, z): (f64, f64, f64) = (p.x - c.x, p.y - c.y, p.z - c.z)
+    x * x + y * y + z * z <= REACH
+}
+
+pub fn give(player: u32, s: Stack) needs { marrow.WorldWrite } {
+    if !s.is_empty() { let _ = marrow.WorldWrite.player_give(player, s.item, s.meta, s.count) }
+}
+
+pub fn Mod.open(mut m: Mod, player: u32, place: Place) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Net } {
+    let .Some(i) = m.plant.find(place) else { return false }
+    if m.plant.rigs.layout(m.plant.machines[i.to_u64()].rig) is .None { return false }
+    m.close(player)
+    m.viewers.push(Viewer { player, place })
+    m.show_to(m.viewers.len() - 1)
+    marrow.WorldWrite.open_screen(player, WINDOW, place.dim, place.cell.x, place.cell.y, place.cell.z)
+}
+
+pub fn Mod.close(mut m: Mod, player: u32) needs { marrow.WorldWrite } {
+    let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
+    give(player, m.viewers[at].carried)
+    let _ = m.viewers.swap_remove(at) catch { _ => return }
+}
+
+priv fn Mod.show_to(mut m: Mod, at: u64) needs { marrow.Net } {
+    let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
+    let bytes: Vec<u8> = m.plant.view(i, m.viewers[at].carried).encode()
+    let sum: u64 = std.hash.xxh64(bytes, 1)
+    if m.viewers[at].sent == sum { return }
+    if marrow.Net.send_player(m.viewers[at].player, id_of(TO_PLAYER), bytes) { m.viewers[at].sent = sum }
+}
+
+pub fn Mod.serve_viewers(mut m: Mod) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Net } {
+    let at: u64 = 0
+    while at < m.viewers.len() {
+        let player: u32 = m.viewers[at].player
+        if m.plant.find(m.viewers[at].place) is .None || !reachable(m.viewers[at]) {
+            m.close(player)
+            let _ = marrow.WorldWrite.close_screen(player)
+            continue
+        }
+        m.show_to(at)
+        at += 1
+    }
+}
+
+priv fn Mod.session(m: Mod, v: Viewer, i: u32) -> storage.ContainerSession needs { marrow.WorldRead } {
+    let c: Cell = v.place.cell
+    let s: storage.ContainerSession = storage.ContainerSession.new(v.player.to_u64(), WINDOW.to_u32(), v.place.dim, c.x, c.y, c.z)
+    let rig: view Rig = m.plant.rig(i)
+    let items: Vec<Stack> = m.plant.machines[i.to_u64()].items.clone()
+    for n in 0..items.len() {
+        let output: bool = n >= rig.items_in
+        let id: u16 = s.add_slot(if output { .MachineOutput } else { .MachineInput }, if output { FROM_MACHINE } else { TO_INPUT }, 0, 0, 0, 0)
+        let _ = s.set_slot(id, slot_stack(items[n]))
+    }
+    for n in 0..OWN_SLOTS {
+        let bar: bool = n >= 27
+        let id: u16 = s.add_slot(if bar { .PlayerHotbar } else { .PlayerMain }, if bar { FROM_BAR } else { FROM_BAG }, 0, 0, 0, 0)
+        let _ = s.set_slot(id, slot_stack(from_handle(marrow.WorldRead.player_slot_get(v.player, own_slot(n)))))
+    }
+    for from in [FROM_MACHINE, TO_INPUT] {
+        s.add_rule(from, FROM_BAR, 0, true)
+        s.add_rule(from, FROM_BAG, 1, true)
+    }
+    for from in [FROM_BAG, FROM_BAR] { s.add_rule(from, TO_INPUT, 0, false) }
+    s.add_rule(FROM_BAG, FROM_BAR, 1, false)
+    s.add_rule(FROM_BAR, FROM_BAG, 1, false)
+    s.carried = slot_stack(v.carried)
+    s.clear_dirty()
+    move s
+}
+
+priv fn Mod.keep(mut m: Mod, at: u64, i: u32, s: storage.ContainerSession) needs { marrow.WorldWrite } {
+    let own: u64 = m.plant.machines[i.to_u64()].items.len()
+    let player: u32 = m.viewers[at].player
+    for id in s.dirty_slots {
+        let n: u64 = id.to_u64()
+        let now: Stack = plain_stack(s.get_slot(id))
+        if n < own { m.plant.machines[i.to_u64()].items[n] = now } else { let _ = marrow.WorldWrite.set_player_slot(player, own_slot(n - own), to_handle(now)) }
+    }
+    m.viewers[at].carried = plain_stack(s.carried)
+    for d in s.dropped_items { give(player, plain_stack(d)) }
+    m.plant.wake(i)
+}
+
+priv fn action_of(n: u8) -> Option<storage.SlotAction> {
+    match n {
+        0 => .Some(.PickupLeft),
+        1 => .Some(.PickupRight),
+        2 => .Some(.QuickMove),
+        3 => .Some(.SwapHotbar),
+        4 => .Some(.CloneCreative),
+        5 => .Some(.ThrowOne),
+        6 => .Some(.ThrowAll),
+        7 => .Some(.PickupAll),
+        _ => .None,
+    }
+}
+
+priv fn Mod.on_ask(mut m: Mod, player: u32, bytes: [u8]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(at) = m.viewers.find_index({ v => v.player == player }) else { return }
+    if bytes.is_empty() { return }
+    if bytes[0] == ASK_CLOSE { return m.close(player) }
+    let .Some(i) = m.plant.find(m.viewers[at].place) else { return }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    if v.health <= 0.0 || !reachable(m.viewers[at]) { return }
+    let creative: bool = v.game_mode == marrow.GAME_MODE_CREATIVE
+    let s: storage.ContainerSession = m.session(m.viewers[at], i)
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes[1..])
+    if bytes[0] == ASK_CLICK {
+        let .Some(slot) = r.i16_le() else { return }
+        let .Some(action) = action_of(r.u8() ?? 255) else { return }
+        let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), action, (r.u8() ?? 0).to_i32(), creative, true)
+    } else if bytes[0] == ASK_DRAG {
+        let right: bool = (r.u8() ?? 0) == 1
+        let base: i32 = if right { 4 } else { 0 }
+        let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base, creative, true)
+        while r.i16_le() is .Some(slot) { let _ = storage.apply_click(mut s, s.screen_rev, slot.to_i32(), .QuickCraft, base + 1, creative, true) }
+        let _ = storage.apply_click(mut s, s.screen_rev, storage.CONTAINER_SLOT_OUTSIDE, .QuickCraft, base + 2, creative, true)
+    } else {
+        return
+    }
+    m.keep(at, i, s)
+}
+
+pub fn Mod.hear_players(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    let bytes: [u8; 128] = [0; 128]
+    for _ in 0..MOST_ASKS {
+        let .Some((player, size)) = marrow.Net.recv(id_of(TO_SERVER), mut bytes) else { return }
+        if size <= 128 { m.on_ask(player, bytes[..size.to_u64()]) }
+    }
+}

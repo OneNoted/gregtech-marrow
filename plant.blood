@@ -41,6 +41,7 @@ pub struct Machine {
     pub roll: u8 = 0
     pub side: u8
     pub alive: bool = true
+    pub away: bool = false
     pub awake: bool = false
     pub offset: u8 = 0
     pub vent: bool = false
@@ -108,6 +109,13 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
     p.free.push(i)
 }
 
+pub fn Plant.forget(mut p: Plant) {
+    p.machines.clear()
+    p.free.clear()
+    p.at.clear()
+    p.awake.clear()
+}
+
 pub fn Plant.wake(mut p: Plant, i: u32) {
     if p.machines[i.to_u64()].awake { return }
     p.machines[i.to_u64()].awake = true
@@ -121,7 +129,7 @@ pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     while at < p.awake.len() {
         let i: u32 = p.awake[at]
         at += 1
-        if p.machines[i.to_u64()].alive && p.run(i) {
+        if p.machines[i.to_u64()].alive && !p.machines[i.to_u64()].away && p.run(i) {
             p.awake[kept] = i
             kept += 1
         } else {

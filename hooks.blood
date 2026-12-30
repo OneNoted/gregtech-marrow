@@ -19,6 +19,11 @@ pub struct Mod {
     pub dry: Vec<(i32, Cell)> = []
     pub leaves: Canopy = Canopy {}
     pub dice: noise.SplitMix64 = noise.SplitMix64.from_seed(0)
+    pub plant: Plant
+    pub viewers: Vec<Viewer> = []
+    pub window: Window = Window {}
+    pub chunks_seen: u64 = 0
+    pub save_broken: bool = false
 }
 
 pub struct Anchor {
@@ -35,11 +40,24 @@ pub fn Mod.load() -> Mod fails { BadMaterial } {
         let .Some(stuff) = m.tool else { continue }
         for k in 0..kinds.len() { tools.insert(content.id_hash(NS, "${m.name}_${kinds[k].name}"), HeldTool { kind: k, depth: stuff.prospecting_depth, magnetic: stuff.magnetic }) }
     }
-    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed() }
+    Mod { materials: move materials, kinds: move kinds, tools: move tools, rocks: move rocks, crushed: read_crushed(), plant: empty_plant(), window: Window { fluids: fluid_names(Materials.load()?) } }
+}
+
+priv fn empty_plant() -> Plant {
+    Plant.new(Rigs.load(), RecipeBook.index(MachineTable {}, RecipeTags {}))
+}
+
+priv fn fluid_names(materials: Materials) -> Map<u64, str> {
+    let titles: Titles = Titles.load()
+    let out: Map<u64, str> = Map.new()
+    for m in materials.all {
+        for f in m.fluids { out.insert(id_of(f.id), f.title.replace("%", titles.material(m.name))) }
+    }
+    move out
 }
 
 priv fn new_anchor() -> Anchor {
-    let all: Mod = Mod.load() catch { _ => Mod { materials: Materials { all: [], by_name: Map.new() }, kinds: [], tools: Map.new(), rocks: Set.new(), crushed: Map.new() } }
+    let all: Mod = Mod.load() catch { _ => Mod { materials: Materials { all: [], by_name: Map.new() }, kinds: [], tools: Map.new(), rocks: Set.new(), crushed: Map.new(), plant: empty_plant() } }
     Anchor { inner: std.Box.new<Mod>(move all) }
 }
 
@@ -91,9 +109,9 @@ priv fn Mod.on_change(mut m: Mod, ev: marrow.BlockHookEvent) needs { marrow.Worl
     if ev.kind == marrow.BEV_NEIGHBOR_CHANGED && !m.loose.contains(at) { m.loose.push(at) }
 }
 
-pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn on_block_interact() needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    with_mod { m => if m.on_click(ev) { marrow.Core.cancel_event() } }
+    with_mod { m => if m.on_click(ev) || m.on_machine_click(ev) { marrow.Core.cancel_event() } }
 }
 
 priv fn Mod.on_click(m: Mod, ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
@@ -209,8 +227,11 @@ priv fn Mod.on_loot(m: Mod, info: marrow.LootContextInfo, actors: marrow.LootAct
     pull_loot((who & std.u32.MAX.to_u64()).to_u32(), info.dim, mines)
 }
 
-pub fn on_world_load() needs { marrow.Core } {
-    with_mod { m => m.forget() }
+pub fn on_world_load() needs { marrow.Core, marrow.Save, marrow.WorldWrite } {
+    with_mod { m =>
+        m.forget()
+        m.open_plant()
+    }
 }
 
 priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
@@ -221,8 +242,11 @@ priv fn Mod.forget(mut m: Mod) needs { marrow.Core } {
     m.dice = noise.SplitMix64.from_seed(marrow.Core.rng_seed())
 }
 
-pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    with_mod { m => m.tick() }
+pub fn on_server_tick() needs { marrow.Core, marrow.Data, marrow.Net, marrow.WorldRead, marrow.WorldWrite } {
+    with_mod { m =>
+        m.tick()
+        m.run_plant()
+    }
 }
 
 priv fn Mod.tick(mut m: Mod) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {

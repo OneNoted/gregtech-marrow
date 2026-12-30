@@ -1,0 +1,141 @@
+namespace gregtech
+
+pub struct BadSave {}
+
+priv const SAVE_MAGIC: u32 = 0x4c505447
+priv const SAVE_VERSION: u16 = 1
+
+priv fn put_stacks(mut b: std.bytes.Bytes, all: Vec<Stack>) {
+    b.push_u16_le(all.len().to_u16())
+    for s in all {
+        b.push_u64_le(s.item)
+        b.push_u32_le(s.count)
+        b.push_u32_le(s.meta)
+    }
+}
+
+priv fn put_tanks(mut b: std.bytes.Bytes, all: Vec<Tank>) {
+    b.push_u16_le(all.len().to_u16())
+    for t in all {
+        b.push_u64_le(t.fluid)
+        b.push_u32_le(t.amount)
+    }
+}
+
+pub fn Status.number(s: Status) -> u8 {
+    match s { .Idle => 0, .Working => 1, .Waiting => 2, .Paused => 3 }
+}
+
+priv fn status_of(n: u8) -> Status {
+    match n { 1 => .Working, 2 => .Waiting, 3 => .Paused, _ => .Idle }
+}
+
+priv fn put_machine(mut b: std.bytes.Bytes, m: Machine, rig: u64, recipe: u64) {
+    b.push_u64_le(rig)
+    b.push_u32_le(m.spot.dim.to_u32())
+    b.push_u32_le(m.spot.cell.x.to_u32())
+    b.push_u32_le(m.spot.cell.y.to_u32())
+    b.push_u32_le(m.spot.cell.z.to_u32())
+    for v in [m.facing, m.roll, m.side, if m.vent { 1 } else { 0 }, m.work.status.number(), if m.work.stop_after { 1 } else { 0 }] { b.push_byte(v) }
+    b.push_u64_le(recipe)
+    for v in [m.work.ticks, m.work.progress, m.work.attempts, m.work.delay, m.boiler.heat, m.boiler.cooling] { b.push_u32_le(v) }
+    b.push_u64_le(m.work.eu.to_u64())
+    b.push_u64_le(m.energy.to_u64())
+    b.push_byte(if m.boiler.dry { 1 } else { 0 })
+    b.push_u64_le(m.boiler.burns)
+    put_stacks(mut b, m.items)
+    put_tanks(mut b, m.tanks)
+}
+
+pub fn Plant.metas(p: Plant) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for m in p.machines {
+        if !m.alive { continue }
+        for s in m.items {
+            if s.meta != 0 && !out.contains(s.meta) { out.push(s.meta) }
+        }
+    }
+    move out
+}
+
+pub fn Plant.save(p: Plant, metas: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_u32_le(SAVE_MAGIC)
+    b.push_u16_le(SAVE_VERSION)
+    b.push_u32_le(metas.len().to_u32())
+    for m in metas {
+        b.push_u32_le(m.0)
+        b.push_u32_le(m.1.len().to_u32())
+        b.push_bytes(m.1.view_of())
+    }
+    b.push_u32_le((p.machines.len() - p.free.len()).to_u32())
+    for m in p.machines {
+        if !m.alive { continue }
+        let recipe: u64 = if m.work.recipe is .Some(r) { p.book.table.recipes[r].id } else { 0 }
+        put_machine(mut b, m, p.rigs.all[m.rig.to_u64()].id, recipe)
+    }
+    b.into_vec()
+}
+
+priv fn word(mut r: std.bytes.Reader) -> u32 fails { BadSave } {
+    r.u32_le() ?? fail BadSave {}
+}
+
+priv fn long(mut r: std.bytes.Reader) -> u64 fails { BadSave } {
+    r.u64_le() ?? fail BadSave {}
+}
+
+priv fn small(mut r: std.bytes.Reader) -> u8 fails { BadSave } {
+    r.u8() ?? fail BadSave {}
+}
+
+priv fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+    let items: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+    for n in 0..items {
+        let s: Stack = Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }
+        s.meta = metas.lookup(s.meta) ?? 0
+        if n < m.items.len() { m.items[n] = s }
+    }
+    let tanks: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
+    for n in 0..tanks {
+        let (fluid, amount): (u64, u32) = (long(mut r)?, word(mut r)?)
+        if n < m.tanks.len() { m.tanks[n] = Tank { fluid, amount: std.num.min(amount, m.tanks[n].size), size: m.tanks[n].size } }
+    }
+}
+
+pub fn Plant.load(mut p: Plant, bytes: [u8], known: [u8] -> u32) fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    if word(mut r)? != SAVE_MAGIC || (r.u16_le() ?? 0) != SAVE_VERSION { fail BadSave {} }
+    let metas: Map<u32, u32> = Map.new()
+    for _ in 0..word(mut r)? {
+        let old: u32 = word(mut r)?
+        let size: u64 = word(mut r)?.to_u64()
+        let patch: [u8] = r.take(size) ?? fail BadSave {}
+        metas.insert(old, known(patch))
+    }
+    let recipes: Map<u64, u64> = Map.new()
+    for n in 0..p.book.table.recipes.len() { recipes.insert(p.book.table.recipes[n].id, n) }
+    for _ in 0..word(mut r)? {
+        let rig: Option<u16> = p.rigs.by_block.lookup(long(mut r)?)
+        let place: Place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }
+        let flags: [u8; 6] = [0; 6]
+        for n in 0..6u64 { flags[n] = small(mut r)? }
+        let recipe: u64 = long(mut r)?
+        let words: [u32; 6] = [0; 6]
+        for n in 0..6u64 { words[n] = word(mut r)? }
+        let (eu, energy): (i64, i64) = (long(mut r)?.to_i64(), long(mut r)?.to_i64())
+        let (dry, burns): (bool, u64) = (small(mut r)? != 0, long(mut r)?)
+        let i: u64 = p.add(place, rig ?? 0, flags[0]).to_u64()
+        p.machines[i].roll = flags[1]
+        p.machines[i].side = flags[2]
+        p.machines[i].vent = flags[3] != 0
+        p.machines[i].work = Work {
+            status: status_of(flags[4]), stop_after: flags[5] != 0, recipe: recipes.lookup(recipe), eu
+            ticks: words[0], progress: words[1], attempts: words[2], delay: words[3]
+        }
+        p.machines[i].boiler = Boiler { heat: words[4], cooling: words[5], dry, burns }
+        p.machines[i].energy = energy
+        p.machines[i].read_rest(mut r, metas)?
+        if rig is .None { p.remove(i.to_u32()) }
+    }
+}

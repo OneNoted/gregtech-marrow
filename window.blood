@@ -1,0 +1,186 @@
+namespace gregtech
+
+pub struct Window {
+    pub view: View = View {}
+    pub open: bool = false
+    pub seen: bool = false
+    pub fluids: Map<u64, str> = Map.new()
+}
+
+priv const INK: u32 = 0x404040ff
+priv const WHITE_INK: u32 = 0xffffffff
+priv const TANK_SIZE: (f32, f32) = (10.0, 54.0)
+priv const KELVIN: u32 = 274
+
+priv fn gui(name: str) -> u64 {
+    std.hash.xxh64("$NS:textures/gui/$name.png", 0)
+}
+
+priv fn picture_at(name: str, size: (f32, f32), at: (f32, f32)) needs { marrow.Ui } {
+    let _ = marrow.Ui.sprite(gui(name), marrow.rect(0.0, 0.0, size.0, size.1), marrow.rect(at.0, at.1, size.0, size.1), WHITE_INK)
+}
+
+priv fn item_view(s: Stack) -> marrow.ItemView {
+    if s.is_empty() { return marrow.item_view_empty() }
+    marrow.ItemView {
+        count: s.count
+        nbt_hash: s.meta.to_u64()
+        key: if s.meta == 0 { s.item } else { resource.key_new(.Item, content.canonical_fold_id28(s.item), s.meta).bits }
+        ..marrow.item_view_empty()
+    }
+}
+
+priv fn click_of(a: marrow.SlotAction) -> Option<(u8, u8)> {
+    match a {
+        .PickupAll | .PlaceAll => .Some((0, 0)),
+        .PickupHalf | .PlaceOne => .Some((1, 0)),
+        .QuickMove => .Some((2, 0)),
+        .HotbarSwap { bar_slot } => .Some((3, bar_slot)),
+        .Clone => .Some((4, 0)),
+        .Drop { full_stack } => .Some((if full_stack { 6 } else { 5 }, 0)),
+        .PickupAllMatching => .Some((7, 0)),
+        _ => .None,
+    }
+}
+
+pub fn ask(bytes: [u8]) needs { marrow.Net } {
+    let _ = marrow.Net.send_server(id_of(TO_SERVER), bytes)
+}
+
+priv fn ask_drag(right: bool) needs { marrow.Net, marrow.Ui } {
+    let over: [u32; 60] = [0; 60]
+    let count: u32 = marrow.Ui.drag_slots(mut over)
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(ASK_DRAG)
+    b.push_byte(if right { 1 } else { 0 })
+    for n in 0..count.to_u64() { b.push_u16_le(over[n].to_u16()) }
+    ask(b.view_of())
+}
+
+priv fn slot_at(n: u64, s: Stack, at: (f32, f32), looks: str, over: str) needs { marrow.Net, marrow.Ui, marrow.Input } {
+    picture_at(looks, (18.0, 18.0), at)
+    if s.is_empty() && !over.is_empty() { picture_at(over, (18.0, 18.0), at) }
+    let area: marrow.Rect = marrow.rect(at.0, at.1, 18.0, 18.0)
+    let did: marrow.SlotAction = marrow.Ui.slot_ex("gt.slot.$n", item_view(s), area, marrow.SLOT_FLAG_NO_FRAME)
+    if did is .QuickCraft { drag_mode, .. } { ask_drag(drag_mode == 1) }
+    if click_of(did) is .Some((action, more)) {
+        let b: std.bytes.Bytes = std.bytes.Bytes.new()
+        b.push_byte(ASK_CLICK)
+        b.push_u16_le(n.to_u16())
+        b.push_byte(action)
+        b.push_byte(more)
+        ask(b.view_of())
+    }
+    if !s.is_empty() && marrow.Ui.hit_test(area) {
+        let (x, y): (f32, f32) = marrow.Input.mouse_pos()
+        let _ = marrow.Ui.tooltip_show_item(s.item, s.meta, s.count, x.to_i32(), y.to_i32())
+    }
+}
+
+priv fn liquid(t: Tank, area: marrow.Rect) needs { marrow.Ui, marrow.Data } {
+    let name: [u8; 256] = [0; 256]
+    let size: i64 = marrow.Data.fluid_texture(t.fluid, false, mut name)
+    if size <= 0 || size > 256 || t.size == 0 { return }
+    let key: u64 = std.hash.xxh64(name[..size.to_u64()], 0)
+    let plain: bool = (marrow.Data.fluid_flags(t.fluid) ?? 0) & marrow.FLUID_FLAG_NO_TINT != 0
+    let tint: u32 = if plain { WHITE_INK } else { (marrow.Data.fluid_tint(t.fluid) ?? 0xffffff) << 8 | 0xff }
+    let high: f32 = std.f32.ceil(area.h * t.amount.to_f32() / t.size.to_f32())
+    let done: f32 = 0.0
+    while done < high {
+        let part: f32 = std.num.min(16.0, high - done)
+        let _ = marrow.Ui.sprite(key, marrow.rect(0.0, 16.0 - part, area.w, part), marrow.rect(area.x, area.y + area.h - done - part, area.w, part), tint)
+        done += part
+    }
+}
+
+priv fn Window.tank_at(w: Window, n: u64, at: (f32, f32), metal: str) needs { marrow.Ui, marrow.Data } {
+    let t: Tank = w.view.tanks[n]
+    let area: marrow.Rect = marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)
+    picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
+    if t.amount > 0 { liquid(t, area) }
+    if marrow.Ui.hit_test(area) {
+        let name: str = if t.amount == 0 { "Empty" } else { w.fluids.lookup(t.fluid) ?? "?" }
+        kit_vanilla.mc_tooltip_sdk("gt.tank", name, ["${t.amount} / ${t.size} mB"])
+    }
+}
+
+priv fn bar(name: str, size: f32, way: str, part: f32, at: (f32, f32)) needs { marrow.Ui } {
+    let key: u64 = gui(name)
+    let _ = marrow.Ui.sprite(key, marrow.rect(0.0, 0.0, size, size), marrow.rect(at.0, at.1, size, size), WHITE_INK)
+    let full: f32 = std.f32.floor(size * std.num.max(std.num.min(part, 1.0), 0.0))
+    if full <= 0.0 { return }
+    let (x, y, w, h): (f32, f32, f32, f32) = match way {
+        "u" => (0.0, size - full, size, full),
+        "d" => (0.0, 0.0, size, full),
+        _ => (0.0, 0.0, full, size),
+    }
+    let _ = marrow.Ui.sprite(key, marrow.rect(x, size + y, w, h), marrow.rect(at.0 + x, at.1 + y, w, h), WHITE_INK)
+}
+
+priv fn View.done(v: View, job: Job) -> f32 {
+    if job is .SolarBoiler { return if v.status == WORKING { 1.0 } else { 0.0 } }
+    if v.ticks == 0 { return 0.0 }
+    let gone: f32 = v.progress.to_f32() / v.ticks.to_f32()
+    if job is .SolidBoiler { 1.0 - gone } else { gone }
+}
+
+priv fn Window.draw_heat(w: Window, rig: Rig, at: (f32, f32), metal: str) needs { marrow.Ui } {
+    let most: u32 = most_heat(rig.steel)
+    let part: f32 = std.f32.ceil(TANK_SIZE.1 * w.view.heat.to_f32() / most.to_f32())
+    picture_at("progress_bar/progress_bar_boiler_empty_$metal", TANK_SIZE, at)
+    let _ = marrow.Ui.sprite(gui("progress_bar/progress_bar_boiler_heat"), marrow.rect(0.0, TANK_SIZE.1 - part, TANK_SIZE.0, part), marrow.rect(at.0, at.1 + TANK_SIZE.1 - part, TANK_SIZE.0, part), WHITE_INK)
+    if marrow.Ui.hit_test(marrow.rect(at.0, at.1, TANK_SIZE.0, TANK_SIZE.1)) {
+        kit_vanilla.mc_tooltip_sdk("gt.heat", "Temperature: ${w.view.heat + KELVIN}K / ${most + KELVIN}K", [])
+    }
+}
+
+pub fn Window.draw(w: Window, rigs: Rigs, player: u32) needs { marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+    let rig: view Rig = rigs.all[w.view.rig.to_u64()]
+    let .Some(l) = rigs.layout(w.view.rig) else { return }
+    let metal: str = if rig.steel { "steel" } else { "bronze" }
+    let (wide, high): (f32, f32) = marrow.Ui.viewport()
+    let (x, y): (f32, f32) = (std.f32.floor((wide - 176.0) / 2.0), std.f32.floor((high - 166.0) / 2.0))
+    picture_at(l.background, (176.0, 166.0), (x, y))
+    marrow.Ui.glyph_run("gt.title", rig.title, x + 6.0, y + 6.0, 0, 1.0, INK, 0)
+    for n in 0..l.tanks.len() { if n < w.view.tanks.len() { w.tank_at(n, (x + l.tanks[n].0, y + l.tanks[n].1), metal) } }
+    if l.heat is .Some(at) { w.draw_heat(rig, (x + at.0, y + at.1), metal) }
+    for m in l.marks { picture_at(m.3, (m.2, m.2), (x + m.0, y + m.1)) }
+    if !l.bar.is_empty() { bar(l.bar, l.bar_size, l.bar_way, w.view.done(rig.job), (x + l.bar_at.0, y + l.bar_at.1)) }
+    if l.warning is .Some(at) { if w.view.status == Status.Waiting.number() { picture_at(at.2, (18.0, 18.0), (x + at.0, y + at.1)) } }
+    for n in 0..l.slots.len() {
+        let s: Stack = if n < w.view.items.len() { w.view.items[n] } else { Stack {} }
+        slot_at(n, s, (x + l.slots[n].0, y + l.slots[n].1), l.slot, l.slots[n].2)
+    }
+    for n in 0..36u64 {
+        let own: u16 = (if n < 27 { n + 9 } else { n - 27 }).to_u16()
+        let at: (f32, f32) = (x + 7.0 + (n % 9 * 18).to_f32(), y + 84.0 + (n / 9 * 18).to_f32() + (if n >= 27 { 4.0 } else { 0.0 }))
+        slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "")
+    }
+    if !w.view.carried.is_empty() {
+        let (mx, my): (f32, f32) = marrow.Input.mouse_pos()
+        marrow.Ui.push_layer(marrow.UiLayer.Drag)
+        marrow.Ui.item("gt.carried", item_view(w.view.carried), marrow.rect(mx - 8.0, my - 8.0, 16.0, 16.0))
+        marrow.Ui.pop_layer()
+    }
+}
+
+pub fn Window.hear(mut w: Window) needs { marrow.Net } {
+    let bytes: Vec<u8> = Vec.zeroed_u8(8192)
+    while marrow.Net.recv(id_of(TO_PLAYER), mut bytes.view_of_mut()) is .Some((_, size)) {
+        if size > 8192 { continue }
+        w.view = View.decode(bytes.view_of()[..size.to_u64()]) catch { _ => continue }
+        w.open = true
+    }
+}
+
+pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
+    if !w.open { return }
+    if marrow.Ui.gui_screen_open() {
+        w.seen = true
+        w.draw(rigs, (marrow.WorldRead.local_player_entity().bits & std.u32.MAX.to_u64()).to_u32())
+    } else if w.seen {
+        w.open = false
+        w.seen = false
+        ask([ASK_CLOSE])
+    }
+}

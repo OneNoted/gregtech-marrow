@@ -10,5 +10,7 @@ Package {
         Dep { name: "component", caps: [] },
         Dep { name: "resource", caps: [] },
         Dep { name: "ai", caps: [] },
+        Dep { name: "storage", caps: [] },
+        Dep { name: "kit_vanilla", caps: [] },
     ]
 }

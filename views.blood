@@ -1,0 +1,163 @@
+namespace gregtech
+
+pub struct View {
+    pub rig: u16 = 0
+    pub place: Place = Place { dim: 0, cell: Cell { x: 0, y: 0, z: 0 } }
+    pub status: u8 = 0
+    pub progress: u32 = 0
+    pub ticks: u32 = 0
+    pub heat: u32 = 0
+    pub carried: Stack = Stack {}
+    pub items: Vec<Stack> = []
+    pub tanks: Vec<Tank> = []
+}
+
+pub struct Layout {
+    pub background: str
+    pub slot: str
+    pub slots: Vec<(f32, f32, str)> = []
+    pub tanks: Vec<(f32, f32)> = []
+    pub heat: Option<(f32, f32)> = .None
+    pub bar: str = ""
+    pub bar_at: (f32, f32)
+    pub bar_size: f32 = 20.0
+    pub bar_way: str = "r"
+    pub marks: Vec<(f32, f32, f32, str)> = []
+    pub warning: Option<(f32, f32, str)> = .None
+}
+
+priv const VIEW_MARK: u8 = 1
+
+pub fn Plant.view(p: Plant, i: u32, carried: Stack) -> View {
+    let m: view Machine = p.machines[i.to_u64()]
+    View {
+        rig: m.rig
+        place: m.spot
+        status: m.work.status.number()
+        progress: m.work.progress
+        ticks: m.work.ticks
+        heat: m.boiler.heat
+        carried
+        items: m.items.clone()
+        tanks: m.tanks.clone()
+    }
+}
+
+pub fn View.encode(v: View) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(VIEW_MARK)
+    b.push_u16_le(v.rig)
+    for n in [v.place.dim, v.place.cell.x, v.place.cell.y, v.place.cell.z] { b.push_u32_le(n.to_u32()) }
+    b.push_byte(v.status)
+    for n in [v.progress, v.ticks, v.heat] { b.push_u32_le(n) }
+    put_stacks(mut b, [v.carried])
+    put_stacks(mut b, v.items)
+    b.push_u16_le(v.tanks.len().to_u16())
+    for t in v.tanks {
+        b.push_u64_le(t.fluid)
+        b.push_u32_le(t.amount)
+        b.push_u32_le(t.size)
+    }
+    b.into_vec()
+}
+
+priv fn read_stacks(mut r: std.bytes.Reader) -> Vec<Stack> fails { BadSave } {
+    let out: Vec<Stack> = []
+    for _ in 0..(r.u16_le() ?? fail BadSave {}) { out.push(Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }) }
+    move out
+}
+
+pub fn View.decode(bytes: [u8]) -> View fails { BadSave } {
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    if small(mut r)? != VIEW_MARK { fail BadSave {} }
+    let v: View = View { rig: r.u16_le() ?? fail BadSave {} }
+    v.place = Place { dim: word(mut r)?.to_i32(), cell: Cell { x: word(mut r)?.to_i32(), y: word(mut r)?.to_i32(), z: word(mut r)?.to_i32() } }
+    v.status = small(mut r)?
+    v.progress = word(mut r)?
+    v.ticks = word(mut r)?
+    v.heat = word(mut r)?
+    let carried: Vec<Stack> = read_stacks(mut r)?
+    if carried.len() == 1 { v.carried = carried[0] }
+    v.items = read_stacks(mut r)?
+    for _ in 0..(r.u16_le() ?? fail BadSave {}) { v.tanks.push(Tank { fluid: long(mut r)?, amount: word(mut r)?, size: word(mut r)? }) }
+    move v
+}
+
+priv fn block_size(count: u64, extra: u64) -> (f32, f32) {
+    let columns: u64 = std.num.max(std.num.min(std.num.max(count, extra), 3), 1)
+    ((columns * 18 + 8).to_f32(), (((count + 2) / 3 + (extra + 2) / 3) * 18 + 8).to_f32())
+}
+
+priv fn Layout.add_slots(mut l: Layout, count: u64, x: f32, y: f32, overlays: Vec<str>, from: u64, metal: str) {
+    for n in 0..count {
+        let over: str = if from + n < overlays.len() && overlays[from + n] != "-" { "overlay/${overlays[from + n]}" } else { "" }
+        l.slots.push((x + 4.0 + (n % 3 * 18).to_f32(), y + 4.0 + (n / 3 * 18).to_f32(), if over.is_empty() || metal.is_empty() { over } else { steam_overlay(over, metal) }))
+    }
+}
+
+priv fn steam_overlay(name: str, metal: str) -> str {
+    let plain: str = name.replace("_1", "").replace("_2", "")
+    match plain {
+        "overlay/compressor_overlay" | "overlay/crushed_ore_overlay" | "overlay/dust_overlay" | "overlay/extractor_overlay" | "overlay/furnace_overlay" | "overlay/hammer_overlay" => "${plain}_$metal",
+        _ => name.clone(),
+    }
+}
+
+priv fn steam_layout(rig: Rig, kind: RecipeKind, metal: str) -> Layout {
+    let (in_w, in_h): (f32, f32) = block_size(kind.items_in, kind.fluids_in)
+    let (out_w, out_h): (f32, f32) = block_size(kind.items_out, kind.fluids_out)
+    let (wide, high): (f32, f32) = (std.num.max(in_w, out_w), std.num.max(in_h, out_h))
+    let group: f32 = wide * 2.0 + 40.0
+    let x: f32 = std.f32.floor((std.num.max(176.0, group + 12.0) - 4.0 - group) / 2.0) + 4.0
+    let y: f32 = 32.0
+    let l: Layout = Layout {
+        background: "base/background_$metal"
+        slot: "base/slot_$metal"
+        bar: "progress_bar/progress_bar_${kind.progress}_$metal"
+        bar_at: (x + wide + 10.0, y + std.f32.floor(high / 2.0) - 10.0)
+        bar_way: kind.direction.clone()
+        warning: .Some((x + std.f32.floor(group / 2.0) - 9.0, y + std.f32.floor(high / 2.0) - 9.0, "base/indicator_no_steam_$metal"))
+    }
+    l.add_slots(rig.items_in, x + std.f32.floor((wide - in_w) / 2.0), y + std.f32.floor((high - in_h) / 2.0), kind.overlays, 0, metal)
+    l.add_slots(rig.items_out, x + wide + 40.0 + std.f32.floor((wide - out_w) / 2.0), y + std.f32.floor((high - out_h) / 2.0), kind.overlays, kind.items_in + kind.fluids_in, metal)
+    move l
+}
+
+priv fn boiler_layout(job: Job, metal: str) -> Layout {
+    let l: Layout = Layout {
+        background: "base/background_$metal"
+        slot: "base/slot_$metal"
+        tanks: [(83.0, 26.0), (70.0, 26.0)]
+        heat: .Some((96.0, 26.0))
+        bar_at: (0.0, 0.0)
+        marks: [(43.0, 44.0, 18.0, "overlay/canister_overlay_$metal")]
+    }
+    match job {
+        .SolidBoiler => {
+            l.slots = [(115.0, 62.0, "overlay/coal_overlay_$metal"), (115.0, 26.0, "overlay/dust_overlay_$metal")]
+            l.bar = "progress_bar/progress_bar_boiler_fuel_$metal"
+            l.bar_at = (115.0, 44.0)
+            l.bar_size = 18.0
+            l.bar_way = "u"
+        },
+        .LiquidBoiler => l.tanks.push((119.0, 26.0)),
+        _ => {
+            l.bar = "progress_bar/progress_bar_solar_$metal"
+            l.bar_at = (114.0, 44.0)
+        },
+    }
+    move l
+}
+
+pub fn Rigs.layout(rigs: Rigs, rig: u16) -> Option<Layout> {
+    let r: view Rig = rigs.all[rig.to_u64()]
+    let metal: str = if r.steel { "steel" } else { "bronze" }
+    match r.job {
+        .Steam => {
+            let .Some(kind) = rigs.kind(r.recipes[0]) else { return .None }
+            .Some(steam_layout(r, kind, metal))
+        },
+        .SolidBoiler | .LiquidBoiler | .SolarBoiler => .Some(boiler_layout(r.job, metal)),
+        .Nothing => .None,
+    }
+}

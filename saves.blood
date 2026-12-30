@@ -107,7 +107,7 @@ priv fn small(mut r: std.bytes.Reader) -> u8 fails { BadSave } {
     r.u8() ?? fail BadSave {}
 }
 
-priv fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
+pub fn Machine.read_rest(mut m: Machine, mut r: std.bytes.Reader, metas: Map<u32, u32>) fails { BadSave } {
     let items: u64 = (r.u16_le() ?? fail BadSave {}).to_u64()
     for n in 0..items {
         let s: Stack = Stack { item: long(mut r)?, count: word(mut r)?, meta: word(mut r)? }

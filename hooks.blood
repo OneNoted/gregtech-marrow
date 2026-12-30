@@ -224,6 +224,11 @@ pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     if info.block_hash == id_of("gtceu:brittle_charcoal") {
         with_mod { m => let _ = marrow.loot_replace(info.block_hash, id_of("minecraft:charcoal"), 1 + (m.dice.next_u64() % 3).to_u32()) }
     }
+    if info.stack_count == 1 && info.flags & marrow.LOOT_FLAG_HAS_BLOCK != 0 {
+        let packed: bool = false
+        with_mod { m => packed = m.plant.pack_drop(info) }
+        if packed { return }
+    }
     if info.flags & marrow.LOOT_FLAG_HAS_TOOL == 0 || info.stack_count == 0 { return }
     let .Some(actors) = marrow.WorldWrite.loot_actors() else { return }
     with_mod { m => m.on_loot(info, actors) }

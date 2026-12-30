@@ -42,6 +42,7 @@ pub struct Boiler {
 
 pub struct Machine {
     pub store: Store = Store {}
+    pub packed: Option<u64> = .None
     pub spot: Place
     pub rig: u16
     pub facing: u8

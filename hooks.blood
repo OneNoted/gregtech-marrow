@@ -23,6 +23,8 @@ pub struct Mod {
     pub buckets: Buckets = Buckets {}
     pub viewers: Vec<Viewer> = []
     pub window: Window = Window {}
+    pub listeners: Vec<Listener> = []
+    pub ears: Ears = Ears {}
     pub chunks_seen: u64 = 0
     pub save_broken: bool = false
 }

@@ -59,10 +59,13 @@ pub fn Mod.run_plant(mut m: Mod) needs { marrow.Net, marrow.WorldRead, marrow.Wo
     m.hear_myself()
     m.plant.tick()
     m.serve_viewers()
+    m.serve_ears()
 }
 
 pub fn Mod.open_plant(mut m: Mod) needs { marrow.Core, marrow.Save, marrow.WorldWrite } {
     m.viewers.clear()
+    m.listeners.clear()
+    m.ears = Ears {}
     m.window.open = false
     m.chunks_seen = 0
     m.plant.forget()
@@ -127,13 +130,17 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.Net, marrow.WorldRead, marrow.Wo
     with_mod { m => m.hear_players() }
 }
 
-pub fn on_net_s2c() needs { marrow.Core, marrow.Net } {
-    with_mod { m => m.window.hear() }
+pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
+    with_mod { m =>
+        m.window.hear()
+        m.ears.hear()
+    }
 }
 
 pub fn on_hud_2d() needs { marrow.Core, marrow.Data, marrow.Input, marrow.Net, marrow.Ui, marrow.WorldRead } {
     with_mod { m =>
         m.window.show(m.plant.rigs)
+        m.ears.keep()
         if m.window.asks.is_empty() || m.sees_own_plant() { return }
         for one in m.window.asks { let _ = marrow.Net.send_server(id_of(TO_SERVER), one) }
         m.window.asks.clear()
@@ -142,5 +149,8 @@ pub fn on_hud_2d() needs { marrow.Core, marrow.Data, marrow.Input, marrow.Net, m
 
 pub fn on_player_leave() needs { marrow.Core, marrow.WorldWrite } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    with_mod { m => m.close(ev.player_id) }
+    with_mod { m =>
+        m.close(ev.player_id)
+        if m.listeners.find_index({ l => l.player == ev.player_id }) is .Some(at) { let _ = m.listeners.swap_remove(at) catch { _ => return } }
+    }
 }

@@ -1,0 +1,152 @@
+namespace gregtech
+
+pub const SOUNDS: str = """
+arc|Arcs buzzing
+assembler|Assembler constructing
+bath|Bath fizzing
+boiler|Boiler heating
+centrifuge|Centrifuge spinning
+chainsaw|Chainsaw revving
+chemical|Chemical bubbling
+combustion|Combusting
+compressor|Compressor squeezing
+computation|Computer beeps
+cooling|Freezer humming
+cut|Cutter whirring
+drill|Drilling
+electrolyzer|Electrolyzer sparking
+file|File rasping
+fire|Fire crackling
+forge_hammer|Forge Hammer thumping
+furnace|Furnace heating
+jet_engine|Jet roaring
+macerator|Macerator crushing
+metal_pipe|Destruction_Metal_Pole_L_Wave_2_0_0.wav
+miner|Miner excavating
+mixer|Mixer sloshing
+mortar|Mortar crushing
+motor|Motor humming
+plunger|Plunger popping
+portable_scanner|Scanning
+portal_closing|Portal closes
+portal_opening|Portal opens
+replicator|Replicator copying
+saw|Sawing
+science|s c i e n c e
+screwdriver|Screwing
+soft_hammer|Soft tap
+spray_can|Spraying
+sus|Sus...
+turbine|Turbine whizzing
+wirecutter|Wire snipped
+wrench|Wrench rattling
+"""
+priv const TO_EARS: str = "gtceu:hum"
+priv const EARSHOT: f64 = 17.0
+priv const MOST_HEARD: u64 = 24
+priv const EAR_BEAT: u64 = 10
+priv const KEEP_BEAT: u32 = 60
+
+pub struct Listener {
+    pub player: u32
+    pub sent: u64
+}
+
+@derive(Copy, Eq)
+priv struct Hum {
+    cell: Cell
+    sound: u64
+}
+
+pub struct Ears {
+    heard: Vec<Hum> = []
+    frames: u32 = 0
+}
+
+pub fn Writer.write_sounds(mut w: Writer, mut clot: pack.ClotBuilder) {
+    let out: Vec<str> = []
+    for c in rows(SOUNDS) {
+        out.push("\"${c[0]}\":{\"sounds\":[\"$NS:${c[0]}\"],\"subtitle\":\"$NS.subtitle.${c[0]}\"}")
+        w.lang.push("\"$NS.subtitle.${c[0]}\":\"${c[1]}\"")
+    }
+    clot.add_asset("assets/$NS/sounds.json", "{${std.text.join(out, ",")}}")
+}
+
+priv fn Plant.hum_of(p: Plant, i: u32) -> u64 {
+    let m: view Machine = p.machines[i.to_u64()]
+    if m.work.status != .Working || p.rig(i).recipes.is_empty() { return 0 }
+    let .Some(kind) = p.rigs.kinds.find_index({ k => k.id == p.rig(i).recipes[0] }) else { return 0 }
+    if p.rigs.kinds[kind].sound.is_empty() { 0 } else { id_of(p.rigs.kinds[kind].sound) }
+}
+
+pub fn Plant.heard_from(p: Plant, dim: i32, at: marrow.Vec3d) -> Vec<u8> {
+    let near: Vec<(f64, u32, u64)> = []
+    for i in p.awake {
+        let s: Place = p.machines[i.to_u64()].spot
+        let c: marrow.Vec3d = s.cell.middle()
+        let (x, y, z): (f64, f64, f64) = (c.x - at.x, c.y - at.y, c.z - at.z)
+        let far: f64 = x * x + y * y + z * z
+        if s.dim != dim || far > EARSHOT * EARSHOT { continue }
+        let sound: u64 = p.hum_of(i)
+        if sound != 0 { near.push((far, i, sound)) }
+    }
+    near.sort_by_key({ n => (n.0 * 256.0).to_u64() })
+    near.truncate(MOST_HEARD)
+    near.sort_by_key({ n => n.1.to_u64() })
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for n in near {
+        let c: Cell = p.machines[n.1.to_u64()].spot.cell
+        for v in [c.x, c.y, c.z] { b.push_u32_le(v.to_u32()) }
+        b.push_u64_le(n.2)
+    }
+    b.into_vec()
+}
+
+pub fn Mod.serve_ears(mut m: Mod) needs { marrow.Net, marrow.WorldRead } {
+    if m.plant.clock % EAR_BEAT != 0 { return }
+    let players: [u32; 256] = [0; 256]
+    for n in 0..std.num.min(marrow.WorldRead.player_list(mut players), 256).to_u64() {
+        let bytes: Vec<u8> = m.plant.heard_from(marrow.WorldRead.player_dim(players[n]), marrow.WorldRead.player_pos(players[n]))
+        let sum: u64 = std.hash.xxh64(bytes, 1)
+        let at: u64 = m.listeners.find_index({ l => l.player == players[n] }) ?? m.listeners.len()
+        if at == m.listeners.len() {
+            if bytes.is_empty() { continue }
+            m.listeners.push(Listener { player: players[n], sent: 0 })
+        }
+        if m.listeners[at].sent != sum && marrow.Net.send_player(players[n], id_of(TO_EARS), bytes) { m.listeners[at].sent = sum }
+    }
+}
+
+priv fn voice(h: Hum) -> u64 {
+    std.hash.xxh64("${h.cell.x} ${h.cell.y} ${h.cell.z}", 7)
+}
+
+priv fn read_hums(bytes: [u8]) -> Vec<Hum> {
+    let out: Vec<Hum> = []
+    let r: std.bytes.Reader = std.bytes.Reader.new(bytes)
+    while r.i32_le() is .Some(x) {
+        let (.Some(y), .Some(z), .Some(sound)) = (r.i32_le(), r.i32_le(), r.u64_le()) else { return move out }
+        out.push(Hum { cell: Cell { x, y, z }, sound })
+    }
+    move out
+}
+
+pub fn Ears.hear(mut e: Ears) needs { marrow.Net, marrow.Ui } {
+    let bytes: [u8; 1024] = [0; 1024]
+    while marrow.Net.recv(id_of(TO_EARS), mut bytes) is .Some((_, size)) {
+        if size > 1024 { continue }
+        let now: Vec<Hum> = read_hums(bytes[..size.to_u64()])
+        for h in e.heard {
+            if !now.contains(h) { let _ = marrow.Ui.play_client_sound_voice(h.sound, voice(h), marrow.SOUND_SOURCE_BLOCKS, 1.0, 1.0, marrow.SOUND_STOP, h.cell.middle()) }
+        }
+        e.heard = move now
+        e.frames = 0
+    }
+}
+
+pub fn Ears.keep(mut e: Ears) needs { marrow.Ui } {
+    if e.frames % KEEP_BEAT == 0 {
+        for h in e.heard { let _ = marrow.Ui.play_client_sound_voice(h.sound, voice(h), marrow.SOUND_SOURCE_BLOCKS, 1.0, 1.0, marrow.SOUND_LOOP | marrow.SOUND_UPDATE, h.cell.middle()) }
+    }
+    e.frames += 1
+}

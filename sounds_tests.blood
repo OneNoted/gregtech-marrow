@@ -1,0 +1,25 @@
+namespace gregtech
+
+test "a player hears working machines near them and nothing else" {
+    let p: Plant = hammer_plant(10000)
+    let (near, far, idle): (u64, u64, u64) = (p.place("hp_steam_forge_hammer", -3), p.place("hp_steam_forge_hammer", 60), p.place("lp_steam_forge_hammer", 2))
+    for i in [near, far] { p.machines[i].work.status = .Working }
+    p.machines[idle].work.status = .Idle
+    let me: marrow.Vec3d = marrow.Vec3d { x: 0.5, y: 64.0, z: 0.5 }
+    let heard: Vec<Hum> = read_hums(p.heard_from(0, me))
+    assert heard.len() == 1 && heard[0] == Hum { cell: Cell { x: -3, y: 64, z: 0 }, sound: id_of("gtceu:forge_hammer") }
+    assert p.heard_from(1, me).is_empty()
+    p.machines[near].work.status = .Paused
+    assert p.heard_from(0, me).is_empty()
+}
+
+test "in a loud hall only the nearest machines are heard" {
+    let p: Plant = hammer_plant(10000)
+    for x in 0..40i32 {
+        let i: u64 = p.place("hp_steam_forge_hammer", x - 10)
+        p.machines[i].work.status = .Working
+    }
+    let heard: Vec<Hum> = read_hums(p.heard_from(0, marrow.Vec3d { x: 0.5, y: 64.5, z: 0.5 }))
+    assert heard.len() == 24
+    for h in heard { assert h.cell.x >= -10 && h.cell.x <= 13 }
+}

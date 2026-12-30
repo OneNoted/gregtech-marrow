@@ -214,12 +214,7 @@ pub fn write_tags(mut clot: pack.ClotBuilder, folder: str, tags: Map<str, Vec<st
     }
 }
 
-pub const SOUNDS: [str; 3] = ["saw", "wrench", "wirecutter"]
-
 pub const TEXTS: str = """
-gtceu.subtitle.saw|Sawing
-gtceu.subtitle.wrench|Wrench rattling
-gtceu.subtitle.wirecutter|Wire snipped
 cover.voiding.label.disabled|Disabled
 cover.voiding.label.enabled|Enabled
 item.gtceu.tool.behavior.tree_felling|§4Lumberjack: §fTree Felling
@@ -276,12 +271,6 @@ priv fn write_equipment(mut clot: pack.ClotBuilder, materials: Materials) {
     }
 }
 
-priv fn write_sounds(mut clot: pack.ClotBuilder) {
-    let sounds: Vec<str> = []
-    for name in SOUNDS { sounds.push("\"$name\":{\"sounds\":[\"$NS:$name\"],\"subtitle\":\"gtceu.subtitle.$name\"}") }
-    clot.add_asset("assets/gtceu/sounds.json", "{${std.text.join(sounds, ",")}}")
-}
-
 pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } {
     let w: Writer = Writer { done: Set.new(), looks: Looks.load(), tools: read_tool_types()?, titles: Titles.load(), ground: stones()?, lang: [], item_tags: Map.new(), block_tags: Map.new(), fluid_tags: Map.new() }
     shapes(mut clot)
@@ -298,7 +287,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     w.tag_extras(book)
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
-    write_sounds(mut clot)
+    w.write_sounds(mut clot)
     for c in rows("$TEXTS$HANDLE_TEXTS") { w.lang.push("\"${c[0]}\":\"${c[1]}\"") }
     write_tags(mut clot, "item", w.item_tags)
     write_tags(mut clot, "block", w.block_tags)

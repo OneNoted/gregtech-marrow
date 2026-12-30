@@ -19,6 +19,7 @@ test "fusion pays only missing heat, resumes after a save, cools and loses the s
     small_world(sim)
     provide { marrow.SimHost(sim) } {
         let _ = build(mut p, "luv_fusion_reactor", [(0, "ev_output_hatch"), (28, "luv_energy_input_hatch"), (35, "luv_energy_input_hatch"), (37, "luv_energy_input_hatch")])
+        assert p.rigs.layout(p.machines[0].rig) is .Some(_)
         fuel_reactor(mut p)
         let input: u64 = part_of(p, 0, .Input)
         let out: u64 = part_of(p, 0, .Output)
@@ -31,6 +32,12 @@ test "fusion pays only missing heat, resumes after a save, cools and loses the s
         assert p.run_batch(0) && p.machines[0].boiler.heat == 40000000 && p.machines[0].energy == 0
         assert p.machines[h].energy == 1000000 && p.machines[0].work.eu == 8192 && p.machines[0].work.ticks == 8
         for _ in 0..4 { assert p.run_batch(0) }
+        let faces: Faces = Faces {}
+        faces.read(p.pictures(0, BASE.middle(), Buckets {}))?
+        assert faces.visible.len() == 1 && faces.visible[0].cell == BASE.step(3, 7) && faces.visible[0].side == 1
+        assert ring_rgba(0x123456, 60, 25) == 0xff563412 && ring_rgba(0, 60, 0) == 0xffffffff
+        p.clock += 60
+        assert p.pictures(0, BASE.middle(), Buckets {}).is_empty()
         restore(mut p)?
         assert p.machines[0].work.progress == 4 && p.machines[0].energy == 967232 && p.machines[0].boiler.heat == 40000000
         for _ in 0..4 { assert p.run_batch(0) }
@@ -70,7 +77,16 @@ test "fusion caps overclocking at the controller tier and sleeps at room tempera
             r.eu = volts(p.rig(0).tier) + 1
             assert p.grid_order(0, r, [], []) is .None
         }
-        p.machines[0].boiler.heat = 40000000
+        let recipe: u64 = p.book.table.recipes.find_index({ v => v.id == pattern_id("fusion_reactor/deuterium_and_tritium_to_helium_plasma") }) ?? 999999
+        p.machines[0].work.begin(recipe, Order { ticks: 10001, eu: 32768, outputs: (0, 0) })
+        p.machines[0].energy = 400000000
+        let before: u64 = std.perf.now_ns()
+        let allocations: u64 = std.perf.heap_allocs()
+        for _ in 0..10000 { assert p.run_batch(0) }
+        let working: u64 = std.perf.now_ns() - before
+        assert std.perf.heap_allocs() == allocations && p.machines[0].energy == 32320000
+        let _ = dbg("Fusion reactor, ns per working tick ${working / 10000}")
+        p.machines[0].work.rest()
         let start: u64 = std.perf.now_ns()
         for _ in 0..3999 { assert p.run_batch(0) }
         let elapsed: u64 = std.perf.now_ns() - start

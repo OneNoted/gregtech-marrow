@@ -16,6 +16,7 @@ pub fn Plant.charge_reactor(mut p: Plant, i: u32) {
     for j in 0..p.machines[n].current.grid.hatches.len() {
         if space <= 0 { break }
         let h: u64 = p.machines[n].current.grid.hatches[j].to_u64()
+        if p.machines[h].energy == 0 { continue }
         let charge: i64 = std.num.min(space, p.machines[h].energy)
         p.machines[h].energy -= charge
         p.machines[n].energy += charge
@@ -39,6 +40,7 @@ pub fn Plant.fuse_tick(mut p: Plant, i: u32) -> bool {
     let n: u64 = i.to_u64()
     let .Some(recipe) = p.machines[n].work.recipe else { return false }
     if !p.ignite(i, recipe) || p.machines[n].energy < p.machines[n].work.eu { return false }
+    p.machines[n].multi.glow = p.clock + 60
     p.machines[n].energy -= p.machines[n].work.eu
     true
 }

@@ -22,7 +22,7 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
             }
         },
         .Holder => l.slots = [(79.0, 36.0, "overlay/research_station_overlay"), (15.0, 36.0, "overlay/data_orb_overlay")],
-        .Line => return .Some(cell_layout(0)),
+        .Line | .Fusion => return .Some(cell_layout(0)),
         .Rotor => l.slots = [(79.0, 34.0, "overlay/turbine_overlay")],
         .Array | .Switch | .DataBank | .Station | .Provider | .Well | .Quarry | .Cleanroom | .Large | .Parallel | .Turbine | .Engine | .Substation | .ActiveTransformer => {
             l.background = "base/background"

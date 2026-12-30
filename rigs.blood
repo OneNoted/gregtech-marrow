@@ -77,6 +77,7 @@ pub struct Rigs {
     pub all: Vec<Rig>
     pub by_block: Map<u64, u16>
     pub kinds: Vec<RecipeKind>
+    pub fluid_rgb: Map<u64, u32> = Map.new()
     pub fluids: Map<u64, FluidFact>
 }
 
@@ -185,6 +186,7 @@ priv fn Rig.stock(mut rig: Rig, materials: Materials) {
 pub fn Rigs.load(materials: Materials) -> Rigs {
     let rigs: Rigs = Rigs { hazards: hazards(), wheels: wheels(materials), buckets: Buckets.load(materials), vessels: Vessels.load(materials), cells: batteries(), all: [], by_block: Map.new(), kinds: read_recipe_kinds(), fluids: fluid_facts(materials) }
     for m in materials.all {
+        for f in m.fluids { rigs.fluid_rgb.insert(id_of(f.id), f.rgb) }
         if m.ore is .Some(_) { rigs.crushed.insert(pattern_id("crushed_${m.name}_ore")) }
     }
     for m in read_machines() {

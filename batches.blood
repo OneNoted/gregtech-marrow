@@ -339,7 +339,7 @@ priv fn Plant.advance_batch(mut p: Plant, i: u32, role: Role, generator: bool) -
         }
         p.machines[n].work.status = .Working
         p.machines[n].work.progress += 1
-        if generator || role == .Large || p.rig(i).job == .Grid { p.service_boiler(i) }
+        if generator || role == .Large || p.rig(i).job == .Grid && role != .Fusion { p.service_boiler(i) }
         if p.machines[n].work.progress < p.machines[n].work.ticks { return true }
         if p.machines[n].work.recipe is .Some(recipe) {
             let r: MachineRecipe = p.book.table.recipes[recipe]

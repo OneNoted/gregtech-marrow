@@ -18,6 +18,7 @@ pub struct FacePicture {
 }
 
 pub struct Faces {
+    pub ring: u32 = 0
     pub sent: Map<u32, u64> = Map.new()
     pub visible: Vec<FacePicture> = []
     meshes: Map<u64, (u32, u32)> = Map.new()
@@ -86,6 +87,7 @@ pub fn Plant.pictures(p: Plant, dim: i32, pos: marrow.Vec3d, buckets: Buckets) -
                 let m: view Machine = p.machines[i.to_u64()]
                 if m.away { continue }
                 if b.len() > 30000 { return b.into_vec() }
+                if p.rig(i).role == .Fusion { p.ring(i, mut b) }
                 if p.rig(i).store.screen() {
                     let s: Stack = m.stock_key()
                     if !s.is_empty() {
@@ -128,7 +130,7 @@ pub fn Faces.read(mut f: Faces, bytes: [u8]) fails { BadSave } {
         let layer: u8 = small(mut r)?
         let item: u64 = long(mut r)?
         let count: u32 = word(mut r)?
-        if layer is 2 | FACADE_LAYER {
+        if layer is 2 | FACADE_LAYER | FUSION_LAYER {
             f.visible.push(FacePicture { cell, side, layer, sprite: item, count })
         } else if f.art.sprites.lookup((item, layer == 1)) is .Some(pair) {
             f.visible.push(FacePicture { cell, side, sprite: pair.0 })
@@ -174,7 +176,7 @@ priv fn Faces.mesh(mut f: Faces, sprite: u64) -> u32 needs { marrow.Gpu } {
     id
 }
 
-pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
+pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead, marrow.Core } {
     if f.visible.is_empty() { return }
     let epoch: u64 = marrow.WorldRead.appearance_epoch()
     if epoch != f.epoch {
@@ -182,12 +184,14 @@ pub fn Faces.draw(mut f: Faces) needs { marrow.Gpu, marrow.WorldRead } {
             let _ = marrow.Gpu.mesh_unregister(pair.0)
             let _ = marrow.Gpu.tex_destroy(pair.1)
         }
+        if f.ring != 0 { let _ = marrow.Gpu.mesh_unregister(f.ring); f.ring = 0 }
         f.meshes.clear()
         f.epoch = epoch
     }
     let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
     for k in 0..f.visible.len() {
         let pic: FacePicture = f.visible[k]
+        if pic.layer == FUSION_LAYER { f.draw_ring(pic, camera); continue }
         let c: marrow.Vec3d = pic.cell.middle()
         let (dx, dy, dz): (i32, i32, i32) = FACE_STEPS[pic.side]
         let distance: f64 = 0.504 + pic.layer.to_f64() * 0.002

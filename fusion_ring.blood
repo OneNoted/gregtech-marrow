@@ -1,0 +1,60 @@
+namespace gregtech
+
+priv const FUSION_LAYER: u8 = 4
+
+pub fn Plant.ring(p: Plant, i: u32, mut b: std.bytes.Bytes) {
+    let m: view Machine = p.machines[i.to_u64()]
+    if !m.multi.formed || m.multi.glow <= p.clock { return }
+    let .Some(k) = m.work.recipe else { return }
+    let r: MachineRecipe = p.book.table.recipes[k]
+    if r.outputs >= r.conditions { return }
+    let rgb: u32 = p.rigs.fluid_rgb.lookup(p.book.table.stuff[r.outputs].what) ?? 0xffffff
+    let d: [u64; 3] = directions("LUF", m.facing.to_u64(), m.roll.to_u64(), false)
+    let cell: Cell = m.spot.cell.step(opposite(d[2]), 7)
+    put_picture(mut b, FacePicture { cell, side: d[1], layer: FUSION_LAYER, sprite: rgb.to_u64(), count: (m.multi.glow - p.clock).to_u32() })
+}
+
+priv fn ring_mesh() -> u32 needs { marrow.Gpu } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let indices: Vec<u32> = []
+    for i in 0..20u32 {
+        let angle: f64 = i.to_f64() * 0.3141592653589793
+        for j in 0..10u32 {
+            let tube: f64 = j.to_f64() * 0.6283185307179586
+            let radius: f64 = 6.0 + 0.2 * std.f64.cos(tube)
+            for x in [radius * std.f64.cos(angle), radius * std.f64.sin(angle), 0.2 * std.f64.sin(tube)] {
+                b.push_u32_le(std.f32.to_bits(x.to_f32()))
+            }
+            for v in [0u32, 32767, 0, 0, 255] { b.push_u32_le(v) }
+            let a: u32 = i * 10 + j
+            let c: u32 = i * 10 + (j + 1) % 10
+            let next: u32 = (a + 10) % 200
+            let across: u32 = (c + 10) % 200
+            for index in [a, next, across, a, across, c] { indices.push(index) }
+        }
+    }
+    marrow.Gpu.mesh_upload_v32(pattern_id("fusion_ring"), b.view_of(), indices, (marrow.MESH_FLAG_UNSHADED | marrow.MESH_FLAG_TRANSLUCENT).to_u32())
+}
+
+priv fn ring_rgba(rgb: u32, remaining: u32, tick: u64) -> u32 {
+    let time: u32 = (tick % 50).to_u32()
+    let white: u32 = if time > 25 { time - 25 } else { 25 - time }
+    let rgba: u32 = std.num.min(remaining, 60) * 255 / 60 << 24
+    for shift in [0u32, 8, 16] {
+        let channel: u32 = (rgb >> (16 - shift)) & 255
+        rgba |= (channel + (255 - channel) * white / 25) << shift
+    }
+    rgba
+}
+
+pub fn Faces.draw_ring(mut f: Faces, pic: FacePicture, camera: marrow.CameraPose) needs { marrow.Gpu, marrow.Core } {
+    if f.ring == 0 { f.ring = ring_mesh() }
+    if f.ring == 0 { return }
+    let c: marrow.Vec3d = pic.cell.middle()
+    let instance: marrow.MeshInstance = marrow.MeshInstance {
+        rel_pos_sx: [(c.x - camera.x).to_f32(), (c.y - camera.y).to_f32(), (c.z - camera.z).to_f32(), 1.0]
+        quat: ORIENT[pic.side], scale_yz: [1.0, 1.0], uv_rect: [0, 0, 65535, 65535]
+        rgba_le: ring_rgba(pic.sprite.to_u32(), pic.count, marrow.Core.tick()), light_mat: [240, 240, 32, 255], meta: [0; 4]
+    }
+    marrow.Gpu.mesh_draw_instanced(f.ring, [instance])
+}

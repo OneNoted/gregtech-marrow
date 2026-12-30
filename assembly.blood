@@ -65,6 +65,7 @@ pub struct Assembly {
     pub biome: i32 = 0
     pub automatic: bool = true
     pub provider: Option<u32> = .None
+    pub glow: u64 = 0
     pub temperature: u32 = 3200
     pub damaged: bool = false
     pub purity: u8 = 0
@@ -228,6 +229,7 @@ pub fn Plant.unlink(mut p: Plant, i: u32, reset: bool) {
         if p.rig(i).role == .Fusion {
             p.machines[n].energy = 0
             p.machines[n].boiler.heat = 0
+            p.machines[n].multi.glow = 0
         }
         p.machines[n].work = Work {}
         p.machines[n].multi.purity = 0

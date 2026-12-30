@@ -24,7 +24,7 @@ priv fn Plant.can_face(p: Plant, i: u32, side: u64) -> bool {
 pub fn Plant.wrench(mut p: Plant, i: u32, side: u64, sneaks: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let at: u64 = i.to_u64()
     if p.rig(i).job is .Pipe {
-        if sneaks { p.machines[at].shut ^= 1u8 << side.to_u8() } else { p.join(i, side, !p.machines[at].opens(side)) }
+        if sneaks { p.paths.clear(); p.machines[at].shut ^= 1u8 << side.to_u8() } else { p.join(i, side, !p.machines[at].opens(side)) }
         p.wake(i)
         return true
     }

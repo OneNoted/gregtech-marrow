@@ -34,6 +34,7 @@ pub struct RecipeKind {
 
 pub struct Rig {
     pub task: Task = .None
+    pub freight: Freight = Freight {}
     pub cable: Cable = Cable {}
     pub power: Power = Power {}
     pub id: u64
@@ -217,6 +218,7 @@ pub fn Rigs.load(materials: Materials) -> Rigs {
         rigs.push(move rig)
     }
     rigs.add_pipes(materials)
+    rigs.add_item_pipes(materials)
     rigs.add_cables(materials)
     rigs.patterns = read_patterns()
     for i in 0..rigs.patterns.len() {

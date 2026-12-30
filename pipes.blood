@@ -214,20 +214,26 @@ pub fn Plant.takes_pipes(p: Plant, i: u32, side: u64) -> bool {
 }
 
 pub fn Plant.join(mut p: Plant, i: u32, side: u64, open: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if p.rig(i).freight.rate > 0 { p.paths.clear() }
     let bit: u8 = 1u8 << side.to_u8()
     let at: u64 = i.to_u64()
     p.machines[at].open = if open { p.machines[at].open | bit } else { p.machines[at].open & (63 ^ bit) }
     p.wake(i)
     p.redraw(i)
     let .Some(other) = p.find(neighbour(p.machines[at].spot, side)) else { return }
-    if p.rig(other).job != .Pipe || p.machines[other.to_u64()].opens(opposite(side)) == open { return }
+    if p.rig(other).job != .Pipe || (p.rig(other).freight.rate == 0) != (p.rig(i).freight.rate == 0) || p.machines[other.to_u64()].opens(opposite(side)) == open { return }
     p.join(other, opposite(side), open)
 }
 
 pub fn Plant.lay_pipe(mut p: Plant, i: u32, clicked: Option<u64>) needs { marrow.WorldRead, marrow.WorldWrite } {
     for side in 0..6u64 {
-        let .Some(other) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else { continue }
+        let items: bool = p.rig(i).freight.rate > 0
+        let .Some(other) = p.find(neighbour(p.machines[i.to_u64()].spot, side)) else {
+            if items && clicked == .Some(side) { p.join(i, side, true) }
+            continue
+        }
+        if p.rig(other).job == .Pipe && items != (p.rig(other).freight.rate > 0) { continue }
         let waits: bool = p.rig(other).job is .Pipe && p.machines[other.to_u64()].opens(opposite(side))
-        if waits || clicked == .Some(side) && p.takes_pipes(other, opposite(side)) { p.join(i, side, true) }
+        if waits || clicked == .Some(side) && (if items { p.rig(other).freight.rate > 0 || !p.machines[other.to_u64()].items.is_empty() } else { p.takes_pipes(other, opposite(side)) }) { p.join(i, side, true) }
     }
 }

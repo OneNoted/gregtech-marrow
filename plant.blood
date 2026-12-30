@@ -59,6 +59,7 @@ pub struct Machine {
     pub multi: Assembly = Assembly {}
     pub drill: Drill = Drill {}
     pub energy: i64 = 0
+    pub shipped: Shipment = Shipment {}
     pub wiring: Wiring = Wiring {}
     pub current: Current = Current {}
     pub open: u8 = 0
@@ -69,6 +70,7 @@ pub struct Machine {
 }
 
 pub struct Plant {
+    pub paths: Map<u32, Paths> = Map.new()
     pub ores: OreList = OreList {}
     pub rigs: Rigs
     pub book: RecipeBook
@@ -121,7 +123,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
     let here: Vec<u32> = p.by_chunk.remove(chunk) ?? []
     here.push(i)
     p.by_chunk.insert(chunk, move here)
-    p.rewire(i)
+    p.connections_changed(i)
     if manual(p.rig(i)) { p.machines[i.to_u64()].multi.fixed = 0 }
     p.watch(i)
     p.wake(i)
@@ -129,7 +131,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
 }
 
 pub fn Plant.remove(mut p: Plant, i: u32) {
-    p.rewire(i)
+    p.connections_changed(i)
     p.detach(i)
     let s: Place = p.machines[i.to_u64()].spot
     p.at.remove(s)
@@ -146,6 +148,7 @@ pub fn Plant.forget(mut p: Plant) {
     p.machines.clear()
     p.free.clear()
     p.at.clear()
+    p.paths.clear()
     p.by_chunk.clear()
     p.awake.clear()
 }
@@ -185,7 +188,7 @@ priv fn Plant.run(mut p: Plant, i: u32) -> bool needs { marrow.WorldRead, marrow
     let busy: bool = match p.rig(i).job {
         .Steam => p.work(i),
         .SolidBoiler | .LiquidBoiler | .SolarBoiler => p.boil(i),
-        .Pipe => p.flow(i),
+        .Pipe => p.rig(i).freight.rate == 0 && p.flow(i),
         .Cable => p.cool(i),
         .Electric | .Field => p.drive(i),
         .Grid => p.machines[i.to_u64()].multi.formed && p.run_batch(i),

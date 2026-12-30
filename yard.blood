@@ -35,7 +35,7 @@ pub fn Plant.chunk_changed(mut p: Plant, dim: i32, cx: i32, cz: i32, here: bool)
     p.check_chunk(dim, cx, cz)
     let there: Vec<u32> = p.by_chunk.lookup((dim, cx, cz)) ?? []
     for i in there {
-        p.rewire(i)
+        p.connections_changed(i)
         p.machines[i.to_u64()].away = !here
         if !here { continue }
         if p.at_home(i) { p.wake(i) } else { p.remove(i) }

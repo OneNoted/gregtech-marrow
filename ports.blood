@@ -44,25 +44,12 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64], states: [u3
 pub fn Plant.send_items(mut p: Plant, source: u32, dest: Place, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let a: u64 = source.to_u64()
     let from: u64 = p.rig(source).items_in
-    let to: Option<u32> = p.find(dest)
-    let c: Cell = dest.cell
     let busy: bool = false
     for j in from..from + p.rig(source).items_out {
         let s: Stack = p.machines[a].items[j]
         if s.is_empty() { continue }
-        let left: Stack = s
-        if to is .Some(target) {
-            let .Some(b) = p.proxy(target) else { continue }
-            if b == source || p.machines[b.to_u64()].away || blocked_side(p.machines[b.to_u64()], p.rig(b), face.to_u64(), 1) { continue }
-            let count: u64 = p.rig(b).items_in
-            if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { continue }
-            let slots: [Stack] = p.machines[b.to_u64()].items.view_of_mut()
-            left = put_stack(mut slots[..count], s, FULL_STACK)
-            if left.count != s.count { p.wake(b) }
-        } else {
-            let sent: i64 = marrow.WorldWrite.storage_transfer_ex(dest.dim, c.x, c.y, c.z, face, marrow.STORAGE_SLOT_ANY, s.item, s.meta, s.count.to_i64(), 0, false).moved
-            left = s.of(s.count - sent.to_u32())
-        }
+        let moved: u32 = p.push_items(source, dest, face.to_u64(), s, false)
+        let left: Stack = s.of(s.count - moved)
         if left.count != s.count { p.machines[a].items[j] = left; p.wake(source) }
         if !left.is_empty() { busy = true }
     }

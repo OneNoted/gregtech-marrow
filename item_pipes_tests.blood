@@ -1,0 +1,75 @@
+namespace gregtech
+
+priv fn freight_line(mut p: Plant, count: i32) -> Place {
+    for x in 0..count {
+        let n: u64 = p.place("tin_normal_item_pipe", x)
+        p.machines[n].open = 48
+    }
+    let _ = p.place("wood_crate", count)
+    p.machines[0].spot
+}
+
+test "item pipes sort equal distances by cost, share capacity and forget broken paths" {
+    let p: Plant = hammer_plant(10000)
+    let entry: Place = freight_line(mut p, 2)
+    let fork: u32 = p.add(neighbour(entry, UP), p.rigs.by_block.lookup(id_of("gtceu:tin_normal_restrictive_item_pipe")) ?? 0, 2)
+    let other: u32 = p.add(neighbour(neighbour(entry, UP), UP), p.machines[2].rig, 2)
+    p.machines[0].open |= 2
+    p.machines[fork.to_u64()].open = 3
+    let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 64 }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        assert p.push_items(99, entry, 4, s, false) == 32
+        assert p.machines[2].items[0].count == 32 && p.machines[other.to_u64()].items[0].is_empty()
+        assert p.push_items(99, entry, 4, s, false) == 0
+        p.remove(1)
+        p.clock += 20
+        assert p.push_items(99, entry, 4, s, false) == 32 && p.machines[other.to_u64()].items[0].count == 32
+        assert p.wrench(fork, DOWN, true)
+        p.clock += 20
+        assert p.push_items(99, entry, 4, s, false) == 0
+    }
+}
+
+test "item pipes keep the unsent part on the output and restore connections" {
+    let p: Plant = hammer_plant(10000)
+    let entry: Place = freight_line(mut p, 1)
+    let a: u64 = p.place("lv_forge_hammer", -1)
+    let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 64 }
+    p.machines[a].items[1] = s
+    p.machines[1].items = Vec.filled(27, s)
+    p.machines[1].items[3] = s.of(59)
+    let q: Plant = hammer_plant(10000)
+    q.load(p.save([]), { _ => 0 })?
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        assert q.send_items(a.to_u32(), entry, 4)
+        assert q.machines[a].items[1].count == 59 && q.machines[1].items[3] == s
+        assert q.send_items(a.to_u32(), entry, 4) && q.machines[a].items[1].count == 59
+    }
+}
+
+test "item pipes cache a thousand segments" {
+    let p: Plant = hammer_plant(10000)
+    let entry: Place = freight_line(mut p, 1000)
+    let s: Stack = Stack { item: id_of("minecraft:iron_ingot"), count: 1 }
+    let sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..50 {
+            p.clock += 20
+            p.paths.clear()
+            assert p.push_items(1001, entry, 4, s, false) == 1
+        }
+        let warm: u64 = std.perf.now_ns()
+        for _ in 0..1000 {
+            p.clock += 20
+            assert p.push_items(1001, entry, 4, s, false) == 1
+        }
+        let ns: u64 = std.perf.now_ns() - warm
+        let _ = dbg("1000 item pipes, ns per rebuild and delivery ${(warm - start) / 50}, cached ${ns / 1000}")
+    }
+}

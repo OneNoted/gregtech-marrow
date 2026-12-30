@@ -1,0 +1,165 @@
+namespace gregtech
+
+@derive(Copy)
+pub struct Freight {
+    pub rate: u32 = 0
+    pub cost: u32 = 0
+    pub restrictive: bool = false
+}
+
+@derive(Copy)
+pub struct Shipment {
+    pub since: u64 = 0
+    pub sent: u32 = 0
+}
+
+@derive(Copy)
+priv struct Segment {
+    pipe: u32
+    parent: u64 = 0
+    entry: u64 = 6
+    cost: u64 = 0
+    restricted: bool = false
+}
+
+@derive(Copy)
+priv struct Stop {
+    last: u64
+    place: Place
+    face: u64
+    cost: u64
+    delivered: u64 = 0
+}
+
+pub struct Paths {
+    links: Vec<Segment> = []
+    stops: Vec<Stop> = []
+}
+
+pub fn Rigs.add_item_pipes(mut rigs: Rigs, materials: Materials) {
+    for m in materials.all {
+        let .Some(pipe) = m.item_pipe else { continue }
+        for k in 0..4u64 {
+            for restrictive in [false, true] {
+                let size: str = ["small", "normal", "large", "huge"][k]
+                let name: str = "${m.name}_${size}_${if restrictive { "restrictive_" } else { "" }}item_pipe"
+                let weight: u32 = [6u32, 4, 3, 2][k] * (if restrictive { 100 } else { 1 })
+                let cost: u32 = (pipe.priority * weight + 2) / 4
+                let rate: u32 = ((pipe.milli_stacks * 32 << k.to_u32()) + 500) / 1000
+                rigs.push(Rig {
+                    id: content.id_hash(NS, name), title: name.clone(), name: move name, job: .Pipe, tier: 0
+                    steel: false, turn: .Never, rolls: false, pictures: 1, vents: false, recipes: [], bears: ANYTHING
+                    freight: Freight { rate, cost, restrictive }
+                })
+            }
+        }
+    }
+}
+
+pub fn Plant.connections_changed(mut p: Plant, i: u32) {
+    p.rewire(i)
+    if p.rig(i).freight.rate > 0 { p.paths.clear() }
+}
+
+priv fn pipe_open(m: Machine, side: u64) -> bool {
+    !m.away && m.opens(side) && !m.shuts(side)
+}
+
+priv fn Plant.paths_from(p: Plant, start: u32) -> Paths {
+    let net: Paths = Paths {}
+    let seen: std.Set<u32> = std.Set.new()
+    let _ = seen.insert(start)
+    net.links.push(Segment { pipe: start })
+    let head: u64 = 0
+    while head < net.links.len() {
+        let here: Segment = net.links[head]
+        let m: view Machine = p.machines[here.pipe.to_u64()]
+        let spec: Freight = p.rig(here.pipe).freight
+        let cost: u64 = here.cost + spec.cost.to_u64()
+        let restricted: bool = here.restricted || spec.restrictive
+        net.links[head].restricted = restricted
+        for side in 0..6u64 {
+            if side == here.entry || !pipe_open(m, side) { continue }
+            let place: Place = neighbour(m.spot, side)
+            let face: u64 = opposite(side)
+            if p.find(place) is .Some(j) && p.rig(j).freight.rate > 0 {
+                if pipe_open(p.machines[j.to_u64()], face) && seen.insert(j) {
+                    net.links.push(Segment { pipe: j, parent: head, entry: face, cost, restricted })
+                }
+            } else {
+                net.stops.push(Stop { last: head, place, face, cost })
+            }
+        }
+        head += 1
+    }
+    net.stops.sort_by { (a: Stop, b: Stop) -> Ordering => if a.cost == b.cost { a.last.cmp(b.last) } else { a.cost.cmp(b.cost) } }
+    move net
+}
+
+priv fn Plant.deliver(mut p: Plant, source: u32, dest: Place, face: u64, s: Stack, preview: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(target) = p.find(dest) else {
+        let c: Cell = dest.cell
+        return marrow.WorldWrite.storage_transfer_ex(dest.dim, c.x, c.y, c.z, face.to_u8(), marrow.STORAGE_SLOT_ANY, s.item, s.meta, s.count.to_i64(), 0, preview).moved.to_u32()
+    }
+    let .Some(b) = p.proxy(target) else { return 0 }
+    let n: u64 = b.to_u64()
+    if b == source || p.machines[n].away || blocked_side(p.machines[n], p.rig(b), face, 1) { return 0 }
+    if manual(p.rig(b)) && s.item != id_of("gtceu:duct_tape") { return 0 }
+    let count: u64 = p.rig(b).items_in
+    if count == 0 { return 0 }
+    let most: u32 = most_of(s.item, s.meta)
+    if preview {
+        let slots: Vec<Stack> = p.machines[n].items.slice(0, count)
+        return s.count - put_stack(mut slots, s, most).count
+    }
+    let slots: [Stack] = p.machines[n].items.view_of_mut()
+    let moved: u32 = s.count - put_stack(mut slots[..count], s, most).count
+    if moved > 0 { p.wake(b) }
+    moved
+}
+
+priv fn Plant.path_limit(p: Plant, paths: Paths, last: u64, amount: u32) -> u32 {
+    let at: u64 = last
+    let limit: u32 = amount
+    loop {
+        let link: Segment = paths.links[at]
+        let load: Shipment = p.machines[link.pipe.to_u64()].shipped
+        let sent: u32 = if p.clock >= load.since + 20 { 0 } else { load.sent }
+        limit = std.num.min(limit, p.rig(link.pipe).freight.rate - sent)
+        if at == 0 || limit == 0 { return limit }
+        at = link.parent
+    }
+}
+
+priv fn Plant.record_delivery(mut p: Plant, paths: Paths, last: u64, amount: u32) {
+    let at: u64 = last
+    loop {
+        let link: Segment = paths.links[at]
+        let n: u64 = link.pipe.to_u64()
+        let load: Shipment = p.machines[n].shipped
+        if load.sent == 0 || p.clock >= load.since + 20 { load = Shipment { since: p.clock } }
+        load.sent += amount
+        p.machines[n].shipped = load
+        if at == 0 { return }
+        at = link.parent
+    }
+}
+
+pub fn Plant.push_items(mut p: Plant, source: u32, dest: Place, face: u64, s: Stack, preview: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(start) = p.find(dest) else { return p.deliver(source, dest, face, s, preview) }
+    if p.rig(start).freight.rate == 0 { return p.deliver(source, dest, face, s, preview) }
+    if !pipe_open(p.machines[start.to_u64()], face) { return 0 }
+    let paths: Paths = p.paths.remove(start) ?? p.paths_from(start)
+    let moved: u32 = 0
+    for stop in paths.stops {
+        if stop.last == 0 && stop.face == opposite(face) { continue }
+        let limit: u32 = p.path_limit(paths, stop.last, s.count - moved)
+        if limit == 0 { continue }
+        let sent: u32 = p.deliver(source, stop.place, stop.face, s.of(limit), preview)
+        if sent > 0 && !preview { p.record_delivery(paths, stop.last, sent) }
+        moved += sent
+        if moved == s.count || preview && sent > 0 { break }
+    }
+    p.paths.insert(start, move paths)
+    moved
+}

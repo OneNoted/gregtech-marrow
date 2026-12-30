@@ -237,19 +237,19 @@ pub fn Pattern.check(p: Pattern, plan: Plan, blocks: [u64]) -> Fit {
             if !found { return .Wrong(c.index, c.letter) }
         }
         for n in 0..p.choices.len() {
-            if local[n] < p.choices[n].layer_min { return p.missing(plan.checks.view_of()[start..end], n) }
+            if local[n] < p.choices[n].layer_min { return p.missing(plan.checks.view_of()[start..end], blocks, n) }
         }
         start = end
     }
     for n in 0..p.choices.len() {
-        if counts[n] < p.choices[n].least { return p.missing(plan.checks, n) }
+        if counts[n] < p.choices[n].least { return p.missing(plan.checks, blocks, n) }
     }
     .Formed
 }
 
-priv fn Pattern.missing(p: Pattern, cells: [Check], n: u64) -> Fit {
+priv fn Pattern.missing(p: Pattern, cells: [Check], blocks: [u64], n: u64) -> Fit {
     for c in cells {
-        if p.legend[c.letter.to_u64()].contains(n.to_u8()) { return .Wrong(c.index, c.letter) }
+        if p.legend[c.letter.to_u64()].contains(n.to_u8()) && !p.choices[n].blocks.contains(blocks[c.index.to_u64()]) { return .Wrong(c.index, c.letter) }
     }
     .Wrong(0, 0)
 }

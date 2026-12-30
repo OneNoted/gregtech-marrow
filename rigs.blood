@@ -28,7 +28,7 @@ pub struct Rig {
     pub name: str
     pub title: str
     pub role: Role = .None
-    pub skin: str = ""
+    pub exclusive: bool = false
     pub pattern: Option<u64> = .None
     pub job: Job
     pub tier: u8

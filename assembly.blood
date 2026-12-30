@@ -61,8 +61,12 @@ priv fn configure_part(mut r: Rig, m: MachineKind) {
         },
         _ => .None,
     }
+    r.exclusive = match m.kind {
+        "LaserHatchPart" | "RotorHolderPart" | "ParallelHatchPart" | "OpticalDataHatch" | "OpticalComputationHatch" => true,
+        "DataAccessHatch" => m.id != "creative_data_access_hatch",
+        _ => r.role == .Valve || r.role == .Maintenance || r.role == .CokeHatch || m.kind.starts_with("HPCA"),
+    }
     if r.role == .None { return }
-    r.skin = m.casing.clone()
     let tier: u32 = m.tier.to_u32()
     let size: u64 = tier.to_u64() + 1
     match r.role {
@@ -179,6 +183,9 @@ pub fn Bounds.contains(b: Bounds, c: Cell) -> bool {
 }
 
 pub fn Plant.changed(mut p: Plant, s: Place, broken: bool) {
+    if p.find(s) is .Some(part) {
+        if p.rig(part).role != .None { p.wake(part) }
+    }
     for j in 0..p.structures.controllers.len() {
         let i: u32 = p.structures.controllers[j]
         let m: view Machine = p.machines[i.to_u64()]
@@ -262,6 +269,9 @@ priv fn Plant.examine(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.Wor
                 },
                 .Formed => {
                     if p.attach(i, plan, blocks) {
+                        if !p.machines[n].multi.formed && p.machines[n].work.chances.is_empty() {
+                            p.machines[n].work.chances = Vec.with_capacity(4)
+                        }
                         p.machines[n].multi.required.clear()
                         for c in plan.checks { p.machines[n].multi.required.push(b.cell(c.index)) }
                         p.machines[n].multi.fault = .None
@@ -290,11 +300,18 @@ pub fn Plant.inspect_changes(mut p: Plant) needs { marrow.WorldRead, marrow.Worl
             let s: Place = Place { dim: e.dim, cell: Cell { x: e.x, y: e.y, z: e.z } }
             p.changed(s, false)
             if p.find(s) is .Some(i) {
-                if p.identify(e.state) != p.rig(i).id {
-                    let state: u32 = marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z)
-                    if state != marrow.BLOCK_UNLOADED && p.identify(state) != p.rig(i).id { p.clear_out(i) }
+                if p.identify(e.state) == p.rig(i).id {
+                    if p.rig(i).pattern is .Some(_) || p.rig(i).role != .None {
+                        if facing_of(e.state) is .Some(side) { p.machines[i.to_u64()].facing = side.to_u8() }
+                        p.read_roll(i)
+                    }
+                    continue
                 }
-            } else if e.state != 0 && e.state != marrow.BLOCK_UNLOADED {
+                let state: u32 = marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z)
+                if state == marrow.BLOCK_UNLOADED || p.identify(state) == p.rig(i).id { continue }
+                p.clear_out(i)
+            }
+            if e.state != 0 && e.state != marrow.BLOCK_UNLOADED {
                 let block: u64 = p.identify(e.state)
                 if p.rigs.by_block.lookup(block) is .Some(r) {
                     if p.rigs.all[r.to_u64()].pattern is .Some(_) && marrow.WorldRead.get_block(e.dim, e.x, e.y, e.z) == e.state {

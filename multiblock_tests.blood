@@ -326,3 +326,105 @@ test "multiblock pile checks every wall, burns one log in 489 ticks, and pauses 
         assert marrow.WorldRead.get_block(0, c.x, c.y, c.z) == 410
     }
 }
+
+test "multiblock limits count hatches on a layer and across the whole structure" {
+    let p: Plant = hammer_plant(10000)
+    let k: u64 = p.rigs.all[test_rig(p, "distillation_tower").to_u64()].pattern ?? 999
+    let tower: view Pattern = p.rigs.patterns[k]
+    let plan: Plan = tower.plan(BASE, 2, 0, false, 1)
+    let blocks: Vec<u64> = example(tower, plan)
+    for j in [plan.ends[1], plan.ends[2]] { blocks[plan.checks[j].index.to_u64()] = pattern_id("lv_output_hatch") }
+    assert tower.check(plan, blocks) == .Formed
+    let bad: Check = plan.checks[plan.ends[1] + 1]
+    blocks[bad.index.to_u64()] = pattern_id("mv_output_hatch")
+    assert tower.check(plan, blocks) == .Wrong(bad.index, bad.letter)
+    let oven: view Pattern = p.rigs.patterns[p.rigs.all[test_rig(p, "coke_oven").to_u64()].pattern ?? 999]
+    let shape: Plan = oven.plan(BASE, 2, 0, false, 0)
+    let bricks: Vec<u64> = example(oven, shape)
+    for j in 0..5u64 { bricks[shape.checks[j].index.to_u64()] = pattern_id("coke_oven_hatch") }
+    assert oven.check(shape, bricks) == .Formed
+    let sixth: Check = shape.checks[5]
+    bricks[sixth.index.to_u64()] = pattern_id("coke_oven_hatch")
+    assert oven.check(shape, bricks) == .Wrong(sixth.index, sixth.letter)
+}
+
+test "multiblock controllers release exclusive parts and wake both owners of a shared part" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    marrow.sim_set_chunk_loaded(sim, 0, 0, -1, true)
+    provide { marrow.SimHost(sim) } {
+        for shared in [false, true] {
+            let p: Plant = hammer_plant(10000)
+            let name: str = if shared { "steam_grinder" } else { "coke_oven" }
+            let a: u32 = plant_at(mut p, name, BASE)
+            let b: u32 = plant_at(mut p, name, BASE.step(5, 2))
+            let k: u64 = p.rig(a).pattern ?? 999
+            for i in [a, b] {
+                let plan: Plan = p.rigs.patterns[k].plan(p.machines[i.to_u64()].spot.cell, 2, 0, false, 0)
+                let blocks: Vec<u64> = example(p.rigs.patterns[k], plan)
+                let wall: Cell = BASE.step(5, 1)
+                blocks[plan.bounds.index(wall).to_u64()] = pattern_id(if shared { "steam_input_bus" } else { "coke_oven_hatch" })
+                assert p.rigs.patterns[k].check(plan, blocks) == .Formed
+                assert p.attach(i, plan, blocks) == (shared || i == a)
+            }
+            let h: u32 = p.find(Place { dim: 0, cell: BASE.step(5, 1) }) ?? 999
+            assert p.machines[h.to_u64()].multi.owners.len() == (if shared { 2 } else { 1 })
+            p.structures.dirty.clear()
+            for m in mut p.machines { m.multi.pending = false; m.awake = false }
+            p.awake.clear()
+            p.wake(h)
+            assert p.machines[0].awake && p.machines[1].awake == shared
+            p.remove(a)
+            if shared { assert p.machines[h.to_u64()].multi.owners == [b] } else { assert p.machines[1].multi.pending }
+        }
+    }
+}
+
+test "multiblock full structure refresh reads one volume and reuses the formed parts" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for x in -1..=1i32 {
+        for z in -1..=1i32 { marrow.sim_set_chunk_loaded(sim, 0, x, z, true) }
+    }
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = hammer_plant(10000)
+        let i: u32 = build(mut p, "mega_blast_furnace", [])
+        let start: u64 = std.perf.now_ns()
+        for _ in 0..100 {
+            p.recheck(i)
+            p.inspect_changes()
+            assert p.machines[0].multi.formed
+        }
+        let elapsed: u64 = std.perf.now_ns() - start
+        let _ = dbg("Mega blast furnace, ns per SimHost refresh: ${elapsed / 100}")
+    }
+}
+
+test "multiblock rectangular pile scans the longer walls and requires a solid cover" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    for z in -1..=0i32 { marrow.sim_set_chunk_loaded(sim, 0, 0, z, true) }
+    provide { marrow.SimHost(sim) } {
+        let p: Plant = hammer_plant(10000)
+        let i: u32 = plant_at(mut p, "charcoal_pile_igniter", BASE)
+        p.read_biomes()
+        p.book.tags.items.add(id_of("minecraft:logs_that_burn"), id_of("minecraft:oak_log"))
+        for (state, name) in [(400u32, "minecraft:dirt"), (401, "minecraft:bricks"), (402, "minecraft:oak_log"), (403, "gtceu:charcoal_pile_igniter")] {
+            p.structures.names.insert(state, id_of(name))
+        }
+        for z in -4..=4i32 {
+            for x in -1..=1i32 {
+                let edge: bool = x != 0 || std.i32.abs(z) == 4
+                marrow.WorldWrite.set_block(0, BASE.x + x, BASE.y - 1, BASE.z + z, if edge { 400 } else { 402 })
+            }
+            marrow.WorldWrite.set_block(0, BASE.x, BASE.y - 2, BASE.z + z, 401)
+            marrow.WorldWrite.set_block(0, BASE.x, BASE.y, BASE.z + z, if z == 0 { 403 } else { 400 })
+        }
+        p.tick()
+        assert p.machines[0].multi.formed && p.machines[0].multi.logs.len() == 7
+        marrow.WorldWrite.set_block(0, BASE.x, BASE.y, BASE.z + 2, 0)
+        p.recheck(i)
+        p.tick()
+        assert !p.machines[0].multi.formed && p.machines[0].multi.fault is .Some(_)
+    }
+}

@@ -68,7 +68,7 @@ priv fn Plant.pile_shape(p: Plant, b: Bounds, blocks: [u64], at: Cell, mut logs:
             if block == std.u64.MAX { return .Sleeping }
             if side == DOWN && block == id_of("minecraft:bricks") || side != DOWN && p.structures.walls.contains(block) { dist[side] = step }
         }
-        if dist[4] * dist[5] * dist[0] != 0 { break }
+        if dist[2] * dist[3] * dist[4] * dist[5] * dist[0] != 0 { break }
     }
     if dist[0] < 2 || dist[2] * dist[3] * dist[4] * dist[5] == 0 || std.i32.abs(dist[2] - dist[3]) > 1 || std.i32.abs(dist[4] - dist[5]) > 1 { return .Wrong(b.index(at), 0) }
     let air: bool = false
@@ -181,7 +181,9 @@ pub fn Plant.fire(mut p: Plant, i: u32) needs { marrow.WorldRead, marrow.WorldWr
         let near: [ai.EntityId; 64] = [ai.EntityId.null(); 64]
         let c: marrow.Vec3d = marrow.Vec3d { x: back.x.to_f64(), y: back.y.to_f64(), z: back.z.to_f64() }
         let count: u32 = marrow.WorldRead.entity_query_box(s.dim, c, marrow.Vec3d { x: c.x + 1.0, y: c.y + 1.0, z: c.z + 1.0 }, mut near)
-        for j in 0..count.to_u64() { let _ = marrow.WorldWrite.apply_damage(near[j], id_of("minecraft:lava"), 3.0, ai.EntityId.null()) }
+        for j in 0..count.to_u64() {
+            if marrow.WorldRead.entity_max_health(near[j]) is .Some(_) { let _ = marrow.WorldWrite.apply_damage(near[j], id_of("minecraft:lava"), 3.0, ai.EntityId.null()) }
+        }
         if tick % 10 == 0 { clear_snow(s.dim, back, marrow.WorldRead.get_block(s.dim, back.x, back.y, back.z)) }
     }
     if !working { return }

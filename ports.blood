@@ -13,8 +13,7 @@ pub fn Plant.attach(mut p: Plant, i: u32, plan: Plan, blocks: [u64]) -> bool nee
         let .Some(part) = p.settle(s, block) else { return false }
         let m: view Machine = p.machines[part.to_u64()]
         if m.rig != r || m.away { return false }
-        let exclusive: bool = role == .CokeHatch || role == .Valve || role == .Maintenance
-        if exclusive && !m.multi.owners.is_empty() && !m.multi.owners.contains(i) {
+        if p.rig(part).exclusive && !m.multi.owners.is_empty() && !m.multi.owners.contains(i) {
             let controller: Place = p.machines[n].spot
             if !m.multi.waiting.contains(controller) { p.machines[part.to_u64()].multi.waiting.push(controller) }
             p.machines[n].multi.fault = .Some((s.cell, "Unclaimed part"))

@@ -21,7 +21,7 @@ The numbers come from the running original, not from its source.
 
 An age is done when it can be played from its first item to its last one in survival, its recipes are the same as the original's one by one, and saving, loading and breaking lose nothing.
 
-In the played part the ores were handed out instead of mined, and travelling and waiting were sped up. For the ages not yet played, every big machine has run in the game, also on a separate server, and a calculation from the raw materials of the world reaches every item the original has a way to make.
+In the played part the ores were handed out instead of mined, and travelling and waiting were sped up. For the ages not yet played: each of the 49 multiblocks with recipes runs one in the tests. Boilers, blast furnace, turbine, laser, cleanroom, assembly line and fusion reactor have also run in the game on a separate server. A calculation from the raw materials of the world reaches every item the original has a way to make.
 
 | Age | What it brings | State |
 |---|---|---|

@@ -153,9 +153,9 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, 
     let .Some(l) = rigs.layout(w.view.rig) else { return }
     let metal: str = if rig.steel { "steel" } else { "bronze" }
     let (wide, high): (f32, f32) = marrow.Ui.viewport()
-    let (x, y): (f32, f32) = (std.f32.floor((wide - 176.0) / 2.0), std.f32.floor((high - l.high) / 2.0))
+    let (x, y): (f32, f32) = (std.f32.floor((wide - l.wide) / 2.0), std.f32.floor((high - l.high) / 2.0))
     if l.background == "base/background" {
-        frame(l.background, (x, y), (176.0, l.high))
+        frame(l.background, (x, y), (l.wide, l.high))
     } else {
         let _ = marrow.Ui.sprite(gui(l.background), marrow.rect(0.0, 0.0, 176.0, 166.0), marrow.rect(x, y, 176.0, l.high), WHITE_INK)
     }
@@ -171,7 +171,7 @@ pub fn Window.draw(mut w: Window, rigs: Rigs, player: u32) needs { marrow.Data, 
     }
     for n in 0..36u64 {
         let own: u16 = (if n < 27 { n + 9 } else { n - 27 }).to_u16()
-        let at: (f32, f32) = (x + 7.0 + (n % 9 * 18).to_f32(), y + l.bag + (n / 9 * 18).to_f32() + (if n >= 27 { 4.0 } else { 0.0 }))
+        let at: (f32, f32) = (x + (l.wide - 162.0) / 2.0 + (n % 9 * 18).to_f32(), y + l.bag + (n / 9 * 18).to_f32() + (if n >= 27 { 4.0 } else { 0.0 }))
         w.slot_at(l.slots.len() + n, from_handle(marrow.WorldRead.player_slot_get(player, own)), at, l.slot, "")
     }
     if !w.view.carried.is_empty() {

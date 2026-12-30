@@ -22,6 +22,7 @@ pub struct View {
 }
 
 pub struct Layout {
+    pub wide: f32 = 176.0
     pub high: f32 = 166.0
     pub bag: f32 = 84.0
     pub background: str

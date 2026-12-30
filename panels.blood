@@ -34,14 +34,20 @@ priv fn multiblock_layout(r: Rig) -> Option<Layout> {
             let count: u64 = r.items_in + r.items_out
             let side: u64 = std.num.max(1, std.f64.sqrt(count.to_f64()).to_u64())
             if count > 0 {
-                l.high = (123 + side * 18).to_f32()
-                l.bag = (42 + side * 18).to_f32()
+                let columns: u64 = if r.tanks.is_empty() { side } else { side + 1 }
+                let space: u64 = if columns > 6 { 8 } else { 0 }
+                l.wide = std.num.max(176.0, 14.0 + (columns * 18).to_f32())
+                l.bag = (42 + side * 18 + space).to_f32()
+                l.high = l.bag + 81.0
+                let start: f32 = l.wide / 2.0 - (columns * 9).to_f32()
                 for j in 0..count {
-                    l.slots.push((88.0 - (side * 9).to_f32() + (j % side * 18).to_f32(), 24.0 + (j / side * 18).to_f32(), ""))
+                    l.slots.push((start + (j % side * 18).to_f32(), 24.0 + (j / side * 18).to_f32(), ""))
                 }
-            }
-            for j in 0..r.tanks.len() {
-                l.tanks.push((90.0 + (j % 3 * 18).to_f32(), (if r.tanks.len() == 1 { 35.0 } else { 18.0 }) + (j / 3 * 18).to_f32()))
+                for j in 0..r.tanks.len() { l.tanks.push((start + (side * 18).to_f32(), 24.0 + (j * 18).to_f32())) }
+            } else {
+                for j in 0..r.tanks.len() {
+                    l.tanks.push((90.0 + (j % 3 * 18).to_f32(), (if r.tanks.len() == 1 { 35.0 } else { 18.0 }) + (j / 3 * 18).to_f32()))
+                }
             }
         },
         _ => return .None,
@@ -130,7 +136,10 @@ pub fn Window.panel(mut w: Window, r: Rig, l: Layout, x: f32, y: f32) needs { ma
         w.display(r, x, y)
     } else {
         let (dx, dy): (f32, f32) = if r.role == .Coke || r.role == .Furnace { (5.0, 5.0) } else if r.name.ends_with("_bus") { (10.0, 5.0) } else { (6.0, 6.0) }
-        let title: str = if r.title.starts_with("§") { r.title[3..].clone().replace("§r", "") } else { r.title.clone() }
+        let title: str = r.title.clone()
+        if title.contains("§") {
+            for code in ["§r", "§8", "§7", "§b", "§6", "§5", "§9", "§d", "§c", "§3", "§4"] { title = title.replace(code, "") }
+        }
         marrow.Ui.glyph_run("gt.title", title, x + dx, y + dy, 0, 1.0, INK, 0)
     }
     if !w.view.issue.is_empty() && marrow.Ui.hit_test(marrow.rect(x + 5.0, y + 4.0, 162.0, 14.0)) {

@@ -43,3 +43,29 @@ test "clicks move coal between the bag, the hand and the boiler, and nothing get
         assert m.viewers.is_empty() && m.plant.machines[i].items[0].is_empty() && stack_in(0).count == 40
     }
 }
+
+test "news that comes late does not open a closed window again" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("lv_forge_hammer", 0)
+        let bytes: Vec<u8> = p.view(0, Stack {}).encode()
+        bytes.push(0)
+        let first: Vec<u8> = bytes.clone()
+        first[first.len() - 1] = OPENS
+        let w: Window = Window {}
+        w.learn(first, cover_types())
+        assert w.open
+        w.learn(bytes, cover_types())
+        assert w.open
+        w.open = false
+        w.learn(bytes, cover_types())
+        assert !w.open
+        w.learn([AREA_MARK], cover_types())
+        w.learn(bytes, cover_types())
+        assert w.open && w.sheet == AREA_MARK
+        w.learn(first, cover_types())
+        assert w.open && w.sheet == 0
+    }
+}

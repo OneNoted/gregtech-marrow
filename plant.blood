@@ -91,7 +91,7 @@ pub struct Plant {
     pub by_chunk: Map<(i32, i32, i32), Vec<u32>> = Map.new()
     pub awake: Vec<u32> = []
     pub structures: Structures = Structures {}
-    pub funnels: Funnels = Funnels {}
+    pub doors: Vec<Place> = []
     pub boards: Map<(u32, u64), Board> = Map.new()
     pub taps: Map<u32, Tap> = Map.new()
     pub desk: Desk = Desk {}
@@ -137,6 +137,7 @@ pub fn Plant.add(mut p: Plant, s: Place, rig: u16, facing: u8) -> u32 {
         p.machines.push(move m)
     }
     p.at.insert(s, i)
+    p.doors.push(s)
     let chunk: (i32, i32, i32) = s.chunk()
     let here: Vec<u32> = p.by_chunk.remove(chunk) ?? []
     here.push(i)
@@ -160,7 +161,7 @@ pub fn Plant.remove(mut p: Plant, i: u32) {
     let _ = p.air.ducts.remove(s)
     let _ = p.taps.remove(i)
     p.at.remove(s)
-    p.forget_hoppers(s)
+    p.doors.push(s)
     let here: Vec<u32> = p.by_chunk.remove(s.chunk()) ?? []
     here.retain({ other => other != i })
     if !here.is_empty() { p.by_chunk.insert(s.chunk(), move here) }
@@ -174,7 +175,7 @@ pub fn Plant.forget(mut p: Plant) {
     p.air = Air {}
     p.patients.clear()
     p.structures = Structures {}
-    p.funnels = Funnels {}
+    p.doors.clear()
     p.boards.clear()
     p.taps.clear()
     p.machines.clear()
@@ -203,7 +204,7 @@ pub fn Plant.tick(mut p: Plant) needs { marrow.WorldRead, marrow.WorldWrite } {
     p.clock += 1
     p.inspect_changes()
     p.run_covers()
-    p.run_funnels()
+    p.hang_doors()
     let kept: u64 = 0
     let at: u64 = 0
     while at < p.awake.len() {

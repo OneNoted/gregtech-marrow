@@ -81,3 +81,7 @@ The outline of a block takes the colour of its material or voltage. A tool with 
 | `/medical_condition clear [players] [condition]` | 3 | heals |
 | `/environmental_hazard place <x y z> <amount>`, `clear <x y z>` | 3 | pollutes or cleans the air of a chunk |
 
+
+## Hoppers, droppers and other mods
+
+Every machine that holds items, every item pipe and the hatches of a coke oven open one port for items when they are placed (`doors.blood`). Vanilla hoppers, hopper minecarts and droppers reach the machine through it, and so can pipes of other mods. Nothing is polled: the game asks when it wants to move something. An insert goes through `push_items` like the delivery of a conveyor, so covers, filters and pipes count. An extract gives only what lies in output slots and may leave through that side.

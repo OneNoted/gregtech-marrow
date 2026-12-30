@@ -1,0 +1,67 @@
+namespace gregtech
+
+priv const PAGE: u64 = 64
+
+priv fn Rig.trades(r: Rig) -> bool {
+    r.items_in + r.items_out > 0 || r.freight.rate > 0 || r.role is .Valve | .CokeHatch
+}
+
+pub fn Plant.hang_doors(mut p: Plant) needs { marrow.WorldWrite } {
+    if p.doors.is_empty() { return }
+    let (kind, any): (u64, u8) = (marrow.PORT_DOMAIN_ITEM, prim.FACE_NONE)
+    for s in p.doors {
+        let c: Cell = s.cell
+        let open: bool = if p.find(s) is .Some(i) { p.rig(i).trades() } else { false }
+        if !open { let _ = marrow.WorldWrite.port_unregister(s.dim, c.x, c.y, c.z, any, kind); continue }
+        if marrow.WorldWrite.port_register(s.dim, c.x, c.y, c.z, any, kind, marrow.PORT_ACCESS_BOTH, FULL_STACK.to_i64()) {
+            let _ = marrow.WorldWrite.port_set_flags(s.dim, c.x, c.y, c.z, any, kind, marrow.PORT_FLAG_DYNAMIC)
+        }
+    }
+    p.doors.clear()
+}
+
+pub fn Plant.trade(mut p: Plant, q: marrow.PortIoRequest) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if q.domain != marrow.PORT_DOMAIN_ITEM || q.query_face > 5 { return }
+    let s: Place = Place { dim: q.dim, cell: Cell { x: q.x, y: q.y, z: q.z } }
+    let .Some(part) = p.find(s) else { return }
+    let face: u64 = q.query_face.to_u64()
+    let goods: Stack = Stack { item: q.resource_hash, count: std.num.clamp(q.amount, 0, FULL_STACK.to_i64()).to_u32(), meta: q.meta_id }
+    if q.op == marrow.PORT_IO_OP_INSERT {
+        let _ = marrow.port_io_reply_amount(p.push_items(std.u32.MAX, s, face, goods, q.simulate).to_i64())
+        return
+    }
+    let .Some(i) = p.proxy(part) else { return }
+    let (from, end): (u64, u64) = output_range(p.rig(i))
+    if q.op == marrow.PORT_IO_OP_QUERY {
+        let first: u64 = std.num.min(from + q.slot_start.to_u64(), end)
+        let count: u64 = std.num.min(end - first, PAGE)
+        let shown: [marrow.PortSlotView; 64] = [marrow.port_slot_view_empty(); 64]
+        for k in 0..count {
+            let item: Stack = p.machines[i.to_u64()].items[first + k]
+            shown[k].capacity = FULL_STACK.to_i64()
+            if item.is_empty() || !p.allows(part, face, item, false, false) { continue }
+            shown[k].resource_hash = item.item
+            shown[k].meta_id = item.meta
+            shown[k].amount = item.count.to_i64()
+        }
+        let _ = marrow.port_io_reply_slots((end - from).to_u32(), shown[..count])
+        return
+    }
+    let _ = marrow.port_io_reply_amount(p.hand_out(i, part, face, (from, end), goods, q.simulate).to_i64())
+}
+
+priv fn Plant.hand_out(mut p: Plant, i: u32, part: u32, face: u64, slots: (u64, u64), goods: Stack, preview: bool) -> u32 needs { marrow.WorldRead } {
+    if goods.is_empty() || !p.allows(part, face, goods, false, false) { return 0 }
+    let n: u64 = i.to_u64()
+    let left: u32 = goods.count
+    for slot in slots.0..slots.1 {
+        let here: Stack = p.machines[n].items[slot]
+        if left == 0 { break }
+        if here.is_empty() || !here.same(goods) { continue }
+        let taken: u32 = std.num.min(here.count, left)
+        left -= taken
+        if !preview && p.rig(i).store != .CreativeChest { p.machines[n].items[slot] = here.of(here.count - taken) }
+    }
+    if !preview && left < goods.count { p.wake(i) }
+    goods.count - left
+}

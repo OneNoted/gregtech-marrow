@@ -43,7 +43,6 @@ An age is done when it can be played from its first item to its last one in surv
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
 - A monitor knows 43 of the 48 words of the original's little language. `cmd` runs commands in the name of a player, `nbt` and `blockNbt` read data that looks different here, `module` and `setImage` need the item slots of a monitor group. A group has one slot, for the data stick that names its target.
 - A `quad` on a monitor has one colour, the mean of its four corners.
-- A dropper throws its item in front of a machine and does not put it in. Hoppers work both ways.
 - Coils, glass, casings and lamps do not join their textures with their neighbours (Marrow issue 4092).
 - Capes, as Marrow has no way to give a player one.
 - A hatch in a burning firebox shows no fire of its own.

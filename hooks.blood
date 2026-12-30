@@ -256,6 +256,11 @@ pub fn on_item_action() needs { marrow.Core, marrow.Data, marrow.Net, marrow.Wor
     with_mod { m => if m.on_use(ev) { marrow.Core.cancel_event() } }
 }
 
+pub fn on_port_io() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(q) = marrow.WorldWrite.port_io_request() else { return }
+    with_mod { m => m.plant.trade(q) }
+}
+
 pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
     if info.table_hash != 0 && info.block_hash == 0 && info.entity_type_hash == 0 { with_mod { m => m.hide_treasure(info.table_hash) } }

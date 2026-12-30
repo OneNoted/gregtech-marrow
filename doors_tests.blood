@@ -1,0 +1,76 @@
+namespace gregtech
+
+priv fn asked_port(op: u8, x: i32, face: u8, s: Stack, simulate: bool) -> marrow.PortIoRequest {
+    let q: marrow.PortIoRequest = marrow.port_io_request_empty()
+    q.op = op
+    q.x = x
+    q.y = 64
+    q.query_face = face
+    q.simulate = simulate
+    q.resource_hash = s.item
+    q.meta_id = s.meta
+    q.amount = s.count.to_i64()
+    if op == marrow.PORT_IO_OP_QUERY { q.slot_start = 0; q.amount = 64 }
+    q
+}
+
+priv fn traded(mut p: Plant, sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, q: marrow.PortIoRequest) -> i64 {
+    marrow.sim_set_port_io_request(sim, .Some(q))
+    provide { marrow.SimHost(sim) } { p.trade(q) }
+    if marrow.sim_take_port_io_reply(sim) is .Some(told) { told.amount_or_total } else { -1 }
+}
+
+test "machines open one port for hoppers, droppers and other mods and close it when they go" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let key: marrow.PortEndpointKey = marrow.port_endpoint_key(0, 2, 64, 0, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM)
+    provide { marrow.SimHost(sim) } {
+        let _ = p.place("wood_crate", 2)
+        let _ = p.place("tin_single_cable", 3)
+        p.tick()
+        let .Some(port) = marrow.sim_port_get(sim, key) else { assert false; return }
+        assert port.flags == marrow.PORT_FLAG_DYNAMIC && p.doors.is_empty()
+        assert marrow.sim_port_get(sim, marrow.port_endpoint_key(0, 3, 64, 0, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM)) is .None
+        p.remove(0)
+        p.tick()
+        assert marrow.sim_port_get(sim, key) is .None
+    }
+}
+
+test "a port takes what fits, gives what is made and touches nothing in a trial" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    let (raw, made): (Stack, Stack) = (Stack { item: RAW, count: 5 }, Stack { item: id_of("minecraft:diamond"), count: 3 })
+    provide { marrow.SimHost(sim) } { let _ = p.place("lv_forge_hammer", 0) }
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 1, raw, true)) == 5 && p.machines[0].items[0].is_empty()
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 1, raw, false)) == 5 && p.machines[0].items[0] == raw
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 0, raw, false)) == 0 && p.machines[0].items[0] == raw
+    p.machines[0].items[1] = made
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 0, made.of(1), true)) == 1 && p.machines[0].items[1] == made
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 0, made.of(1), false)) == 1 && p.machines[0].items[1].count == 2
+    let q: marrow.PortIoRequest = asked_port(marrow.PORT_IO_OP_QUERY, 0, 0, Stack {}, false)
+    marrow.sim_set_port_io_request(sim, .Some(q))
+    provide { marrow.SimHost(sim) } { p.trade(q) }
+    let .Some(told) = marrow.sim_take_port_io_reply(sim) else { assert false; return }
+    assert told.slots[0].resource_hash == made.item && told.slots[0].amount == 2
+    provide { marrow.SimHost(sim) } { assert p.mount(0, 0, Stack { item: pattern_id("shutter_module_cover"), count: 1 }) }
+    p.machines[0].covers[0].enabled = true
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_EXTRACT, 0, 0, made.of(1), false)) == 0
+}
+
+test "a hopper on an item pipe reaches the crate behind it" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p: Plant = hammer_plant(10000)
+    provide { marrow.SimHost(sim) } {
+        let pipe: u64 = p.place("tin_normal_item_pipe", 0)
+        p.machines[pipe].open = 34
+        let _ = p.place("wood_crate", 1)
+    }
+    let s: Stack = Stack { item: id_of("minecraft:emerald"), count: 1 }
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 1, s, false)) == 1
+    assert p.machines[1].items[0] == s
+    assert traded(mut p, sim, asked_port(marrow.PORT_IO_OP_INSERT, 0, 0, s, false)) == 0
+}

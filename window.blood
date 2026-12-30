@@ -204,24 +204,33 @@ pub fn Window.hear(mut w: Window, types: Map<u64, CoverType>) needs { marrow.Gpu
     while marrow.Net.peek(id_of(TO_PLAYER), mut none) is .Some(next) {
         let bytes: Vec<u8> = Vec.zeroed_u8(next.payload_len.to_u64())
         let _ = marrow.Net.recv(id_of(TO_PLAYER), mut bytes.view_of_mut())
-        if !bytes.is_empty() && bytes[0] == CHUNK_MARK { w.chart.learn(bytes) catch { _ => {} }; continue }
-        w.sheet = if bytes.len() == 1 || !bytes.is_empty() && bytes[0] == PROSPECT_MARK { bytes[0] } else { 0 }
-        if w.sheet == PROSPECT_MARK {
-            let texture: u32 = w.chart.texture
-            w.chart = Chart.opened(bytes) catch { _ => Chart {} }
-            if texture != 0 { let _ = marrow.Gpu.tex_destroy(texture) }
-        }
-        if w.sheet != 0 { w.open = true; continue }
-        w.view = View.decode(bytes, types) catch { _ => continue }
-        w.open = true
-        if w.view.patches.is_empty() { continue }
-        let names: Map<u32, u32> = Map.new()
-        for p in w.view.patches {
-            let own: u32 = marrow.Ui.component_intern_client(p.1)
-            if own != marrow.META_ID_INVALID { names.insert(p.0, own) }
-        }
-        w.view.rename_metas(names)
+        if !bytes.is_empty() { w.learn(bytes, types) }
     }
+}
+
+pub fn Window.learn(mut w: Window, bytes: [u8], types: Map<u64, CoverType>) needs { marrow.Gpu, marrow.Ui } {
+    if bytes[0] == CHUNK_MARK { w.chart.learn(bytes) catch { _ => {} }; return }
+    if bytes.len() == 1 || bytes[0] == PROSPECT_MARK {
+        w.sheet = bytes[0]
+        w.open = true
+        if w.sheet != PROSPECT_MARK { return }
+        let texture: u32 = w.chart.texture
+        w.chart = Chart.opened(bytes) catch { _ => Chart {} }
+        if texture != 0 { let _ = marrow.Gpu.tex_destroy(texture) }
+        return
+    }
+    let last: u64 = bytes.len() - 1
+    if bytes[last] != OPENS && (!w.open || w.sheet != 0) { return }
+    w.view = View.decode(bytes[..last], types) catch { _ => return }
+    w.sheet = 0
+    w.open = true
+    if w.view.patches.is_empty() { return }
+    let names: Map<u32, u32> = Map.new()
+    for p in w.view.patches {
+        let own: u32 = marrow.Ui.component_intern_client(p.1)
+        if own != marrow.META_ID_INVALID { names.insert(p.0, own) }
+    }
+    w.view.rename_metas(names)
 }
 
 pub fn Window.show(mut w: Window, rigs: Rigs) needs { marrow.Assets, marrow.Data, marrow.Input, marrow.Ui, marrow.WorldRead } {

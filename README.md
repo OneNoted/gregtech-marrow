@@ -4,7 +4,7 @@ An unofficial port of [GregTech CEu Modern](https://github.com/GregTechCEu/GregT
 
 You start with a flint pickaxe. Much later, sixteen energy hatches charge a ring of superconducting coils, and you have a small sun in the garden.
 
-![A row of large machines with a fusion reactor behind them](docs/pictures/park.webp)
+![A running fusion reactor at sunset, with a power substation behind it](docs/pictures/reactor.webp)
 
 > [!NOTE]
 > The GregTechCEu team did not make this port and does not support it. Please report bugs [here](https://github.com/OneNoted/gregtech-marrow/issues) and not to them.
@@ -24,6 +24,8 @@ Everything the original registers, from the first bronze plate to the last batte
 | Covers | 67 |
 
 Ore veins, rubber trees, cables that burn when you ask too much of them, item and fluid pipes, cleanrooms, assembly lines, research, lasers, fusion, powered armour, monitors with their own little language. Names and tooltips come in English, Japanese, Russian, Ukrainian and both kinds of Chinese.
+
+![A fusion reactor beside a blast furnace, a chemical reactor, a boiler and a cracker](docs/pictures/machines.webp)
 
 Every recipe was compared with the running original, one by one. [PARITY.md](PARITY.md) lists what was compared and the few things that still differ.
 
@@ -50,9 +52,13 @@ You need Marrow 0.3.28 or newer. Its [quickstart](https://marrowmc.com/docs/quic
 marrow install --prism <instance> --mc 26.4.1 --pack gregtech-0.0.1-linux-x86_64.clot
 ```
 
-On a server, name the file in `-Dmarrow.clot=`, as the quickstart shows.
+3. Add [JEI](https://marrowmc.com/mods/jei), which shows every machine recipe:
 
-[JEI](https://marrowmc.com/mods/jei) is worth adding. It shows every machine recipe.
+```sh
+marrow add jei --instance <instance>
+```
+
+On a server, name the file in `-Dmarrow.clot=`, as the quickstart shows.
 
 ## Play
 

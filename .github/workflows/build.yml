@@ -32,7 +32,7 @@ jobs:
       BLOOD_TOOLCHAIN: local
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Fetch the newest Marrow and the Blood it wants
         run: |
@@ -45,7 +45,7 @@ jobs:
           for file in marrow-*."$EXT" blood-*."$EXT"; do
             cat SHA256SUMS SHA256SUMS.txt | grep " [ *]*$file\$" | sha256 -c -
           done
-          unpack() { mkdir "$2"; if [ "$EXT" = zip ]; then unzip -q "$1" -d "$2"; else tar -xzf "$1" -C "$2"; fi; }
+          unpack() { mkdir "$2"; if [ "$EXT" = zip ]; then 7z x -y "-o$2" "$1" > /dev/null; else tar -xzf "$1" -C "$2"; fi; }
           unpack "marrow-$marrow-$SYSTEM.$EXT" marrow
           unpack "marrow-sdk-$marrow.$EXT" sdk
           unpack "blood-$blood-$SYSTEM.$EXT" blood
@@ -70,7 +70,7 @@ jobs:
           marrow fuse --compile . -o "$RUNNER_TEMP/dist/gregtech-$version-$SYSTEM.clot" --mc 26.4.1 --sdk "$MARROW_SDK"
           if [ "$SYSTEM" = linux-x86_64 ]; then marrow pack . -o "$RUNNER_TEMP/dist" --sdk "$MARROW_SDK"; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.system }}
           path: |
@@ -86,8 +86,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

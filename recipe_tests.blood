@@ -39,7 +39,7 @@ test "what the original ties to exact places in the grid asks for them, and no t
         seen.insert(asks, r.id.clone())
         if !r.id.contains("dust_disassembling") { named += 1 }
     }
-    assert named == 51 && seen.len() == 1523
+    assert named == 54 && seen.len() == 1526
 }
 
 test "one dust splits into small or tiny piles, depending on where it lies" {
@@ -48,5 +48,44 @@ test "one dust splits into small or tiny piles, depending on where it lies" {
     for (size, small, tiny) in [("", "[\" X\",\"  \"]", "[\"X \",\"  \"]"), ("3x3_", "[\" X \",\"   \",\"   \"]", "[\"X  \",\"   \",\"   \"]")] {
         assert recipe(all, "shaped/small_dust_disassembling_${size}coal").contains(small)
         assert recipe(all, "shaped/tiny_dust_disassembling_${size}coal").contains(tiny)
+    }
+}
+
+priv fn cells(rows: [str], mirrored: bool) -> str {
+    let (left, right, top, bottom): (u64, u64, u64, u64) = (9, 0, 9, 0)
+    for y in 0..rows.len() {
+        for x in 0..rows[y].len() {
+            if rows[y][x..x + 1] == " " { continue }
+            left = std.num.min(left, x)
+            right = std.num.max(right, x)
+            top = std.num.min(top, y)
+            bottom = std.num.max(bottom, y)
+        }
+    }
+    let out: Vec<str> = []
+    for y in top..bottom + 1 {
+        for x in left..right + 1 {
+            let at: u64 = if mirrored { left + right - x } else { x }
+            out.push(rows[y][at..at + 1].clone())
+        }
+        out.push("/")
+    }
+    std.text.join(out, "")
+}
+
+test "no ordinary recipe takes the place of an exact one" {
+    let book: Book = Book.load()?
+    let ordinary: Map<str, str> = Map.new()
+    let exact: Vec<(str, str)> = []
+    for r in book.recipes()? {
+        let strict: bool = r.json.contains("marrow:crafting_shaped_exact")
+        if !strict && !r.json.contains("minecraft:crafting_shaped\"") { continue }
+        let parts: Vec<str> = r.json.split("\"pattern\":[\"")[1].split("\"],\"key\":")
+        let (rows, key): (Vec<str>, str) = (parts[0].split("\",\""), parts[1].split(",\"result\"")[0].clone())
+        if strict { exact.push((r.id.clone(), "${cells(rows, false)}$key")); continue }
+        for mirrored in [false, true] { ordinary.insert("${cells(rows, mirrored)}$key", r.id.clone()) }
+    }
+    for (id, asks) in exact {
+        if ordinary.lookup(asks) is .Some(other) { assert id.starts_with("shaped/cell_nbt_") && id < other }
     }
 }

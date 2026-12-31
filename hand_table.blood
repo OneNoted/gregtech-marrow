@@ -395,13 +395,13 @@ shaped/casing_assembly_control|shaped||CPC/SFE/CMC|C=#gtceu:circuits/ev P=gtceu:
 shaped/casing_assembly_line|shaped||PGP/AFA/PGP|P=#c:plates/steel G=#c:gears/ruridit A=gtceu:iv_robot_arm F=gtceu:tungsten_steel_frame|gtceu:assembly_line_unit*2
 shaped/warning_sign_yellow_stripes|shaped||Y../.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:yellow_stripes_block_a
 shaped/warning_sign_small_yellow_stripes|shaped||B../.M./..Y|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:yellow_stripes_block_b
-shaped/warning_sign_radioactive_hazard|shaped||.YB/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:radioactive_hazard_sign_block
+shaped/warning_sign_radioactive_hazard|exact||.YB/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:radioactive_hazard_sign_block
 shaped/warning_sign_bio_hazard|exact||.Y./.MB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:bio_hazard_sign_block
 shaped/warning_sign_explosion_hazard|exact||.Y./.M./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:explosion_hazard_sign_block
 shaped/warning_sign_fire_hazard|shaped||.Y./.M./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:fire_hazard_sign_block
 shaped/warning_sign_acid_hazard|exact||.Y./.M./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:acid_hazard_sign_block
 shaped/warning_sign_magic_hazard|exact||.Y./BM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:magic_hazard_sign_block
-shaped/warning_sign_frost_hazard|shaped||BYF/.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black F=gtceu:brick_wooden_form|gtceu:frost_hazard_sign_block
+shaped/warning_sign_frost_hazard|exact||BY./.M./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:frost_hazard_sign_block
 shaped/warning_sign_noise_hazard|exact||.../.M./BY.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:noise_hazard_sign_block
 shaped/warning_sign_generic_hazard|exact||.../BM./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:generic_hazard_sign_block
 shaped/warning_sign_high_voltage_hazard|exact||B../.M./.Y.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_voltage_hazard_sign_block
@@ -414,7 +414,7 @@ shaped/warning_sign_spatial_storage_hazard|shaped||.B./YM./...|M=gtceu:solid_mac
 shaped/warning_sign_laser_hazard|shaped||..B/YM./...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:laser_hazard_sign_block
 shaped/warning_sign_mob_hazard|shaped||.../YMB/...|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:mob_infestation_hazard_sign_block
 shaped/warning_sign_boss_hazard|shaped||.../YM./..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:boss_hazard_sign_block
-shaped/warning_sign_gregification_hazard|shaped||.../YM./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:gregification_hazard_sign_block
+shaped/warning_sign_gregification_hazard|exact||.../YM./.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:gregification_hazard_sign_block
 shaped/warning_sign_causality_hazard|exact||.../YM./B..|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:causality_hazard_sign_block
 shaped/warning_sign_turret_hazard|exact||.../.MY/..B|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:turret_hazard_sign_block
 shaped/warning_sign_high_pressure_hazard|exact||.../.MY/.B.|M=gtceu:solid_machine_casing Y=#c:dyes/yellow B=#c:dyes/black|gtceu:high_pressure_hazard_sign_block

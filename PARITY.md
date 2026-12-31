@@ -10,7 +10,7 @@ The numbers come from the running original, not from its source.
 | Blocks | 3,920 | 3,920 |
 | Fluids of its own | 435 | 435 |
 | Recipes by hand and in furnaces | 10,783 | 10,783 |
-| [Machine recipes by unique ID](docs/spec/recipes-machine.md) | 27,741 | 27,741 |
+| Machine recipes by unique ID | 27,741 | 27,741 |
 | Kinds of machine recipes | 56 | 56 |
 | Machines as blocks | 829 in 220 families | 829 |
 | Covers | 67 | 67 |
@@ -41,11 +41,9 @@ In the played part the ores were handed out instead of mined, and travelling and
 
 ## Still different
 
-- A powered tool in the crafting grid loses durability like a hand tool. It should pay with its charge (Marrow issue 4088).
 - A tool made in an autocrafter starts without the charge of its power unit, because nobody is there to hand it over.
 - A monitor knows 43 of the 48 words of the original's little language. `cmd` runs commands in the name of a player, `nbt` and `blockNbt` read data that looks different here, `module` and `setImage` need the item slots of a monitor group. A group has one slot, for the data stick that names its target.
 - A `quad` on a monitor has one colour, the mean of its four corners.
-- Coils, glass, casings and lamps do not join their textures with their neighbours (Marrow issue 4092).
 - Capes, as Marrow has no way to give a player one.
 - A hatch in a burning firebox shows no fire of its own.
 

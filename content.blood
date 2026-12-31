@@ -155,7 +155,7 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
     }
 }
 
-priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
+priv fn tool_extras(t: ToolType, material: str, eternal: bool) -> content.ItemExtras {
     let ex: content.ItemExtras = content.item_extras_empty()
     ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE | content.MITX_FLAG_DYNAMIC_CRAFT_REMAINDER
     ex.tool_damage_per_block = if t.power > 0 { 0 } else { t.cost_per_block() }
@@ -163,6 +163,7 @@ priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
     ex.mineable_tag = t.mines.clone()
     ex.repair_id = "#$NS:repairs/$material"
     if t.power > 0 { ex.flags |= content.MITX_FLAG_NO_BREAK_RESET }
+    if eternal { ex.flags |= content.MITX_FLAG_KEEP_CRAFT_REMAINDER_COMPONENTS }
     move ex
 }
 
@@ -197,10 +198,10 @@ pub fn tint_block(mut b: content.ContentPackBuilder, path: str, colours: [u32]) 
 priv fn register_tool(mut b: content.ContentPackBuilder, path: str, t: ToolType, m: Material) fails { BadMaterial } {
     let .Some(stuff) = m.tool else { fail BadMaterial { line: path.clone(), why: "is a tool of a material without tool facts" } }
     b.add_item_in_tab(NS, path, tool_def(t, stuff), NS, TAB_TOOLS)
-    b.set_item_extras(NS, path, tool_extras(t, m.name))
+    b.set_item_extras(NS, path, tool_extras(t, m.name, stuff.unbreakable))
     let works_like: str = if t.can(.Path) { "minecraft:shovel" } else if t.can(.Till) { "minecraft:hoe" } else if t.can(.Strip) { "minecraft:axe" } else { "" }
     if !works_like.is_empty() { b.set_item_ext2(NS, path, content.ItemExt2Spec { block_transformer_id: works_like, ..content.item_ext2_empty() }) }
-    let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8())
+    if !stuff.unbreakable { let _ = b.set_item_craft_damage(NS, path, t.cost_per_craft().to_u8()) }
     if t.power > 0 { let _ = b.set_item_secondary_bar_def(NS, path, charge_bar(unit_capacity(t.power), true)) }
 }
 

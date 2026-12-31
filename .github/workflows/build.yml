@@ -1,0 +1,98 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, system: linux-x86_64, ext: tar.gz }
+          - { os: windows-2025, system: windows-x86_64, ext: zip }
+          - { os: macos-15, system: macos-arm64, ext: tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      SYSTEM: ${{ matrix.system }}
+      EXT: ${{ matrix.ext }}
+      BLOOD_TOOLCHAIN: local
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch the newest Marrow and the Blood it wants
+        run: |
+          mkdir -p "$RUNNER_TEMP/kit" && cd "$RUNNER_TEMP/kit"
+          marrow=$(gh release view --repo MarrowMC/marrow --json tagName --jq .tagName)
+          gh release download "$marrow" --repo MarrowMC/marrow --pattern "marrow-$marrow-$SYSTEM.$EXT" --pattern "marrow-sdk-$marrow.$EXT" --pattern release.json --pattern SHA256SUMS
+          blood=$(jq -r .blood release.json)
+          gh release download "v$blood" --repo anomalyco/blood --pattern "blood-$blood-$SYSTEM.$EXT" --pattern SHA256SUMS.txt
+          for file in marrow-*."$EXT" blood-*."$EXT"; do
+            cat SHA256SUMS SHA256SUMS.txt | grep " [ *]*$file\$" | shasum -a 256 -c -
+          done
+          unpack() { mkdir "$2"; if [ "$EXT" = zip ]; then unzip -q "$1" -d "$2"; else tar -xzf "$1" -C "$2"; fi; }
+          unpack "marrow-$marrow-$SYSTEM.$EXT" marrow
+          unpack "marrow-sdk-$marrow.$EXT" sdk
+          unpack "blood-$blood-$SYSTEM.$EXT" blood
+          home=$(dirname "$(find blood -maxdepth 3 -type f \( -name blood -o -name blood.exe \) | head -n 1)")
+          store=$(find blood -maxdepth 4 -type d -name std-store | head -n 1)
+          here=$(if [ "$EXT" = zip ]; then pwd -W; else pwd; fi)
+          echo "MARROW_SDK=$here/sdk" >> "$GITHUB_ENV"
+          echo "BLOOD_STD_STORE=$here/$store" >> "$GITHUB_ENV"
+          echo "$here/$home" >> "$GITHUB_PATH"
+          echo "$here/marrow/bin" >> "$GITHUB_PATH"
+
+      - name: Check
+        run: marrow check . --blood
+
+      - name: Test
+        run: marrow test . --sdk "$MARROW_SDK" --no-color
+
+      - name: Build
+        run: |
+          version=$(sed -n 's/^    version: "\(.*\)"/\1/p' marrow.blood)
+          mkdir "$RUNNER_TEMP/dist"
+          marrow fuse --compile . -o "$RUNNER_TEMP/dist/gregtech-$version-$SYSTEM.clot" --mc 26.4.1 --sdk "$MARROW_SDK" --exclude-tests
+          if [ "$SYSTEM" = linux-x86_64 ]; then marrow pack . -o "$RUNNER_TEMP/dist" --sdk "$MARROW_SDK"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            ${{ runner.temp }}/dist/*.clot
+            ${{ runner.temp }}/dist/*.marrow
+            ${{ runner.temp }}/dist/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file CHANGELOG.md

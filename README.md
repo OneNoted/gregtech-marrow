@@ -39,7 +39,7 @@ This is version 0.0.1, so keep backups.
 | Medium voltage | played up to the first machine |
 | High voltage to fusion | works in tests and test worlds, nobody has played through it yet |
 
-If you get further than that, you are the first. Please tell us what breaks.
+For those runs the ores were handed out, and walking and waiting were sped up. If you get further, you are the first. Please tell us what breaks.
 
 ## Install
 

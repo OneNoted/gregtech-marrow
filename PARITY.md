@@ -50,7 +50,7 @@ In the played part the ores were handed out instead of mined, and travelling and
 ## Different on purpose
 
 - A super chest that is broken without the right tool, or by an explosion, still drops itself with everything in it. In the original its contents are gone.
-- The frost, radioactive and gregification signs ask for exact places in the grid. In the original their mirror images take the place of other signs.
+- The frost, radioactive and gregification signs ask for exact places in the grid. In the original their mirror images can be mistaken for other signs.
 - The original's veins are laid out with other random numbers, so the same seed gives other veins of the same kinds.
 - The simulation works differently inside. The results must be the same.
 - A potion in a tank is a fluid of its own for each kind, named after the potion. The original has one potion fluid with the kind in its data.

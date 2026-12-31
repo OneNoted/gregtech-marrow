@@ -83,7 +83,7 @@ pub struct Covers {
     pub channels: Map<u32, Ender> = Map.new()
 }
 
-priv fn cover_types() -> Map<u64, CoverType> {
+pub fn cover_types() -> Map<u64, CoverType> {
     let all: Map<u64, CoverType> = Map.new()
     for (name, kind) in [("item_filter", CoverKind.ItemFilter), ("item_tag_filter", CoverKind.ItemFilter), ("item_smart_filter", CoverKind.ItemFilter), ("fluid_filter", CoverKind.FluidFilter), ("fluid_tag_filter", CoverKind.FluidFilter), ("storage_cover", CoverKind.Storage), ("facade_cover", CoverKind.Facade), ("shutter_module_cover", CoverKind.Shutter)] {
         all.insert(pattern_id(name), CoverType { kind, period: 0 })

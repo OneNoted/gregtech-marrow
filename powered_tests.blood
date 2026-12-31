@@ -147,3 +147,53 @@ test "a new tool head takes no charge from armour or the bag" {
         assert charge_of(meta) == 0
     }
 }
+
+test "a powered tool in the crafting grid pays with its charge and leaves its power unit when it breaks" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    with_player(sim)
+    let m: Mod = Mod.load()?
+    provide { marrow.SimHost(sim) } {
+        let tool: Stack = Stack { item: id_of("gtceu:lv_steel_wire_cutter"), count: 1 }
+        assert tool.note(CHARGE, 100000)
+        let paid: u32 = 0
+        for n in 0..100i64 {
+            let .Some(left) = m.left_in_grid(tool, 7) else { assert false; return }
+            assert left.item == tool.item && charge_of(left.meta) == 100000 - (n + 1) * 400
+            tool = left
+            paid += 1
+        }
+        let wear: Vec<marrow.SimDamageStackCall> = marrow.sim_damage_stack_calls(sim)
+        assert paid == 100 && wear.len() > 0 && wear.len() < 30 && wear[0].amount == 4
+
+        marrow.sim_set_next_damage_stack_result(sim, .Some(marrow.StackDamageResult { status: marrow.STACK_DAMAGE_BROKEN, stack: marrow.stack_handle_empty() }))
+        let empty: Stack = Stack { item: tool.item, count: 1 }
+        assert empty.note(CAPACITY, 120000)
+        let .Some(unit) = m.left_in_grid(empty, 7) else { assert false; return }
+        assert unit.item == id_of("gtceu:lv_power_unit") && charge_of(unit.meta) == 0
+        let .Some(b) = battery_of(m.plant.rigs.cells, unit) else { assert false; return }
+        assert b.capacity == 120000
+        assert m.left_in_grid(Stack { item: id_of("gtceu:steel_file"), count: 1 }, 7) is .None
+
+        marrow.sim_set_player_vitals(sim, 7, .Some(marrow.PlayerVitals { game_mode: marrow.GAME_MODE_CREATIVE, ..marrow.player_vitals_empty() }))
+        let .Some(kept) = m.left_in_grid(tool, 7) else { assert false; return }
+        assert kept == tool
+    }
+}
+
+test "a tool is heard once a second while it crafts" {
+    let m: Mod = Mod.load()?
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    with_player(sim)
+    provide { marrow.SimHost(sim) } {
+        let (file, saw): (Stack, Stack) = (Stack { item: id_of("gtceu:steel_file"), count: 1 }, Stack { item: id_of("gtceu:steel_saw"), count: 1 })
+        for _ in 0..64 { let _ = m.left_in_grid(file, 7); let _ = m.left_in_grid(saw, 7) }
+        assert m.crafts.len() == 2
+        let _ = m.left_in_grid(file, 0)
+        assert m.crafts.len() == 2
+        m.plant.clock += 20
+        let _ = m.left_in_grid(file, 7)
+        assert m.crafts == [(file.item, 7, 20)]
+    }
+}

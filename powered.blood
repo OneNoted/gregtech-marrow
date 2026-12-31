@@ -2,6 +2,7 @@ namespace gregtech
 
 priv const EU_A_USE: i64 = 100
 priv const WEAR_PERCENT: u64 = 10
+priv const SOUND_REST: u64 = 20
 priv const HEAD_RECIPE: str = "gtceu:crafting/replace_tool_head"
 
 pub fn unit_of(tier: u8) -> str {
@@ -38,19 +39,57 @@ pub fn User.charged_uses(u: User) -> u32 needs { marrow.WorldRead } {
     (charge_of((marrow.WorldRead.player_slot_get(u.player, u.slot).aux_val & 0xffffffff).to_u32()) / EU_A_USE).to_u32()
 }
 
-pub fn User.pay(u: User, uses: u32, cost: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
-    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
-    let had: i64 = charge_of(tool.meta)
+pub fn Stack.pay(mut s: Stack, uses: u32, cost: u32, salt: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let had: i64 = charge_of(s.meta)
     if had == 0 { return uses * cost }
     let left: i64 = had
     let worn: u32 = 0
-    let dice: noise.SplitMix64 = noise.SplitMix64.from_seed(had.to_u64() ^ u.player.to_u64())
+    let dice: noise.SplitMix64 = noise.SplitMix64.from_seed(had.to_u64() ^ salt.to_u64())
     for _ in 0..uses {
         left = std.num.max(0, left - cost.to_i64() * EU_A_USE)
         if left == 0 || dice.next_u64() % 100 < WEAR_PERCENT { worn += cost }
     }
-    if tool.note(CHARGE, left) { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(tool)) }
+    let _ = s.note(CHARGE, left)
     worn
+}
+
+pub fn User.pay(u: User, uses: u32, cost: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
+    let before: u32 = tool.meta
+    let worn: u32 = tool.pay(uses, cost, u.player)
+    if tool.meta != before { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(tool)) }
+    worn
+}
+
+priv fn Stack.power_unit(tool: Stack, tier: u8) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let unit: Stack = Stack { item: id_of(unit_of(tier)), count: 1 }
+    if unit.take_charge(tool) { .Some(unit) } else { .None }
+}
+
+priv fn Mod.sound_of_craft(mut m: Mod, tool: u64, player: u32, dim: i32, at: marrow.Vec3d) needs { marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(tool) else { return }
+    let now: u64 = m.plant.clock
+    m.crafts.retain({ c => c.2 <= now && now - c.2 < SOUND_REST })
+    if m.crafts.find_index({ c => c.0 == tool && c.1 == player }) is .Some(_) || m.kinds[held.kind].sound.is_empty() { return }
+    m.crafts.push((tool, player, now))
+    marrow.WorldWrite.play_sound(id_of(m.kinds[held.kind].sound), 0, dim, at, 1.0, 1.0, 0)
+}
+
+pub fn Mod.left_in_grid(mut m: Mod, used: Stack, player: u32) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(held) = m.tools.lookup(used.item) else { return .None }
+    if player != 0 {
+        m.sound_of_craft(used.item, player, marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player))
+        if marrow.WorldRead.player_vitals(player) is .Some(v) { if v.game_mode == marrow.GAME_MODE_CREATIVE { return .Some(used) } }
+    }
+    if held.power == 0 { .None } else { m.paid(used, held, player) }
+}
+
+priv fn Mod.paid(m: Mod, used: Stack, held: HeldTool, player: u32) -> Option<Stack> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let tool: Stack = used
+    let worn: u32 = tool.pay(1, m.kinds[held.kind].cost_per_craft(), player)
+    if worn == 0 { return .Some(tool) }
+    let left: marrow.StackDamageResult = marrow.WorldWrite.damage_stack(0, to_handle(tool), worn)
+    if left.status == marrow.STACK_DAMAGE_BROKEN { tool.power_unit(held.power) } else { .Some(from_handle(left.stack)) }
 }
 
 pub fn User.wear_often(u: User, uses: u32, cost: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
@@ -59,8 +98,7 @@ pub fn User.wear_often(u: User, uses: u32, cost: u32) -> bool needs { marrow.Wor
     let tool: Stack = from_handle(marrow.WorldRead.player_slot_get(u.player, u.slot))
     if worn == 0 || !marrow.WorldWrite.damage_player_item(u.player, u.slot, worn).broke { return true }
     if u.power > 0 {
-        let unit: Stack = Stack { item: id_of(unit_of(u.power)), count: 1 }
-        if unit.take_charge(tool) { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(unit)) }
+        if tool.power_unit(u.power) is .Some(unit) { let _ = marrow.WorldWrite.set_player_slot(u.player, u.slot, to_handle(unit)) }
     }
     false
 }
@@ -132,6 +170,13 @@ pub fn Mod.with_new_head(m: Mod, grid: [Stack]) -> Option<Stack> needs { marrow.
 
 pub fn on_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(input) = marrow.WorldWrite.craft_input() else { return }
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if ev.flags == marrow.CRAFT_KIND_REMAINDER {
+        with_mod { m =>
+            if m.left_in_grid(from_handle(input.slots[0]), ev.player_id) is .Some(left) { let _ = marrow.WorldWrite.set_craft_output(to_handle(left), []) }
+        }
+        return
+    }
     if input.recipe_hash != id_of(HEAD_RECIPE) && input.recipe_hash != id_of(FACADE_RECIPE) { return }
     let grid: Vec<Stack> = []
     for s in input.slots { grid.push(from_handle(s)) }

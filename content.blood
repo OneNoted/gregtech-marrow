@@ -157,7 +157,7 @@ priv fn tool_def(t: ToolType, m: Tool) -> content.ItemDef {
 
 priv fn tool_extras(t: ToolType, material: str) -> content.ItemExtras {
     let ex: content.ItemExtras = content.item_extras_empty()
-    ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+    ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE | content.MITX_FLAG_DYNAMIC_CRAFT_REMAINDER
     ex.tool_damage_per_block = if t.power > 0 { 0 } else { t.cost_per_block() }
     ex.weapon_damage_per_attack = if t.power > 0 { 0 } else { t.cost_per_hit() }
     ex.mineable_tag = t.mines.clone()

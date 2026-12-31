@@ -192,6 +192,7 @@ priv fn Writer.tag(mut w: Writer, form: Form, m: Material, id: str, own: bool) {
     }
     if form.name == "purified_ore" && m.gem { put_tag(mut w.item_tags, "c:siftables", id) }
     if form.kind is .Tool { w.tag_tool(form.name, id) }
+    if form.connects() { w.tag_pipe(form, id) }
     if form.kind is .Armor {
         put_tag(mut w.item_tags, "minecraft:trimmable_armor", id)
         put_tag(mut w.item_tags, "minecraft:${ARMOR_TAGS[armor_slot(form.name)]}", id)
@@ -280,6 +281,7 @@ pub fn Book.write(book: Book, mut clot: pack.ClotBuilder) fails { BadMaterial } 
     w.write_forms(mut clot, book)?
     for m in book.materials.all { if m.ore is .Some(_) { w.lang.push("\"material.gtceu.${m.name}\":\"${w.titles.material(m.name)}\"") } }
     w.tag_extras(book)
+    for (line, tools) in [("cable", "wire_cutters"), ("fluid_pipe", "wrenches"), ("item_pipe", "wrenches")] { tag_line(mut w.item_tags, line, tools) }
     machine_tags(mut w.item_tags)
     write_equipment(mut clot, book.materials)
     write_suits(mut clot)

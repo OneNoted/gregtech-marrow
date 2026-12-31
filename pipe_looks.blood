@@ -116,8 +116,29 @@ pub fn register_sides(mut b: content.ContentPackBuilder) {
     for face in FACES { state(mut b, face, "false,true", content.PROP_BOOL, 0) }
 }
 
+priv fn Form.line(f: Form) -> str {
+    if f.kind is .Cable { "cable" } else if f.name.ends_with("_fluid_pipe") { "fluid_pipe" } else { "item_pipe" }
+}
+
+priv fn outline_tag(line: str) -> str {
+    "$NS:outlines/$line"
+}
+
+pub fn outline_whole(mut b: content.ContentPackBuilder, path: str, line: str) {
+    let _ = b.set_block_held_outline(NS, path, outline_tag(line), [content.QuarterBox.new(0, 0, 0, 64, 64, 64)])
+}
+
+pub fn tag_line(mut tags: Map<str, Vec<str>>, line: str, tools: str) {
+    for id in ["#$NS:tools/crafting_$tools", "#$NS:covers"] { put_tag(mut tags, outline_tag(line), id) }
+}
+
+pub fn Writer.tag_pipe(mut w: Writer, form: Form, id: str) {
+    put_tag(mut w.item_tags, outline_tag(form.line()), id)
+}
+
 pub fn shape_pipe(mut b: content.ContentPackBuilder, path: str, form: Form) {
     let half: i16 = ((std.num.parse_f64(half_width(form.name)) ?? 8.0) * 4.0).to_i16()
+    outline_whole(mut b, path, form.line())
     if !form.connects() {
         let _ = b.set_block_shape_msh2(NS, path, content.MSH2_STATE_DEFAULT, pipe_boxes(half, 0))
         return

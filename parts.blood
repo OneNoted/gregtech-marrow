@@ -224,7 +224,11 @@ priv fn Writer.write_casing(mut w: Writer, mut clot: pack.ClotBuilder, c: Casing
 
 pub fn Writer.write_parts(mut w: Writer, mut clot: pack.ClotBuilder) fails { BadMaterial } {
     casing_shapes(mut clot)
-    for p in read_parts()? { w.write_part(mut clot, p) }
+    let covers: Map<u64, CoverType> = cover_types()
+    for p in read_parts()? {
+        w.write_part(mut clot, p)
+        if covers.contains(content.id_hash(NS, p.id)) { put_tag(mut w.item_tags, "$NS:covers", "$NS:${p.id}") }
+    }
     for c in read_casings() { w.write_casing(mut clot, c) }
     put_tag(mut w.block_tags, "minecraft:mineable/pickaxe", "#$NS:mineable/pickaxe_or_wrench")
     put_tag(mut w.block_tags, "c:mineable/wrench", "#$NS:mineable/pickaxe_or_wrench")

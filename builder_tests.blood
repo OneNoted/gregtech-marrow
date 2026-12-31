@@ -8,6 +8,12 @@ test "everything can be written" {
     assert pack.asset_count(raw.view_of()) > 20000
     let .Some(plate) = pack.lookup_asset(raw.view_of(), "assets/gtceu/items/copper_plate.json") else { fail std.NotFound {} }
     assert std.bytes.to_str(plate)? == "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"gtceu:item/material/bright/plate\",\"tints\":[{\"type\":\"minecraft:constant\",\"value\":-1606570},{\"type\":\"minecraft:constant\",\"value\":-1808578},{\"type\":\"minecraft:constant\",\"value\":-1}]}}"
+    let .Some(covers) = pack.lookup_asset(raw.view_of(), "data/gtceu/tags/item/covers.json") else { fail std.NotFound {} }
+    assert std.bytes.to_str(covers)?.split("\",\"").len() == cover_types().len()
+    let .Some(cables) = pack.lookup_asset(raw.view_of(), "data/gtceu/tags/item/outlines/cable.json") else { fail std.NotFound {} }
+    let shown: str = std.bytes.to_str(cables)?
+    for id in ["#gtceu:covers", "#gtceu:tools/crafting_wire_cutters", "gtceu:tin_single_cable", "gtceu:copper_hex_wire"] { assert shown.contains("\"$id\"") }
+    assert !shown.contains("fluid_pipe")
 }
 
 test "names follow the rules and their exceptions" {
